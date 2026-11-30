@@ -1,4 +1,4 @@
-import type { PlanGridColumn, PlanGridColumnKey, PlanRowSuggestions, RowWorkflow, StageKey } from '@mmp/shared';
+import type { PlanGridColumn, PlanGridColumnKey, PlanRowSuggestions, RowWorkflow, StageKey, SuggestionCandidate } from '@mmp/shared';
 
 /** Phase 13: the lead's open change request on a row (null when none). */
 export interface RowChangeRequest {
@@ -99,6 +99,16 @@ export interface GridData {
   /** Names of the people who approve this calendar's plans now (from its settings). */
   planApprovers?: string[];
   people: GridPerson[];
+  /** For live checks with the shared rules (planners only): today (IST), owner rule, workload. */
+  ruleContext?: RuleContext | null;
+}
+
+/** What the browser needs to run the shared plan-row rules live (GET /grid). */
+export interface RuleContext {
+  today: string;
+  people: Record<string, { name: string; status?: string; jobRole?: string; role?: string; workPreferences?: string[] }>;
+  ownable: Record<string, Record<string, string[]>>;
+  candidates: SuggestionCandidate[];
 }
 
 /** Cells sent to POST /grid/rows. Owner columns may be sent as `<field>Id` (picked from a list). */
@@ -146,6 +156,9 @@ export interface GridLine {
   draft: GridCellInput;
   errors: Record<string, string[]>;
   warnings: string[];
+  /** Rows not yet in the plan: where they came from. Uploaded and pasted rows stay in the working
+   *  copy until "Save ready rows"; typed rows save into the plan as soon as they are valid. */
+  origin?: 'upload' | 'paste' | 'typed';
 }
 
 /** Owner column -> step. */

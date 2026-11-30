@@ -57,6 +57,7 @@ import { Person } from '../people/model.js';
 import { logActivity } from '../activity/service.js';
 import { autofillRowPlan, buildAutofillContext } from './autofill.service.js';
 import { validatePlanAndRows } from './validation.js';
+import { buildRuleContext } from './ruleContext.js';
 import { createPlan, getDefaultPlanTitle } from './plan.service.js';
 import { parseBufferToGridInput } from './import.service.js';
 import * as access from '../../lib/accessResolver.js';
@@ -390,6 +391,9 @@ export async function loadGrid({ calendar = 'sm', month, planId } = {}, user) {
     // Who approves this calendar's plans now (its configured plan approvers, or the fallback).
     planApprovers: (await access.planApproversFor({ calendar })).people.map((p) => p.preferredName || p.name).filter(Boolean),
     people,
+    // What the browser needs to run the shared rules live (same as the API's checks on save):
+    // today (IST), who may own each step here, and everyone's workload for the over-limit warning.
+    ruleContext: perms.canEdit ? await buildRuleContext({ calendars: [calendar] }) : null,
   };
 }
 
@@ -654,15 +658,10 @@ export async function saveGridRows(body = {}, user) {
 }
 
 /**
- * Upload a plan file into the grid. New 18-column files match owners by exact name;
- * older 23-column files keep working (owner emails are resolved to people here).
- * Same results shape as saveGridRows; use dryRun first to show the preview.
+ * A plan file (Excel or CSV) as grid rows: { clientKey, cells } per row. New 18-column files match
+ * owners by exact name; older 23-column files keep working (owner emails are resolved here).
  */
-export async function uploadGridFile({ buffer, mimetype = '', calendar = 'sm', month, planId, dryRun = false }, user) {
-  const perms = await gridPermissions(user);
-  if (!perms.canEdit) {
-    throw httpError(403, 'FORBIDDEN_ROLE', 'Only SM Manager and Admin can create or edit plans.');
-  }
+export async function fileToGridRows(buffer, mimetype = '') {
   if (!buffer || !buffer.length) throw httpError(400, 'FILE_REQUIRED', 'Choose an Excel or CSV file.');
   const parsed = await parseBufferToGridInput(buffer, mimetype);
   if (parsed.rows.length === 0) throw httpError(400, 'NO_ROWS', 'The file has no plan rows under the header row.');
@@ -686,6 +685,20 @@ export async function uploadGridFile({ buffer, mimetype = '', calendar = 'sm', m
     return { clientKey: `file-row-${r.rowIndex}`, cells };
   });
 
+  return { parsed, rows };
+}
+
+/**
+ * Upload a plan file into the grid. New 18-column files match owners by exact name;
+ * older 23-column files keep working (owner emails are resolved to people here).
+ * Same results shape as saveGridRows; use dryRun first to show the preview.
+ */
+export async function uploadGridFile({ buffer, mimetype = '', calendar = 'sm', month, planId, dryRun = false }, user) {
+  const perms = await gridPermissions(user);
+  if (!perms.canEdit) {
+    throw httpError(403, 'FORBIDDEN_ROLE', 'Only SM Manager and Admin can create or edit plans.');
+  }
+  const { parsed, rows } = await fileToGridRows(buffer, mimetype);
   const result = await saveGridRows({ calendar, month, planId, dryRun, rows }, user);
   return { ...result, upload: { layout: parsed.layout, rowCount: rows.length } };
 }

@@ -21,6 +21,17 @@
    "sm_manager"
   ]
  },
+ "DELETE /api/calendar/working-copy": {
+  "guards": [
+   [
+    "calendar.plan"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "sm_manager"
+  ]
+ },
  "DELETE /api/chat/channels/:channelId/members/:memberId": {
   "guards": [
    [
@@ -264,6 +275,17 @@
    "growth_lead",
    "sm_manager",
    "viewer"
+  ]
+ },
+ "GET /api/calendar/working-copy": {
+  "guards": [
+   [
+    "calendar.plan"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "sm_manager"
   ]
  },
  "GET /api/chat/channels": {
@@ -1380,6 +1402,28 @@
    "sm_manager"
   ]
  },
+ "POST /api/calendar/working-copy/save-ready": {
+  "guards": [
+   [
+    "calendar.plan"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "sm_manager"
+  ]
+ },
+ "POST /api/calendar/working-copy/upload": {
+  "guards": [
+   [
+    "calendar.plan"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "sm_manager"
+  ]
+ },
  "POST /api/chat/channels/:channelId/archive": {
   "guards": [
    [
@@ -1820,6 +1864,17 @@
   ],
   "roles": [
    "admin"
+  ]
+ },
+ "PUT /api/calendar/working-copy": {
+  "guards": [
+   [
+    "calendar.plan"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "sm_manager"
   ]
  },
  "PUT /api/people/:id": {

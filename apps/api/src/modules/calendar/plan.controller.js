@@ -1,6 +1,7 @@
 import { todayKey } from '@mmp/shared';
 import mongoose from 'mongoose';
 import * as planService from './plan.service.js';
+import * as workingCopyService from './workingCopy.service.js';
 import * as rowChanges from './rowChanges.js';
 import * as planGridService from './planGrid.service.js';
 import { CALENDAR_LIST } from '@mmp/shared';
@@ -331,3 +332,52 @@ export async function moveCalendar(req, res, next) {
   }
 }
 
+// ── Working copy (rows not yet in the plan) ────────────────────────────────
+const wcParams = (req) => ({ calendar: String(req.query.calendar || req.body?.calendar || 'sm'), month: String(req.query.month || req.body?.month || '') });
+
+export async function getWorkingCopy(req, res, next) {
+  try {
+    res.set('Cache-Control', 'no-store');
+    res.json({ data: await workingCopyService.getWorkingCopy(wcParams(req), req.user) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function putWorkingCopy(req, res, next) {
+  try {
+    const { planId, rows, baseVersion, fileName } = req.body || {};
+    res.json({ data: await workingCopyService.putWorkingCopy({ ...wcParams(req), planId, rows, baseVersion, fileName }, req.user) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function discardWorkingCopy(req, res, next) {
+  try {
+    res.json({ data: await workingCopyService.discardWorkingCopy(wcParams(req), req.user) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function uploadToWorkingCopy(req, res, next) {
+  try {
+    const data = await workingCopyService.uploadToWorkingCopy(
+      { ...wcParams(req), planId: req.body?.planId || null, buffer: req.file?.buffer, mimetype: req.file?.mimetype || '', fileName: req.file?.originalname || '' },
+      req.user
+    );
+    res.status(201).json({ data });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function saveReadyRows(req, res, next) {
+  try {
+    const { planId, keys } = req.body || {};
+    res.json({ data: await workingCopyService.saveReadyRows({ ...wcParams(req), planId, keys }, req.user) });
+  } catch (err) {
+    next(err);
+  }
+}

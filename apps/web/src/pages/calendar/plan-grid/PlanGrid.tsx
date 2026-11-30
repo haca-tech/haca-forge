@@ -28,6 +28,9 @@ import { PlanChangesDialog } from './PlanRowChangeRequest';
 import { PlanGridPasteDialog } from './PlanGridPasteDialog';
 import { PlanGridReview } from './PlanGridReview';
 import { useMediaQuery } from './useMediaQuery';
+import { useWorkingCopy } from './useWorkingCopy';
+import { checkWorkingRows, type LiveResult } from './liveCheck';
+import { useAuth } from '../../../context/AuthContext';
 import { BAND_DOT, ownerOptionLabel, useTeamWorkload } from '../../../lib/workload';
 import { OWNER_FIELD_BY_STAGE, PLANNING_COLUMNS, PROGRESS_COLUMNS, SIMPLE_COLUMNS, STAGE_LABEL, stageForColumn, type PlanCol, type PlanColGroup } from './columns';
 import { STATUS_STAGE, rowCanBeDeleted, type GridCellInput, type GridData, type GridLine, type GridRow, type GridRowResult, type GridSaveResponse } from './types';
@@ -215,7 +218,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const [panelSaving, setPanelSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
-  const [pasteChecking, setPasteChecking] = useState(false);
+  const pasteChecking = false;
   const [preview, setPreview] = useState<{
     source: 'paste' | 'upload';
     response: GridSaveResponse;
@@ -243,6 +246,96 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const people = data?.people || [];
   const isPhone = useMediaQuery('(max-width: 639px)');
   const isCompact = useMediaQuery('(max-width: 1023px)');
+
+  // ── Working copy: rows not yet in the plan, saved as they are edited (never lost) ──
+  let userId = '';
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const auth = useAuth();
+    userId = String(auth?.user?.id || auth?.user?._id || '');
+  } catch {
+    userId = '';
+  }
+  const wc = useWorkingCopy({ calendar, month, planId, userId, enabled: Boolean(data?.permissions.canEdit) });
+  const [wcFilter, setWcFilter] = useState<'all' | 'fix' | 'ready'>('all');
+  const [savingReady, setSavingReady] = useState(false);
+  const identity = `${calendar}|${month}`;
+  const mergedFor = useRef('');
+  const wcRowsRef = useRef(wc.rows);
+  wcRowsRef.current = wc.rows;
+
+  // The working copy's rows join the grid as unsaved lines (once per calendar and month, and after an upload).
+  const hasData = Boolean(data);
+  useEffect(() => {
+    if (!wc.loaded || loading || !hasData) return;
+    setLines((prev) => {
+      const have = new Set(prev.map((l) => l.key));
+      const add = wcRowsRef.current.filter((r) => !have.has(r.key)).map((r): GridLine => ({ key: r.key, rowId: null, saved: null, draft: r.cells, errors: {}, warnings: [], origin: r.origin }));
+      if (!add.length) return prev;
+      return withTrailingBlank([...prev.filter((l) => !isBlank(l)), ...add]);
+    });
+    // Only rows that arrived (load, upload, save-ready): never re-add a line the grid just saved.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wc.loaded, wc.arrivals, loading, hasData]);
+
+  // Unsaved lines are the working copy: every change is saved (browser at once, server shortly after).
+  useEffect(() => {
+    if (!wc.loaded || loading || !data?.permissions.canEdit) return;
+    if (mergedFor.current !== identity) {
+      const keys = new Set(lines.map((l) => l.key));
+      if (!wcRowsRef.current.every((r) => keys.has(r.key))) return; // still merging
+      mergedFor.current = identity;
+    }
+    wc.setRows(lines.filter((l) => !l.saved && !isBlank(l)).map((l) => ({ key: l.key, cells: l.draft, origin: l.origin || 'typed' })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, wc.loaded, loading, identity, data?.permissions.canEdit]);
+
+  // Live checks with the shared rules (the same ones the API runs on save).
+  const unsavedLines = useMemo(() => lines.filter((l) => !l.saved && !isBlank(l)), [lines]);
+  const live = useMemo<Record<string, LiveResult>>(() => {
+    if (!data?.ruleContext || !unsavedLines.length) return {};
+    try {
+      return checkWorkingRows({
+        rows: unsavedLines.map((l) => ({ key: l.key, cells: l.draft })),
+        saved: lines.filter((l) => l.saved).map((l) => l.saved as GridRow),
+        people,
+        ruleContext: data.ruleContext,
+        month,
+        calendar,
+      });
+    } catch {
+      return {};
+    }
+  }, [unsavedLines, lines, data, people, month, calendar]);
+  const errorsOf = (l: GridLine) => (!l.saved && live[l.key] ? live[l.key].errors : l.errors);
+  const wcCounts = useMemo(() => {
+    let ready = 0;
+    let fix = 0;
+    let warn = 0;
+    for (const l of unsavedLines) {
+      const st = live[l.key]?.status;
+      if (st === 'fix') fix += 1;
+      else if (st === 'warning') {
+        warn += 1;
+        ready += 1;
+      } else if (st === 'ready') ready += 1;
+    }
+    return { ready, fix, warn };
+  }, [unsavedLines, live]);
+  /** Ready / Needs fixes / Warning for a row not yet in the plan. */
+  const wcBadge = (l: GridLine): { label: string; tone: string } => {
+    const st = live[l.key]?.status;
+    if (st === 'fix') return { label: 'Needs fixes', tone: 'status-changes' };
+    if (st === 'warning') return { label: 'Warning', tone: 'status-waiting' };
+    if (st === 'ready') return { label: 'Ready', tone: 'status-approved' };
+    return { label: 'Unsaved', tone: 'status-changes' };
+  };
+  const hiddenByFilter = (l: GridLine) => {
+    if (wcFilter === 'all') return false;
+    if (l.saved || isBlank(l)) return true;
+    const st = live[l.key]?.status;
+    return wcFilter === 'fix' ? st !== 'fix' : st === 'fix' || !st;
+  };
   // Simple view (default) or the full Excel-style columns; remembered on this device.
   const [view, setView] = useState<GridView>(readView);
   // Reviewers get the review list by default; the grid stays one click away. Remembered on this device.
@@ -274,7 +367,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const showOnlyWaiting = onlyWaiting ?? canReview;
   const reviewMode = canReview && reviewLayout === 'list';
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [confirm, setConfirm] = useState<null | { kind: 'approveAll' } | { kind: 'planChanges' } | { kind: 'deleteRow'; key: string }>(null);
+  const [confirm, setConfirm] = useState<null | { kind: 'approveAll' } | { kind: 'planChanges' } | { kind: 'deleteRow'; key: string } | { kind: 'discardCopy' }>(null);
   // Bumped after a suggestion is applied, so the open row panel re-reads the saved row.
   const [panelVersion, setPanelVersion] = useState(0);
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -384,6 +477,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       if (cells.deadlines || line.draft.deadlines) merged.deadlines = { ...(line.draft.deadlines || {}), ...(cells.deadlines || {}) };
       linesRef.current = linesRef.current.map((l) => (l.key === line.key ? { ...l, draft: merged } : l));
       setLines((prev) => withTrailingBlank(prev.map((l) => (l.key === line.key ? { ...l, draft: merged } : l))));
+      // Uploaded and pasted rows stay in the working copy until "Save ready rows" (checked live meanwhile).
+      if (line.origin === 'upload' || line.origin === 'paste') return true;
       const ready = ['postingDate', 'topic', 'type'].every((k) => String(merged[k] ?? '').trim() !== '');
       if (!ready) return false;
       toSend = merged;
@@ -419,15 +514,12 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       setNotice({ tone: 'error', text: 'Nothing to paste: no rows were found.' });
       return;
     }
-    setPasteChecking(true);
-    try {
-      await checkRows(cells.map((c) => ({ clientKey: `paste-${++lineSeq}`, rowId: null, cells: c as GridCellInput })));
-      setPasteOpen(false);
-    } catch (err) {
-      reportError(err);
-    } finally {
-      setPasteChecking(false);
-    }
+    // Pasted rows go into the working copy, checked live; nothing is saved to the plan yet.
+    const added = cells.map((c): GridLine => ({ key: `paste-${Date.now().toString(36)}-${++lineSeq}`, rowId: null, saved: null, draft: c as GridCellInput, errors: {}, warnings: [], origin: 'paste' }));
+    setLines((prev) => withTrailingBlank([...prev.filter((l) => !isBlank(l)), ...added]));
+    setPasteOpen(false);
+    setWcFilter('all');
+    setNotice({ tone: 'ok', text: `${added.length} ${added.length === 1 ? 'row' : 'rows'} added to your working copy. Fix the marked cells, then save the ready rows to the plan.` });
   };
   const onPaste = async (e: React.ClipboardEvent<HTMLTableElement>) => {
     if (!canEdit) return;
@@ -502,8 +594,9 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const onFileChosen = async (file: File | undefined) => {
     if (!file) return;
     try {
-      const response = await uploadFile(file, true);
-      setPreview({ source: 'upload', response, rows: response.results.map((r) => ({ clientKey: r.clientKey, rowId: null, cells: r.input || {} })), file });
+      const res = await wc.upload(file);
+      setWcFilter('all');
+      setNotice({ tone: 'ok', text: `${res.added} ${res.added === 1 ? 'row' : 'rows'} from ${file.name} added to your working copy. Fix the marked cells, then save the ready rows to the plan.` });
     } catch (err) {
       reportError(err);
     } finally {
@@ -548,6 +641,52 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     } finally {
       setPreviewSaving(false);
     }
+  };
+
+  // ── Working copy: save ready rows into the plan, or discard ─────────────────
+  const saveReadyRows = async () => {
+    const keys = unsavedLines.filter((l) => live[l.key] && live[l.key].status !== 'fix').map((l) => l.key);
+    if (!keys.length) return;
+    setSavingReady(true);
+    try {
+      const res = await wc.saveReady(keys);
+      const result = res.result as GridSaveResponse;
+      afterSave(result);
+      const saved = result.counts.saved;
+      const kept = result.results.filter((r) => r.status !== 'saved');
+      setNotice({
+        tone: kept.length ? 'warn' : 'ok',
+        text: `${saved} ${saved === 1 ? 'row' : 'rows'} saved to the plan as drafts.${kept.length ? ` ${kept.length} stayed in your working copy; the marked cells show why.` : ''}`,
+      });
+      const byKey = new Map(kept.map((r) => [r.clientKey, r.cellErrors]));
+      const remaining = (res.workingCopy?.rows || []).map((r): GridLine => ({ key: r.key, rowId: null, saved: null, draft: r.cells, errors: byKey.get(r.key) || {}, warnings: [], origin: r.origin }));
+      await load(remaining);
+      onChanged?.();
+    } catch (err) {
+      reportError(err);
+    } finally {
+      setSavingReady(false);
+    }
+  };
+  const discardWorkingCopy = async () => {
+    try {
+      await wc.discard();
+      setLines((prev) => withTrailingBlank(prev.filter((l) => l.saved)));
+      setNotice({ tone: 'ok', text: 'Working copy discarded.' });
+    } catch (err) {
+      reportError(err);
+    }
+  };
+  const focusNextError = () => {
+    const active = document.activeElement as HTMLElement | null;
+    const from = Number(active?.closest?.('[data-line]')?.getAttribute('data-line') ?? -1);
+    const order = lines.map((l, i) => ({ l, i })).filter(({ l }) => Object.keys(errorsOf(l)).length > 0);
+    const next = order.find(({ i }) => i > from) || order[0];
+    if (!next) return;
+    if (wcFilter === 'ready') setWcFilter('all');
+    const field = Object.keys(errorsOf(next.l))[0] || 'postingDate';
+    const col = PLANNING_COLUMNS.find((c) => c.key === field || c.key === field.replace(/Id$/, '') || (c.kind === 'deadline' && field === `deadline.${c.stage}`));
+    setTimeout(() => focusCell(next.i, col?.key || 'postingDate'), 0);
   };
 
   // ── Submit, review & delete ──────────────────────────────────────────────
@@ -782,7 +921,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   // ── Cells ────────────────────────────────────────────────────────────────
   const errorFor = (line: GridLine, ...keys: string[]) =>
     keys
-      .map((k) => line.errors[k]?.join(' '))
+      .map((k) => errorsOf(line)[k]?.join(' '))
       .filter(Boolean)
       .join(' ');
 
@@ -870,10 +1009,32 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
 
     if (col.kind === 'deadline' && stage) {
       if (!line.saved) {
+        const pv = live[line.key]?.preview;
+        const due = pv?.deadlines[stage];
+        if (!due) {
+          return (
+            <span className="block px-2 text-sm text-ui-muted" title="Worked out from the posting date">
+              Auto
+            </span>
+          );
+        }
+        const handSet = pv?.deadlineSource[stage] === 'manual';
         return (
-          <span className="block px-2 text-sm text-ui-muted" title="Worked out from the posting date when the row is saved">
-            Auto
-          </span>
+          <>
+            <DateCell
+              id={id}
+              value={due}
+              label={`${label}${handSet ? ', set by you' : ', automatic'}`}
+              line={idx}
+              col={key}
+              invalid={err}
+              describedBy={err ? `${id}-err` : undefined}
+              onCommit={(v) => commit(line, { deadlines: { [stage]: v } })}
+              onEnter={() => focusCell(idx + 1, key)}
+            />
+            <span className="block px-1 text-[11px] text-ui-text">{handSet ? 'Set by you' : <span className="status-chip status-not-started text-[10px]" data-testid="auto-deadline-chip">Auto</span>}</span>
+            {errNode}
+          </>
         );
       }
       const manual = line.saved.ownerSources[stage]?.deadline === 'manual';
@@ -890,7 +1051,11 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             onCommit={(v) => commit(line, { deadlines: { [stage]: v } })}
             onEnter={() => focusCell(idx + 1, key)}
           />
-          {manual && <span className="block px-1 text-[11px] text-ui-text">Set by you</span>}
+          {manual ? (
+            <span className="block px-1 text-[11px] text-ui-text">Set by you</span>
+          ) : line.saved.editable ? (
+            <span className="block px-1 text-[11px]"><span className="status-chip status-not-started text-[10px]" data-testid="auto-deadline-chip">Auto</span></span>
+          ) : null}
           {errNode}
         </>
       );
@@ -931,9 +1096,11 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       const field = OWNER_FIELD_BY_STAGE[stage];
       const draftId = line.draft[`${field}Id`];
       const savedId = line.saved?.ownerIds[stage] || '';
-      const value = draftId !== undefined ? String(draftId) : savedId || '';
-      const source = line.saved?.ownerSources[stage]?.owner;
-      const why = line.saved?.ownerSources[stage]?.reason || '';
+      const pv = !line.saved ? live[line.key]?.preview : null;
+      const value = draftId !== undefined ? String(draftId) : line.saved ? savedId || '' : pv?.ownerIds[stage] || '';
+      const source = line.saved ? line.saved.ownerSources[stage]?.owner : pv?.ownerSource[stage];
+      const why = line.saved ? line.saved.ownerSources[stage]?.reason || '' : pv?.ownerReason[stage] || '';
+      const hints = !line.saved ? live[line.key]?.hints?.[field] || [] : [];
       const overLimit = line.saved?.ownerSources[stage]?.warning || '';
       // Same rule as the Add Row form: owners hold the step in their work preferences.
       const options = people.filter((p) => p.workPreferences.includes(stage) || p._id === value);
@@ -970,6 +1137,20 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             )}
           </div>
           {errNode}
+          {hints.length > 0 && (
+            <div className="mt-1 flex flex-wrap gap-1 px-1">
+              {hints.map((p) => (
+                <button
+                  key={p._id}
+                  type="button"
+                  className="text-[11px] underline text-ui-ink hover:text-ui-text"
+                  onClick={() => commit(line, { [`${field}Id`]: p._id, [field]: p.name })}
+                >
+                  Use {p.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       );
     }
@@ -1091,7 +1272,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   };
   const isFrozen = (col: PlanCol) => layout.left[col.key] !== undefined;
 
-  const errorLines = lines.map((l, i) => ({ l, i })).filter(({ l }) => Object.keys(l.errors).length > 0);
+  const errorLines = lines.map((l, i) => ({ l, i })).filter(({ l }) => Object.keys(errorsOf(l)).length > 0 && (l.saved || !live[l.key]));
   const selectedPlan = data?.plans.find((p) => p._id === planId) || null;
   const calendarName = CALENDAR_LIST.find((c) => c.id === calendar)?.name || calendar;
 
@@ -1166,8 +1347,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                 type="button"
                 className="ui-btn ui-btn-primary h-10"
                 onClick={submitPlan}
-                disabled={!plan || toSubmit === 0 || submitting || unsavedWithContent > 0}
-                title={unsavedWithContent > 0 ? 'Fix or clear the unsaved rows first.' : toSubmit === 0 ? 'No draft rows to send.' : undefined}
+                disabled={!plan || toSubmit === 0 || submitting}
+                title={toSubmit === 0 ? 'No draft rows to send.' : unsavedWithContent > 0 ? 'Rows in your working copy are not part of the plan yet and are not sent.' : undefined}
               >
                 <Send className="w-4 h-4" aria-hidden="true" />
                 {submitting ? 'Submitting…' : `Submit for review${toSubmit ? ` (${toSubmit})` : ''}`}
@@ -1343,6 +1524,43 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
           </p>
         )}
         {selectedPlan?.periodIssue && <p className="status-tint status-changes rounded-ui-control px-3 py-2 text-sm">This plan's saved period ends before it starts.</p>}
+        {canEdit && unsavedLines.length > 0 && (
+          <div className="glass-panel rounded-ui-panel px-3 py-2 flex flex-wrap items-center gap-x-4 gap-y-2" role="region" aria-label="Working copy">
+            <p className="text-sm text-ui-ink">
+              <span className="font-semibold">Working copy{wc.fileName ? ` · ${wc.fileName}` : ''}:</span>{' '}
+              <span data-testid="wc-summary">
+                {wcCounts.ready} ready · {wcCounts.fix} need{wcCounts.fix === 1 ? 's' : ''} fixes · {wcCounts.warn} warning{wcCounts.warn === 1 ? '' : 's'}
+              </span>
+              <span className="block text-[11px] text-ui-muted">Not in the plan yet; not sent with Submit.</span>
+            </p>
+            <div role="group" aria-label="Show rows" className="ui-tabs">
+              {(['all', 'fix', 'ready'] as const).map((f) => (
+                <button key={f} type="button" className="ui-tab !min-h-[32px] !px-3 text-xs" aria-pressed={wcFilter === f} aria-selected={wcFilter === f} onClick={() => setWcFilter(f)}>
+                  {f === 'all' ? 'All' : f === 'fix' ? 'Needs fixes' : 'Ready'}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="ui-btn ui-btn-secondary h-9 min-h-0 px-3" onClick={focusNextError} disabled={!wcCounts.fix}>
+              Next error
+            </button>
+            <span className="text-[11px] text-ui-muted" role="status" aria-live="polite" data-testid="wc-save-state">
+              {wc.state === 'saving' ? 'Saving…' : wc.state === 'saved' ? 'Saved' : wc.state === 'offline' ? 'Offline: kept on this device, will retry' : wc.state === 'error' ? 'Not saved yet: kept on this device, retrying' : ''}
+            </span>
+            <div className="flex flex-wrap gap-2 ml-auto">
+              <button type="button" className="ui-btn ui-btn-secondary h-9 min-h-0 px-3" onClick={() => setConfirm({ kind: 'discardCopy' })}>
+                Discard upload
+              </button>
+              <button type="button" className="ui-btn ui-btn-primary h-9 min-h-0 px-3" onClick={saveReadyRows} disabled={!wcCounts.ready || savingReady}>
+                {savingReady ? 'Saving…' : `Save ${wcCounts.ready} ready ${wcCounts.ready === 1 ? 'row' : 'rows'} to plan`}
+              </button>
+            </div>
+          </div>
+        )}
+        {wc.state === 'offline' && unsavedLines.length > 0 && (
+          <p role="status" className="status-tint status-waiting rounded-ui-control px-3 py-2 text-sm">
+            You are offline or the server cannot be reached. Your working copy is kept on this device and will be saved when the connection returns.
+          </p>
+        )}
         {notice && (
           <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`status-tint ${notice.tone === 'error' ? 'status-changes' : notice.tone === 'warn' ? 'status-waiting' : 'status-approved'} rounded-ui-control px-3 py-2 text-sm`}>
             {notice.text}
@@ -1392,6 +1610,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         <ul className="space-y-3" aria-label={`Rows for ${calendarName}, ${month}`}>
           {lines.map((line, idx) => {
             if (isBlank(line)) return null;
+            if (hiddenByFilter(line)) return null;
             if (showOnlyWaiting && line.saved?.rowStatus !== 'submitted') return null;
             const row = line.saved;
             const status = row ? ROW_STATUS[row.rowStatus] : null;
@@ -1401,7 +1620,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                   return `${STAGE_LABEL[s]}: ${ownerName}${row.stepDeadlines[s] ? `, ${formatGridDate(row.stepDeadlines[s]!)}` : ''}`;
                 })
               : [];
-            const errs = Object.entries(line.errors);
+            const errs = Object.entries(errorsOf(line));
             const attention = attentionOf(row);
             const verb = canReview && row?.rowStatus === 'submitted' && !row?.ownRow ? 'Review row' : canEdit && (!row || row.editable) ? 'Edit row' : 'View row';
             return (
@@ -1417,7 +1636,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                   {status ? (
                     <span className={`status-chip ${status.tone} text-[11px] shrink-0`}>{status.label}</span>
                   ) : (
-                    <span className="status-chip status-changes text-[11px] shrink-0">Unsaved</span>
+                    <span className={`status-chip ${wcBadge(line).tone} text-[11px] shrink-0`}>{wcBadge(line).label}</span>
                   )}
                 </div>
                 {steps.length > 0 && (
@@ -1532,6 +1751,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                   const saving = savingKeys.has(line.key);
                   const blank = isBlank(line);
                   if (!line.saved && blank && !canEdit) return null;
+                  if (!blank && hiddenByFilter(line)) return null;
                   if (showOnlyWaiting && line.saved?.rowStatus !== 'submitted') return null;
                   const attention = attentionOf(line.saved);
                   return (
@@ -1560,7 +1780,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                             <span className="text-xs text-ui-muted tabular-nums pr-1" aria-hidden="true">{blank ? '+' : idx + 1}</span>
                             <span className="sr-only">
                               {blank ? 'New row' : `Row ${idx + 1}: ${line.saved?.topic || String(line.draft.topic || 'unsaved row')}`}
-                              {status ? `, ${status.label}` : !blank ? ', Unsaved' : ''}
+                              {status ? `, ${status.label}` : !blank ? `, ${wcBadge(line).label}` : ''}
                               {line.saved?.planKind === 'individual' ? ', Individual work' : ''}
                               {attention.length > 0 ? `, Needs attention: ${attention.join(', ')}` : ''}
                             </span>
@@ -1579,9 +1799,9 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                               <span className={`status-chip ${status.tone} text-[11px]`}>{status.label}</span>
                             )
                           ) : !blank ? (
-                            <span className="status-chip status-changes text-[11px]">
-                              {isCompact ? '!' : 'Unsaved'}
-                              {isCompact && <span className="sr-only">Unsaved</span>}
+                            <span className={`status-chip ${wcBadge(line).tone} text-[11px]`}>
+                              {isCompact ? '!' : wcBadge(line).label}
+                              {isCompact && <span className="sr-only">{wcBadge(line).label}</span>}
                             </span>
                           ) : null}
                           {line.saved?.planKind === 'individual' && (
@@ -1662,7 +1882,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                               {status ? (
                                 <span className={`status-chip ${status.tone} text-[11px]`}>{status.label}</span>
                               ) : !blank ? (
-                                <span className="status-chip status-changes text-[11px]">Unsaved</span>
+                                <span className={`status-chip ${wcBadge(line).tone} text-[11px]`}>{wcBadge(line).label}</span>
                               ) : (
                                 <span className="text-[13px] text-ui-muted">New</span>
                               )}
@@ -1751,6 +1971,18 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         />
       )}
 
+      {confirm?.kind === 'discardCopy' && (
+        <PlanGridConfirmDialog
+          title="Discard the working copy?"
+          message={`The ${unsavedLines.length} ${unsavedLines.length === 1 ? 'row' : 'rows'} not yet in the plan will be removed. Rows already saved to the plan are not touched.`}
+          confirmLabel="Discard"
+          onConfirm={() => {
+            setConfirm(null);
+            void discardWorkingCopy();
+          }}
+          onCancel={() => setConfirm(null)}
+        />
+      )}
       {confirm?.kind === 'approveAll' && (
         <PlanGridConfirmDialog
           title="Approve the whole plan?"

@@ -1,0 +1,233 @@
+// The working copy in the plan grid: rows not yet in the plan, checked live with the shared rules
+// (no server round trip), saved as they are edited (browser at once, server after ~800 ms), resumed
+// after a reload, kept and retried when offline, saved into the plan only when ready, discarded on
+// request. Today is fixed by the rule context (2031-11-01, IST); the grid month is November 2031.
+import '@testing-library/jest-dom';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
+import { PlanGrid } from '../PlanGrid';
+import type { GridData, RuleContext } from '../types';
+
+const calls: { url: string; method: string; body: any }[] = [];
+let gridResponse: GridData;
+let workingCopyGet: any = null;
+let putMode: 'ok' | 'offline' = 'ok';
+let saveReadyHandler: (body: any) => any = () => ({});
+
+vi.mock('../../../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u-sm', role: 'sm_manager', name: 'Sana' }, hasPermission: () => true }) }));
+vi.mock('../../../../lib/api', async () => {
+  class ApiError extends Error {
+    code: string;
+    statusCode: number;
+    details?: any;
+    constructor(message: string, code = 'X', statusCode = 500, details?: any) {
+      super(message);
+      this.code = code;
+      this.statusCode = statusCode;
+      this.details = details;
+    }
+  }
+  return {
+    ApiError,
+    apiFetch: vi.fn(async (url: string, opts: any = {}) => {
+      const method = opts.method || 'GET';
+      const body = opts.body instanceof FormData ? Object.fromEntries(opts.body.entries()) : opts.body ? JSON.parse(opts.body) : undefined;
+      calls.push({ url, method, body });
+      if (url.startsWith('/api/calendar-plans/grid?')) return { data: gridResponse };
+      if (url.startsWith('/api/calendar-plans/working-copy/save-ready')) return { data: saveReadyHandler(body) };
+      if (url.startsWith('/api/calendar-plans/working-copy')) {
+        if (method === 'GET') return { data: workingCopyGet };
+        if (method === 'DELETE') return { data: { discarded: true } };
+        if (putMode === 'offline') throw new TypeError('Failed to fetch');
+        return { data: body.rows.length ? { version: (body.baseVersion || 0) + 1, fileName: '', planId: null, rows: body.rows } : null };
+      }
+      if (url === '/api/workload') return { data: { bands: {}, people: [], jobRoles: [], canEditLimit: false } };
+      return { data: {} };
+    }),
+  };
+});
+
+const people = [
+  { _id: 'p-writer', name: 'Asha Writer', role: 'executive', workPreferences: ['Script', 'Content'] },
+  { _id: 'p-editor', name: 'Ravi Editor', role: 'executive', workPreferences: ['Edit'] },
+  { _id: 'p-riya', name: 'Riya Krishnan', role: 'executive', workPreferences: ['Edit'] },
+  { _id: 'p-designer', name: 'Dia Designer', role: 'executive', workPreferences: ['Design'] },
+  { _id: 'p-sm', name: 'Sana SM', role: 'sm_manager', workPreferences: ['Post'] },
+];
+const ruleContext: RuleContext = {
+  today: '2031-11-01',
+  people: Object.fromEntries(people.map((p) => [p._id, { name: p.name, status: 'active', role: p.role, jobRole: '', workPreferences: [] }])),
+  ownable: { sm: { 'p-writer': ['Script', 'Content'], 'p-editor': ['Edit'], 'p-riya': ['Edit'], 'p-designer': ['Design'], 'p-sm': ['Post'] } },
+  candidates: people.map((p) => ({ id: p._id, name: p.name, role: p.role, workPreferences: [], steps: [] })),
+};
+const grid = (over: Partial<GridData> = {}): GridData => ({
+  calendar: 'sm',
+  month: '2031-11',
+  columns: [],
+  displayColumns: [],
+  types: ['Reel', 'Static Post', 'Carousel Post', 'Story', 'Poster'],
+  plans: [{ _id: 'plan1', code: 'PLAN-2031-11-001', title: 'SM November 2031', status: 'Draft', rowCount: 0, periodStart: '2031-11-01', periodEnd: '2031-11-30', periodIssue: null }],
+  selectionRequired: false,
+  plan: { _id: 'plan1', code: 'PLAN-2031-11-001', title: 'SM November 2031', status: 'Draft', rowCount: 0, periodStart: '2031-11-01', periodEnd: '2031-11-30', periodIssue: null },
+  rows: [],
+  permissions: { canEdit: true, canReview: false, readOnly: false },
+  people,
+  ruleContext,
+  ...over,
+});
+
+const store = new Map<string, string>();
+beforeEach(() => {
+  calls.length = 0;
+  store.clear();
+  workingCopyGet = null;
+  putMode = 'ok';
+  gridResponse = grid();
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+    clear: () => store.clear(),
+  });
+  try {
+    localStorage.setItem('planGrid.view', 'detailed');
+  } catch {
+    /* stubbed */
+  }
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const renderGrid = async () => {
+  render(<PlanGrid initialCalendar="sm" initialMonth="2031-11" initialPlanId="plan1" onClose={() => {}} />);
+  await screen.findByRole('region', { name: 'Working copy' }).catch(() => undefined);
+};
+const paste = async (text: string) => {
+  fireEvent.click(await screen.findByRole('button', { name: 'Paste from Excel' }));
+  const dlg = await screen.findByRole('dialog', { name: 'Paste from Excel' });
+  fireEvent.change(within(dlg).getByLabelText('Excel rows'), { target: { value: text } });
+  fireEvent.click(within(dlg).getByRole('button', { name: 'Check rows' }));
+  await screen.findByRole('region', { name: 'Working copy' });
+};
+const puts = () => calls.filter((c) => c.url === '/api/calendar-plans/working-copy' && c.method === 'PUT');
+const summary = () => screen.getByTestId('wc-summary').textContent;
+
+describe('Working copy: live checks', () => {
+  it('rows are checked as they change, without the server; badges and the summary follow', async () => {
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\r\n28 Oct, 2031\tPast post\tStatic Post\r\n20 Nov, 2031\tGood post\tStatic Post');
+    expect(summary()).toBe('1 ready · 1 needs fixes · 0 warnings');
+    expect(screen.getByText('Posting date 28 Oct 2031 is in the past.')).toBeInTheDocument();
+    expect(screen.getAllByText('Needs fixes').length).toBeGreaterThan(0);
+    // Fix the date: the error and the badge clear at once.
+    const before = calls.length;
+    await act(async () => {
+      fireEvent.change(screen.getAllByLabelText(/^Posting Date, row 1/)[0], { target: { value: '2031-11-21' } });
+      fireEvent.blur(screen.getAllByLabelText(/^Posting Date, row 1/)[0]);
+    });
+    await waitFor(() => expect(summary()).toBe('2 ready · 0 need fixes · 0 warnings'));
+    expect(screen.queryByText(/is in the past/)).not.toBeInTheDocument();
+    expect(calls.slice(before).some((c) => c.url.includes('/grid/rows'))).toBe(false);
+  });
+
+  it('automatic deadlines are shown, never before today, and follow date, type and workflow changes', async () => {
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\r\n3 Nov, 2031\tSoon reel\tReel');
+    // A full reel two days out: spread from today, a tight-schedule warning, no error.
+    expect(summary()).toBe('1 ready · 0 need fixes · 1 warning');
+    expect(screen.getByLabelText(/^Script \/ Content deadline, row 1.*automatic/i)).toHaveValue('2031-11-01');
+    expect(screen.getAllByTestId('auto-deadline-chip').length).toBeGreaterThan(0);
+    // Workflow change: Edit only needs a source link; the steps follow.
+    fireEvent.change(screen.getByLabelText(/^Workflow, row 1/i), { target: { value: 'edit_only' } });
+    await waitFor(() => expect(summary()).toBe('0 ready · 1 needs fixes · 0 warnings'));
+    expect(screen.getAllByText(/Edit only needs a source video link/).length).toBeGreaterThan(0);
+  });
+
+  it('a hand-picked owner is kept when the date changes; unknown names get clickable close matches', async () => {
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\tEdit Owner\r\n20 Nov, 2031\tNamed reel\tReel\tRiya K');
+    expect(screen.getByText(/No active person is named exactly "Riya K"\. Did you mean Riya Krishnan\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use Riya Krishnan' }));
+    await waitFor(() => expect(screen.queryByText(/Did you mean/)).not.toBeInTheDocument());
+    await act(async () => {
+      fireEvent.change(screen.getAllByLabelText(/^Posting Date, row 1/)[0], { target: { value: '2031-11-25' } });
+      fireEvent.blur(screen.getAllByLabelText(/^Posting Date, row 1/)[0]);
+    });
+    await waitFor(() => expect(screen.getByLabelText(/^Edit deadline, row 1.*automatic/i)).toHaveValue('2031-11-23'));
+    expect((screen.getByLabelText(/^Edit owner, row 1/i) as HTMLSelectElement).value).toBe('p-riya');
+  });
+});
+
+describe('Working copy: never lose edits', () => {
+  it('edits are saved to the server about 800 ms after the last change', async () => {
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\r\n20 Nov, 2031\tSaved soon\tStory');
+    await waitFor(() => expect(puts().length).toBe(1), { timeout: 3000 });
+    expect(puts()[0].body).toMatchObject({ calendar: 'sm', month: '2031-11', rows: [{ origin: 'paste', cells: { topic: 'Saved soon' } }] });
+    await waitFor(() => expect(screen.getByTestId('wc-save-state')).toHaveTextContent('Saved'));
+  });
+
+  it('a reload resumes the working copy (unsent browser changes win over the server copy)', async () => {
+    store.set('haca.workingCopy.u-sm.sm.2031-11', JSON.stringify({ rows: [{ key: 'k1', cells: { postingDate: '2031-11-20', topic: 'Kept on device', type: 'Story' }, origin: 'upload' }], baseVersion: 3, pending: true, fileName: 'plan.xlsx', at: Date.now() }));
+    workingCopyGet = { version: 3, fileName: 'plan.xlsx', planId: 'plan1', rows: [] };
+    await renderGrid();
+    expect(await screen.findByDisplayValue('Kept on device')).toBeInTheDocument();
+    await waitFor(() => expect(puts().length).toBeGreaterThan(0));
+    expect(puts()[0].body).toMatchObject({ baseVersion: 3, rows: [{ key: 'k1' }] });
+  });
+
+  it('a server copy is resumed after navigation', async () => {
+    workingCopyGet = { version: 2, fileName: 'plan.xlsx', planId: 'plan1', rows: [{ key: 'k2', cells: { postingDate: '2031-11-22', topic: 'From the server copy', type: 'Story' }, origin: 'upload' }] };
+    await renderGrid();
+    expect(await screen.findByDisplayValue('From the server copy')).toBeInTheDocument();
+    expect(screen.getByText(/Working copy · plan\.xlsx/)).toBeInTheDocument();
+  });
+
+  it('offline: kept on this device with a banner, and sent when the connection returns', async () => {
+    putMode = 'offline';
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\r\n20 Nov, 2031\tOffline row\tStory');
+    await waitFor(() => expect(screen.getByTestId('wc-save-state')).toHaveTextContent('Offline'), { timeout: 3000 });
+    expect(screen.getByText(/kept on this device and will be saved when the connection returns/)).toBeInTheDocument();
+    expect(JSON.parse(store.get('haca.workingCopy.u-sm.sm.2031-11')!)).toMatchObject({ pending: true, rows: [{ cells: { topic: 'Offline row' } }] });
+    putMode = 'ok';
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+    });
+    await waitFor(() => expect(screen.getByTestId('wc-save-state')).toHaveTextContent('Saved'), { timeout: 3000 });
+    expect(JSON.parse(store.get('haca.workingCopy.u-sm.sm.2031-11')!).pending).toBe(false);
+  });
+
+  it('discard asks first, then removes only the working copy', async () => {
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\r\n20 Nov, 2031\tThrow away\tStory');
+    fireEvent.click(screen.getByRole('button', { name: 'Discard upload' }));
+    const dlg = await screen.findByRole('alertdialog', { name: 'Discard the working copy?' });
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Discard' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url.startsWith('/api/calendar-plans/working-copy'))).toBe(true));
+    expect(screen.queryByDisplayValue('Throw away')).not.toBeInTheDocument();
+  });
+});
+
+describe('Working copy: save ready rows', () => {
+  it('only ready rows are sent; rows with errors stay', async () => {
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\r\n20 Nov, 2031\tReady one\tStory\r\n28 Oct, 2031\tBroken one\tStory');
+    saveReadyHandler = (body) => ({
+      result: {
+        calendar: 'sm', month: '2031-11', dryRun: false, planCreated: false, plan: gridResponse.plan, paste: null,
+        counts: { total: 1, saved: 1, valid: 0, invalid: 0, locked: 0 },
+        results: [{ clientKey: body.keys[0], rowId: 'r-new', status: 'saved', cellErrors: {}, warnings: [], ignoredCells: [] }],
+        warnings: [],
+      },
+      workingCopy: { version: 5, fileName: '', planId: 'plan1', rows: [{ key: 'left', cells: { postingDate: '28 Oct, 2031', topic: 'Broken one', type: 'Story' }, origin: 'paste' }] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save 1 ready row to plan' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/calendar-plans/working-copy/save-ready')).toBe(true));
+    const sent = calls.find((c) => c.url === '/api/calendar-plans/working-copy/save-ready')!.body;
+    expect(sent.keys).toHaveLength(1);
+    expect(await screen.findByText(/1 row saved to the plan as drafts/)).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('Broken one')).toBeInTheDocument();
+  });
+});

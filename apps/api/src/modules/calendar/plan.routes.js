@@ -77,6 +77,13 @@ router.post(
 // Step owner choices for a calendar (same people the grid offers), for the Add row / individual work form.
 router.get('/owner-choices', requirePermission('calendar.plan'), planController.getOwnerChoices);
 
+// The planner's working copy (rows not yet in the plan; docs/CALENDAR_PREPARATION.md).
+router.get('/working-copy', requirePermission('calendar.plan'), planController.getWorkingCopy);
+router.put('/working-copy', requirePermission('calendar.plan'), planController.putWorkingCopy);
+router.delete('/working-copy', requirePermission('calendar.plan'), planController.discardWorkingCopy);
+router.post('/working-copy/upload', requirePermission('calendar.plan'), upload.single('file'), planController.uploadToWorkingCopy);
+router.post('/working-copy/save-ready', requirePermission('calendar.plan'), planController.saveReadyRows);
+
 // Plans CRUD & review
 router.get(
   '/',

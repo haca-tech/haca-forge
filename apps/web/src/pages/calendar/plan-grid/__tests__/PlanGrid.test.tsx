@@ -30,6 +30,10 @@ vi.mock('../../../../lib/api', async () => {
       if (url.startsWith('/api/calendar-plans/grid?')) return { data: gridResponse };
       if (url === '/api/calendar-plans/grid/rows' || url === '/api/calendar-plans/grid/upload') return { data: saveHandler(body) };
       if (url.endsWith('/autofill')) return { data: autofillHandler(body) };
+      if (url.startsWith('/api/calendar-plans/working-copy/upload')) {
+        return { data: { workingCopy: { version: 1, fileName: 'plan.xlsx', planId: 'plan1', rows: [{ key: 'up-1', cells: { topic: 'From file', postingDate: '2 Dec, 2031', type: 'Reel' }, origin: 'upload' }] }, added: 1 } };
+      }
+      if (url.startsWith('/api/calendar-plans/working-copy')) return { data: method === 'GET' ? null : { version: 1, fileName: '', planId: null, rows: body?.rows || [] } };
       if (url === '/api/workload') return { data: { bands: { available: 0, busy: 0, over: 0 }, people: workloadPeople, jobRoles: [], canEditLimit: true } };
       return { data: {} };
     }),
@@ -344,7 +348,7 @@ describe('6. Paste after the UI changes', () => {
       { dryRun: Boolean(body.dryRun) }
     );
 
-  it('Paste from Excel is its own action: paste, check, then save', async () => {
+  it('Paste from Excel is its own action: pasted rows go into the working copy (nothing saved to the plan yet)', async () => {
     saveHandler = pasteResult;
     await renderGrid();
     fireEvent.click(screen.getByRole('button', { name: 'Paste from Excel' }));
@@ -354,14 +358,16 @@ describe('6. Paste after the UI changes', () => {
       target: { value: 'Posting Date\tTopic\tType\tScript Status\r\n05/11/2031\tPasted one\tPoster\tDone\r\n20 Nov, 2031\tPasted two\tReel\t' },
     });
     fireEvent.click(within(dlg).getByRole('button', { name: 'Check rows' }));
-    const preview = await screen.findByRole('dialog', { name: 'Check pasted rows' });
-    expect(gridCalls()[0].body.dryRun).toBe(true);
-    expect(gridCalls()[0].body.rows[0].cells).toMatchObject({ postingDate: '05/11/2031', topic: 'Pasted one', type: 'Poster', scriptStatus: 'Done' });
-    expect(within(preview).getByText(/from “05\/11\/2031”, read using the grid month/)).toBeInTheDocument();
-    fireEvent.click(within(preview).getByRole('button', { name: 'Save 1 row' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(gridCalls().pop()!.body.dryRun).toBeUndefined();
-    expect(await screen.findByText(/1 row saved\. 1 need fixing/)).toBeInTheDocument();
+    expect(await screen.findByText(/2 rows added to your working copy/)).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Pasted one')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Pasted two')).toBeInTheDocument();
+    expect(gridCalls()).toHaveLength(0);
+    // Saved to the working copy shortly after (autosave), with the cells as pasted.
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/calendar-plans/working-copy' && c.method === 'PUT')).toBe(true), { timeout: 3000 });
+    const put = calls.filter((c) => c.url === '/api/calendar-plans/working-copy' && c.method === 'PUT').pop()!;
+    expect(put.body.rows.map((r: any) => [r.origin, r.cells.topic])).toEqual([['paste', 'Pasted one'], ['paste', 'Pasted two']]);
+    expect(put.body.rows[0].cells).toMatchObject({ postingDate: '05/11/2031', type: 'Poster', scriptStatus: 'Done' });
   });
 
   it('several Excel rows pasted on Topic are placed from that column', async () => {
@@ -435,15 +441,15 @@ describe('Grid basics kept from PG-2', () => {
     expect(gridCalls()[1].body.rows[0].cells).toEqual({ editOwner: '' });
   });
 
-  it('upload sends the file for a preview first', async () => {
-    saveHandler = () => okResponse([{ clientKey: 'file-row-2', rowId: null, status: 'valid', cellErrors: {}, warnings: [], ignoredCells: [], input: { topic: 'From file', postingDate: '2 Dec, 2031', type: 'Reel' } }], { dryRun: true, upload: { layout: 'grid', rowCount: 1 } });
+  it('upload reads the file once into the working copy', async () => {
     await renderGrid();
     await act(async () => {
       fireEvent.change(screen.getByLabelText('Upload an Excel or CSV plan file'), { target: { files: [new File(['x'], 'plan.xlsx')] } });
     });
-    const dialog = await screen.findByRole('dialog', { name: 'Check uploaded rows' });
-    expect(within(dialog).getByText('From file')).toBeInTheDocument();
-    expect(calls.find((c) => c.url === '/api/calendar-plans/grid/upload')!.body).toMatchObject({ calendar: 'sm', month: '2031-11', planId: 'plan1', dryRun: 'true' });
+    expect(await screen.findByDisplayValue('From file')).toBeInTheDocument();
+    expect(screen.getByText(/1 row from plan\.xlsx added to your working copy/)).toBeInTheDocument();
+    expect(calls.find((c) => c.url.startsWith('/api/calendar-plans/working-copy/upload'))!.body).toMatchObject({ calendar: 'sm', month: '2031-11', planId: 'plan1' });
+    expect(calls.some((c) => c.url === '/api/calendar-plans/grid/upload')).toBe(false);
   });
 
   it('approved rows are locked: plain text, no inputs', async () => {
