@@ -6,7 +6,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import path from 'path';
 import { spawn } from 'child_process';
 import mongoose from 'mongoose';
-import { backfillFor, parseArgs } from '../scripts/backfill-file-keys.js';
+import { backfillFor, parseArgs } from '../scripts/backfill-file-keys-core.js';
 
 const SCRIPT = path.resolve(__dirname, '../scripts/backfill-file-keys.js');
 const DB = `marketing_portal_backfillcheck_${process.pid}`;
