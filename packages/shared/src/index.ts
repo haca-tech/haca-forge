@@ -272,8 +272,9 @@ export function eligibleStepsFor(person: { role?: string | null; jobRole?: strin
 
 /**
  * The steps a person can be suggested for: their job role sets eligibility, and their
- * preferences can only narrow it (the steps in both). As before Phase 12b, a worker with
- * no preferences is not suggested for any step. An SM Manager is always eligible for Post.
+ * preferences can only narrow it (the steps in both). A worker with no preferences set
+ * (e.g. approved from an access request or invited) gets every step their job role allows;
+ * the same rule as the owner check when saving. An SM Manager is always eligible for Post.
  */
 export function effectiveStepsFor(
   person: { role?: string | null; jobRole?: string | null; workPreferences?: string[] | null } | null | undefined,
@@ -281,6 +282,7 @@ export function effectiveStepsFor(
   const eligible = eligibleStepsFor(person);
   if (person?.role === "sm_manager") return eligible;
   const prefs = Array.isArray(person?.workPreferences) ? person!.workPreferences! : [];
+  if (!prefs.length) return eligible;
   return eligible.filter((step) => prefs.includes(step));
 }
 

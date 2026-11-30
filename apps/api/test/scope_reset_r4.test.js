@@ -189,6 +189,8 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
       expect(createdPerson).toBeDefined();
       expect(createdPerson.role).toBe('executive');
       expect(createdPerson.status).toBe('active');
+      // The job role's steps, so the plan grid offers them straight away.
+      expect(createdPerson.workPreferences).toEqual(['Edit']);
     });
 
     it('Step 2: SM Manager uploads and submits monthly calendar plan', async () => {

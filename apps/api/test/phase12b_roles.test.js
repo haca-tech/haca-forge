@@ -144,8 +144,10 @@ describe('Phase 12b: the role model (8 roles with the Viewer)', () => {
       expect(e('Video Editor')).toEqual(['Edit']);
       expect(e('All Rounder').sort()).toEqual(['Content', 'Design', 'Edit', 'Script', 'Shoot']);
       expect(e('All Rounder', ['Shoot', 'Post'])).toEqual(['Shoot']);
-      // As before Phase 12b, no preferences means not suggested.
-      expect(e('All Rounder', [])).toEqual([]);
+      // No preferences set (approved from an access request, invited): the job role decides.
+      expect(e('All Rounder', []).sort()).toEqual(['Content', 'Design', 'Edit', 'Script', 'Shoot']);
+      expect(e('Video Editor', [])).toEqual(['Edit']);
+      expect(e('', [])).toEqual([]); // no job role: not suggested
       expect(e('')).toEqual([]);
       expect(e('Videographer')).toEqual([]);
       expect(e('', [], 'sm_manager')).toEqual(['Post']);

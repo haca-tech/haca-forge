@@ -6,7 +6,7 @@ import { Person } from './model.js';
 import { resolveScope } from '../../lib/scope.js';
 import { logActivity } from '../activity/service.js';
 import { syncUserTeamChatMembership } from '../chat/service.js';
-import { normalizeRole, APPROVER_ROLES, READ_ONLY_VIEWER_ROLES, WORKER_ROLE, isApprover, isReadOnlyViewer, isWorker, canSeeContactDetails } from '@mmp/shared';
+import { getDefaultPreferencesForJobRole, normalizeRole, APPROVER_ROLES, READ_ONLY_VIEWER_ROLES, WORKER_ROLE, isApprover, isReadOnlyViewer, isWorker, canSeeContactDetails } from '@mmp/shared';
 import { canSeeContacts, hasPermission, isOperationalManager, isOwnScope, isProtectedAccount, isSuperuser, rolesOutsidePools, seesAll } from '../../lib/roleAccess.js';
 import { savePersonChange } from '../accessConfig/accessAdmin.service.js';
 
@@ -194,7 +194,7 @@ export async function createPerson(data, actor) {
     departmentId: data.departmentId || null,
     reportsToIds: data.reportsToIds || [],
     weeklyCapacityHours: data.weeklyCapacityHours ?? 40,
-    workPreferences: data.workPreferences || [],
+    workPreferences: data.workPreferences?.length ? data.workPreferences : getDefaultPreferencesForJobRole(data.jobRole),
     status: data.status || 'active',
     mustSetPassword,
     mustChangePassword,

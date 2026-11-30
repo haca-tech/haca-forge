@@ -73,6 +73,14 @@ describe('Grid autofill and import suggestions follow the owner rule', () => {
     expect(String(ownerOf(await fill(), 'Design'))).toBe(String(keen._id));
   });
 
+  it('a worker approved without preferences is in the owner dropdown, so the auto-assigned owner shows', async () => {
+    const designer = await person('designer', 'executive', { jobRole: 'Graphic Designer', workPreferences: [] });
+    expect(String(ownerOf(await fill(), 'Design'))).toBe(String(designer._id));
+    const res = await request(app).get('/api/calendar-plans/owner-choices?calendar=sm').set(as('sm'));
+    const offered = res.body.data.find((p) => p._id === String(designer._id));
+    expect(offered?.workPreferences).toEqual(['Design']); // was: [] (missing from every step's dropdown)
+  });
+
   it('Post is filled only with a poster on the row\'s calendar', async () => {
     // Sales posts only through the Sales-limited SM Manager; SM keeps the SM Manager role.
     await WorkflowConfig.create({ calendar: 'sales', reviewers: { roles: ['creative_lead'], userIds: [] }, planApprovers: { roles: ['creative_lead'], userIds: [] }, posters: { roles: [], userIds: [String(P.smSales._id)] }, fallbackApprovers: { roles: ['admin'], userIds: [] } });
