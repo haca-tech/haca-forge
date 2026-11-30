@@ -1,9 +1,10 @@
 /**
- * Steps & Deadlines rules for one plan row. Used by BOTH the Add Row form (PlansTab) and the
- * plan grid's row panel, so there is one rule set. The server applies the same offsets
- * (STAGE_DUE_OFFSETS / calculateStageDueDate) and validation (validatePlanAndRows) on save.
+ * Steps & Deadlines for one plan row, in the Add Row form (PlansTab) and the plan grid's row panel.
+ * The rules are the shared ones (@mmp/shared): the step list and offsets (rowPipeline,
+ * stageOffsetsFor), automatic deadlines that never fall before today (autoDeadlineKeys, IST) and
+ * validation (validatePlanRows), the same functions the API runs on save.
  */
-import { DESIGN_WORKFLOW_TYPES, isPostableWorkType, normalizeWorkType, sourceVideoLinkError } from '@mmp/shared';
+import { isPostableWorkType, normalizeWorkType, rowPipeline, stageOffsetsFor, autoDeadlineKeys, todayKey, validatePlanRows } from '@mmp/shared';
 
 export type StepKey = 'Content' | 'Script' | 'Design' | 'Shoot' | 'Edit' | 'Post';
 
@@ -47,33 +48,22 @@ export function calculateDueDateString(baseDateStr: string, offsetDays: number):
   return d.toISOString().slice(0, 10);
 }
 
-/** The steps a row has and their offsets from the posting date (same as STAGE_DUE_OFFSETS). */
+/** The steps a row has and their usual offsets from the posting date (STAGE_DUE_OFFSETS). */
 export function getExpectedStepDefs(type: string, needsScript: boolean, needsShoot: boolean, needsContent = true): { stageKey: StepKey; offset: number }[] {
-  const norm = normalizeWorkType(type || 'Reel A');
-  const postable = isPostableWorkType(norm);
-  if (norm.toLowerCase() === 'reel') {
-    const list: { stageKey: StepKey; offset: number }[] = [];
-    if (needsScript) list.push({ stageKey: 'Script', offset: 8 });
-    if (needsShoot) list.push({ stageKey: 'Shoot', offset: 5 });
-    list.push({ stageKey: 'Edit', offset: 2 });
-    list.push({ stageKey: 'Post', offset: 0 });
-    return list;
-  }
-  // Design only (Static Post / Carousel Post): no Content step; Design keeps its offset.
-  const designOnly = !needsContent && (DESIGN_WORKFLOW_TYPES as readonly string[]).includes(norm);
-  const list: { stageKey: StepKey; offset: number }[] = [
-    ...(designOnly ? [] : [{ stageKey: 'Content' as StepKey, offset: 5 }]),
-    { stageKey: 'Design', offset: 2 },
-  ];
-  if (postable) list.push({ stageKey: 'Post', offset: 0 });
-  return list;
+  const info = rowPipeline(normalizeWorkType(type || 'Reel'), { needsScript, needsShoot, needsContent });
+  const offsets = stageOffsetsFor(info);
+  return (info.stages as StepKey[]).map((stageKey) => ({ stageKey, offset: offsets[stageKey] ?? 0 }));
 }
 
-const autoDue = (postDate: string, stageKey: StepKey, offset: number) =>
-  stageKey === 'Post' ? postDate : calculateDueDateString(postDate, offset);
+/** Automatic deadlines for these flags and posting date: never before today (IST). */
+function autoDueKeys(type: string, needsScript: boolean, needsShoot: boolean, needsContent: boolean, postDate: string): Record<string, string> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(postDate || '')) return {};
+  return autoDeadlineKeys(postDate, rowPipeline(normalizeWorkType(type || 'Reel'), { needsScript, needsShoot, needsContent }), todayKey());
+}
 
 /** Initial steps before the server's suggestions arrive (first person with the work preference). */
 export function buildDefaultSteps(type: string, needsScript: boolean, needsShoot: boolean, postDate: string, members: StepMember[], needsContent = true): StepLineState[] {
+  const due = autoDueKeys(type, needsScript, needsShoot, needsContent, postDate);
   return getExpectedStepDefs(type, needsScript, needsShoot, needsContent).map((d) => {
     const best = members.find((m) => m.workPreferences?.includes(d.stageKey));
     return {
@@ -82,7 +72,7 @@ export function buildDefaultSteps(type: string, needsScript: boolean, needsShoot
       ownerName: best?.name || '',
       ownerSource: 'suggested',
       ownerReason: best ? 'Matching work preference' : 'No available person with this role',
-      dueDate: autoDue(postDate, d.stageKey, d.offset),
+      dueDate: due[d.stageKey] || calculateDueDateString(postDate, d.offset),
       dueDateSource: 'auto',
       offsetDays: d.offset,
     };
@@ -92,23 +82,33 @@ export function buildDefaultSteps(type: string, needsScript: boolean, needsShoot
 /** Posting date changed: automatic deadlines follow it, manual ones stay, Publish = posting date. */
 export function applyPostingDateChange(steps: StepLineState[], newDate: string): StepLineState[] {
   if (!newDate) return steps;
+  // The same spread as the API: the usual offsets, or from today (IST) when those would be past.
+  const today = todayKey();
+  const usual = Object.fromEntries(steps.map((s) => [s.stageKey, calculateDueDateString(newDate, s.offsetDays)]));
+  const production = steps.filter((s) => s.stageKey !== 'Post');
+  const earliest = production.map((s) => usual[s.stageKey]).sort()[0];
+  const spread = Boolean(earliest && earliest < today && newDate >= today);
+  const span = spread ? Math.round((Date.parse(`${newDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : 0;
   return steps.map((s) => {
     if (s.stageKey === 'Post') return { ...s, dueDate: newDate };
     if (s.dueDateSource === 'manual') return s;
-    return { ...s, dueDate: calculateDueDateString(newDate, s.offsetDays) };
+    if (!spread) return { ...s, dueDate: usual[s.stageKey] };
+    const i = production.findIndex((p) => p.stageKey === s.stageKey);
+    return { ...s, dueDate: calculateDueDateString(today, -Math.floor((i * span) / production.length)) };
   });
 }
 
 /** Type or reel steps changed: keep what the user set for steps that remain, add new steps with defaults. */
 export function applyTypeChange(prev: StepLineState[], type: string, needsScript: boolean, needsShoot: boolean, postDate: string, members: StepMember[], needsContent = true): StepLineState[] {
   const prevMap = new Map(prev.map((s) => [s.stageKey, s]));
+  const due = autoDueKeys(type, needsScript, needsShoot, needsContent, postDate);
   return getExpectedStepDefs(type, needsScript, needsShoot, needsContent).map((d) => {
     const existing = prevMap.get(d.stageKey);
     if (existing) {
       return {
         ...existing,
         offsetDays: d.offset,
-        dueDate: d.stageKey === 'Post' ? postDate : existing.dueDateSource === 'manual' ? existing.dueDate : calculateDueDateString(postDate, d.offset),
+        dueDate: d.stageKey === 'Post' ? postDate : existing.dueDateSource === 'manual' ? existing.dueDate : due[d.stageKey] || calculateDueDateString(postDate, d.offset),
       };
     }
     return buildDefaultSteps(type, needsScript, needsShoot, postDate, members, needsContent).find((s) => s.stageKey === d.stageKey)!;
@@ -147,62 +147,55 @@ export function setStepOwner(steps: StepLineState[], stageKey: string, ownerId: 
   });
 }
 
-const asDate = (s: string) => new Date(s.includes('T') ? s : `${s}T00:00:00`);
-
-/** The Add Row form's checks: deadlines present, not past, not after posting, in order, owner preference; tight-buffer warning. */
+/**
+ * The Add Row form and row panel checks: the shared validator (@mmp/shared validatePlanRows), with
+ * today in IST. Deadline errors by step, the source link, and tight-schedule / tight-buffer warnings.
+ * Owners are checked against the owner rule by the API on save (the dropdowns only offer people the
+ * rule allows); work preferences never make a chosen owner invalid.
+ */
 export function validateRowSteps({
   steps,
   postingDate,
   type,
   needsShoot,
   sourceVideoLink,
-  members,
 }: {
   steps: StepLineState[];
   postingDate: string;
   type: string;
   needsShoot: boolean;
   sourceVideoLink: string;
-  members: StepMember[];
+  members?: StepMember[];
 }): { errors: Record<string, string>; warnings: Record<string, string> } {
   const errors: Record<string, string> = {};
   const warnings: Record<string, string> = {};
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const isPostable = isPostableWorkType(type);
-  const isReel = type.toLowerCase().includes('reel');
-  const postDate = postingDate ? asDate(postingDate) : null;
-
-  for (const s of steps) {
-    if (!s.dueDate) {
-      errors[s.stageKey] = 'Deadline is required';
-      continue;
-    }
-    const d = asDate(s.dueDate);
-    if (d < today) errors[s.stageKey] = 'Deadline cannot be in the past';
-    else if (postDate && d > postDate) errors[s.stageKey] = `Deadline cannot be after ${isPostable ? 'publish' : 'needed-by'} date`;
-
-    const next = (k: string) => steps.find((st) => st.stageKey === k);
-    if (s.stageKey === 'Script' && next('Shoot')?.dueDate && d >= asDate(next('Shoot')!.dueDate)) errors[s.stageKey] = 'Script must be before Shoot deadline';
-    else if (s.stageKey === 'Shoot' && next('Edit')?.dueDate && d >= asDate(next('Edit')!.dueDate)) errors[s.stageKey] = 'Shoot must be before Edit deadline';
-    else if (s.stageKey === 'Content' && next('Design')?.dueDate && d >= asDate(next('Design')!.dueDate)) errors[s.stageKey] = 'Content must be before Design deadline';
-
-    if (s.ownerId) {
-      const member = members.find((m) => m._id === s.ownerId);
-      if (member && !member.workPreferences?.includes(s.stageKey)) {
-        errors[s.stageKey] = `${member.name} lacks "${s.stageKey}" in work preferences`;
-      }
-    }
-
-    if (postDate && (s.stageKey === 'Edit' || (s.stageKey === 'Design' && !steps.some((st) => st.stageKey === 'Edit')))) {
-      const postMinus1 = new Date(postDate);
-      postMinus1.setDate(postMinus1.getDate() - 1);
-      if (d > postMinus1) warnings[s.stageKey] = 'Tight buffer: less than 24h before final date';
-    }
+  for (const s of steps) if (!s.dueDate) errors[s.stageKey] = 'Deadline is required';
+  const normType = normalizeWorkType(type || '');
+  const row = {
+    rowNumber: 1,
+    topic: 'row',
+    type: normType,
+    postingDate,
+    needsScript: steps.some((s) => s.stageKey === 'Script'),
+    needsShoot,
+    needsContent: steps.some((s) => s.stageKey === 'Content') || !steps.some((s) => s.stageKey === 'Design'),
+    sourceVideoLink,
+    // Owners are left to the API owner rule here; a placeholder poster keeps the posting-owner rule quiet.
+    postingOwnerId: isPostableWorkType(normType) ? 'form' : null,
+    stagePlan: steps.filter((s) => s.dueDate).map((s) => ({ stageKey: s.stageKey, dueDate: s.dueDate, dueDateSource: s.dueDateSource })),
+  };
+  const ctx = { today: todayKey(), people: { form: { name: 'form' } }, ownable: { sm: { form: ['Post'] } }, calendar: 'sm' };
+  const result = validatePlanRows([row], ctx);
+  for (const e of result.errors) {
+    const m = /^stages\.([A-Za-z]+)\.dueDate$/.exec(e.field);
+    if (m) errors[m[1]] ||= e.message;
+    else if (e.field === 'sourceVideoLink') errors.sourceVideoLink = e.message;
+    else if (e.field === 'postingDate') errors.postingDate = e.message;
   }
-
-  // Edit only: an app upload or a Google Drive / Docs link (the same rule as the API).
-  const linkError = isReel && !needsShoot ? sourceVideoLinkError('edit_only', sourceVideoLink) : null;
-  if (linkError) errors.sourceVideoLink = linkError;
+  const lastCreation = [...steps].reverse().find((s) => s.stageKey !== 'Post');
+  for (const w of result.warnings) {
+    if (w.code === 'TIGHT_CREATION_BUFFER' && lastCreation) warnings[lastCreation.stageKey] = w.message;
+    else if (w.code === 'TIGHT_SCHEDULE') warnings.postingDate = w.message;
+  }
   return { errors, warnings };
 }

@@ -31,6 +31,13 @@ import {
   planMonthKey,
   istDateKey,
   formatGridDate,
+  periodKeysOf,
+  dateKeyOf,
+  formatDayKey,
+  todayKey,
+  autoDeadlineKeys,
+  keyToStoredDate,
+  rowPipeline,
 } from '@mmp/shared';
 import { recommendAssignee } from '../assignment/service.js';
 import { validatePlanAndRows } from './validation.js';
@@ -166,8 +173,8 @@ export async function checkPlanPeriodConstraints({
 
   const start = new Date(periodStart);
   const end = new Date(periodEnd);
-  const startDay = start.toISOString().slice(0, 10);
-  const endDay = end.toISOString().slice(0, 10);
+  // IST days, read the way periods are stored (periodKeysOf); never the server clock's day.
+  const { startKey: startDay, endKey: endDay } = periodKeysOf(start, end) || { startKey: '', endKey: '' };
 
   const query = {
     kind: 'monthly',
@@ -187,8 +194,7 @@ export async function checkPlanPeriodConstraints({
 
     const exStart = new Date(existing.periodStart);
     const exEnd = new Date(existing.periodEnd);
-    const exStartDay = exStart.toISOString().slice(0, 10);
-    const exEndDay = exEnd.toISOString().slice(0, 10);
+    const { startKey: exStartDay, endKey: exEndDay } = periodKeysOf(exStart, exEnd) || { startKey: '', endKey: '' };
 
     // Exact duplicate period check -> block
     if (startDay === exStartDay && endDay === exEndDay) {
@@ -951,6 +957,20 @@ export async function submitPlan(id, user) {
       row.calendar = plan.calendar || 'sm';
       changed = true;
     }
+    // Automatic deadlines that have passed since the row was saved are spread again from today
+    // (never before today); deadlines set by hand are never moved.
+    const postingKey = dateKeyOf(row.postingDate);
+    if (postingKey && row.rowStatus !== 'approved' && !row.stagesGenerated && Array.isArray(row.stagePlan) && row.stagePlan.length) {
+      const auto = autoDeadlineKeys(postingKey, rowPipeline(norm || rawType, row), todayKey());
+      for (const st of row.stagePlan) {
+        if (st.dueDateSource === 'manual' || !auto[st.stageKey]) continue;
+        if (dateKeyOf(st.dueDate) !== auto[st.stageKey]) {
+          st.dueDate = keyToStoredDate(auto[st.stageKey]);
+          changed = true;
+        }
+      }
+      if (changed) row.markModified('stagePlan');
+    }
 
     const effectiveType = norm || rawType;
     if (
@@ -1142,7 +1162,7 @@ export async function generateStagesForApprovedRow(piece, user) {
         recipient: assignedOwnerId,
         type: 'stage_unlocked',
         title: 'Work Ready to Start',
-        message: `Your stage ${stageKey} for "${piece.topic}" is unlocked and ready to start. Due date: ${dueDate.toISOString().slice(0, 10)}.`,
+        message: `Your stage ${stageKey} for "${piece.topic}" is unlocked and ready to start. Due date: ${formatDayKey(dateKeyOf(dueDate))}.`,
         link: `/my-work?id=${workItem._id}`,
         metadata: { workItemId: workItem._id, contentPieceId: piece._id },
       });

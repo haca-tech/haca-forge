@@ -1973,6 +1973,8 @@ export const VALIDATION_WARNING_CODES = {
   MONTH_MISMATCH: "MONTH_MISMATCH",
   /** The calendar has no active poster: the Post step waits unowned and the posters are told. */
   NO_ACTIVE_POSTER: "NO_ACTIVE_POSTER",
+  /** Posting sooner than one day per production step (still allowed). */
+  TIGHT_SCHEDULE: "TIGHT_SCHEDULE",
 } as const;
 export type ValidationWarningCode = (typeof VALIDATION_WARNING_CODES)[keyof typeof VALIDATION_WARNING_CODES];
 
@@ -5169,3 +5171,6 @@ export function dashboardKpiCounts(rows: TrackerRow[]): Record<DashboardKpiKey, 
   }
   return out;
 }
+
+// Plan rows: one rule set for the browser and the API (parse, deadlines, owners, validation).
+export * from "./planRows";

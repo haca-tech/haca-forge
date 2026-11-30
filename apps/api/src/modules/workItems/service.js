@@ -6,7 +6,7 @@ import { resolveScope } from '../../lib/scope.js';
 import { logActivity, listRecentActivities } from '../activity/service.js';
 import { ActivityEvent } from '../activity/model.js';
 import { Submission } from '../submissions/model.js';
-import { normalizeWorkType, normalizeRole, WORK_TYPE_DEPARTMENT_MAP, getAvailableActions, APPROVER_ROLES, isWorker } from '@mmp/shared';
+import { normalizeWorkType, normalizeRole, WORK_TYPE_DEPARTMENT_MAP, getAvailableActions, APPROVER_ROLES, isWorker, todayKey, addDaysKey, dateKeyOf } from '@mmp/shared';
 import { assertCanOwnStep } from './ownerRule.js';
 
 export async function createWorkItem(data, user) {
@@ -609,10 +609,9 @@ export async function getMyWork(user) {
     return { overdue: [], today: [], thisWeek: [], upcoming: [], completed: [], stats: {} };
   }
 
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
-  const endOfThisWeek = new Date(startOfToday.getTime() + 7 * 24 * 60 * 60 * 1000);
+  // IST calendar days (the business time zone), whatever the server clock's zone.
+  const todayIst = todayKey();
+  const weekEndIst = addDaysKey(todayIst, 7);
 
   const rawItems = await WorkItem.find({ ownerId: userId, isSkipped: { $ne: true } })
     .populate('departmentId', 'name code')
@@ -725,14 +724,14 @@ export async function getMyWork(user) {
       continue;
     }
 
-    const deadline = new Date(item.deadline || item.dueDate);
-    if (isNaN(deadline.getTime())) {
+    const dueKey = dateKeyOf(item.deadline || item.dueDate);
+    if (!dueKey) {
       upcoming.push(item);
-    } else if (deadline < startOfToday) {
+    } else if (dueKey < todayIst) {
       overdue.push(item);
-    } else if (deadline <= endOfToday) {
+    } else if (dueKey === todayIst) {
       today.push(item);
-    } else if (deadline <= endOfThisWeek) {
+    } else if (dueKey <= weekEndIst) {
       thisWeek.push(item);
     } else {
       upcoming.push(item);
@@ -914,9 +913,7 @@ export async function getTodoItems(user) {
 
   query.status = { $nin: ['Approved', 'Published'] };
 
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  const todayIst = todayKey();
 
   const items = await WorkItem.find(query)
     .populate('departmentId', 'name code')
@@ -928,10 +925,10 @@ export async function getTodoItems(user) {
   const upcoming = [];
 
   for (const item of items) {
-    const deadline = new Date(item.deadline);
-    if (deadline < startOfToday) {
+    const dueKey = dateKeyOf(item.deadline);
+    if (dueKey && dueKey < todayIst) {
       overdue.push(item);
-    } else if (deadline <= endOfToday) {
+    } else if (dueKey === todayIst) {
       today.push(item);
     } else {
       upcoming.push(item);

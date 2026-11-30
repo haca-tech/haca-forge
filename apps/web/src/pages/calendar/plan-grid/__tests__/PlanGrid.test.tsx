@@ -290,7 +290,7 @@ describe('5. Add Row parity', () => {
     // The Add Row form's deadline rule: a step after the publish date blocks saving.
     fireEvent.change(within(panel).getByLabelText('Edit deadline'), { target: { value: '2031-11-22' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Save row' }));
-    expect(within(panel).getByText('Deadline cannot be after publish date')).toBeInTheDocument();
+    expect(within(panel).getByText('Edit deadline is scheduled after posting date F.')).toBeInTheDocument();
     expect(gridCalls()).toHaveLength(0);
 
     fireEvent.change(within(panel).getByLabelText('Edit deadline'), { target: { value: '2031-11-17' } });
@@ -307,7 +307,8 @@ describe('5. Add Row parity', () => {
   it('the shared checks are the Add Row form checks', () => {
     const steps = setStepDueDate(buildDefaultSteps('Reel', true, true, '2031-11-20', people), 'Script', '2031-11-16');
     const { errors } = validateRowSteps({ steps, postingDate: '2031-11-20', type: 'Reel', needsShoot: true, sourceVideoLink: '', members: people });
-    expect(errors.Script).toBe('Script must be before Shoot deadline');
+    // Script set after Shoot: the shared rule flags the step that comes out of order.
+    expect(errors.Shoot).toBe('Shoot deadline must be later than or equal to preceding stage deadline.');
     const noShoot = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: '', members: people });
     expect(noShoot.errors.sourceVideoLink).toMatch(/Edit only needs a source video link/);
     const notDrive = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: 'https://vimeo.com/1', members: people });

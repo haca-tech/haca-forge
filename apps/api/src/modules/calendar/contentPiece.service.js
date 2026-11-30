@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { afterOwnerChange } from '../workItems/pause.service.js';
 import { markAwaitingReview } from '../workItems/reviewState.js';
 import { evaluateSteps } from '../workItems/timeLabels.js';
-import { hasTimeLabel, stepIsAtRisk, projectDelivery, projectTimeLabel, workflowLabel, isMonthKey, monthPeriod, istDateKey, isApprover, isWorker, PAUSE_REASON_LABELS } from '@mmp/shared';
+import { dateKeyOf, formatDayKey, hasTimeLabel, stepIsAtRisk, projectDelivery, projectTimeLabel, workflowLabel, isMonthKey, monthPeriod, istDateKey, isApprover, isWorker, PAUSE_REASON_LABELS } from '@mmp/shared';
 
 import { ContentPiece } from './contentPiece.model.js';
 import { WorkItem } from '../workItems/model.js';
@@ -134,7 +134,7 @@ export async function listContentPieces(filters = {}, user) {
 
       let stageHolder = 'Done';
       if (s.status === 'Blocked') {
-        stageHolder = `Blocked since ${s.updatedAt ? new Date(s.updatedAt).toISOString().slice(0, 10) : 'recent'}`;
+        stageHolder = `Blocked since ${s.updatedAt ? dateKeyOf(s.updatedAt) : 'recent'}`;
       } else if (s.awaitingReview) {
         stageHolder = 'Creative Manager';
       } else if (!s.ownerId) {
@@ -159,7 +159,7 @@ export async function listContentPieces(filters = {}, user) {
 
     if (activeStage) {
       if (activeStage.status === 'Blocked') {
-        holder = `Blocked since ${activeStage.updatedAt ? new Date(activeStage.updatedAt).toISOString().slice(0, 10) : 'recent'}`;
+        holder = `Blocked since ${activeStage.updatedAt ? dateKeyOf(activeStage.updatedAt) : 'recent'}`;
       } else if (activeStage.awaitingReview) {
         holder = 'Creative Manager';
       } else if (!activeStage.ownerId) {
@@ -411,7 +411,7 @@ export async function assignStages(assignmentList, user) {
         recipient: assignee._id,
         type: 'stage_assigned',
         title: 'New Stage Assigned',
-        message: `You were assigned ${workItem.title}. Due date: ${workItem.dueDate?.toISOString().slice(0, 10)}.`,
+        message: `You were assigned ${workItem.title}. Due date: ${workItem.dueDate ? formatDayKey(dateKeyOf(workItem.dueDate)) : 'not set'}.`,
         link: `/my-work?id=${workItem._id}`,
         metadata: { workItemId: workItem._id },
       });
@@ -631,7 +631,7 @@ export async function changeStageDeadline(pieceId, { stageKey, newDeadline }, us
       recipient: stage.ownerId,
       type: 'stage_deadline_changed',
       title: 'Stage Deadline Changed',
-      message: `Deadline for stage ${stageKey} ("${piece.topic}") changed to ${d.toISOString().slice(0, 10)}.`,
+      message: `Deadline for stage ${stageKey} ("${piece.topic}") changed to ${formatDayKey(dateKeyOf(d))}.`,
       link: `/my-work?id=${stage._id}`,
     });
   }

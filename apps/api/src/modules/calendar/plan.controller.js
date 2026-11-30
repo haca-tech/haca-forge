@@ -1,3 +1,4 @@
+import { todayKey } from '@mmp/shared';
 import mongoose from 'mongoose';
 import * as planService from './plan.service.js';
 import * as rowChanges from './rowChanges.js';
@@ -262,7 +263,7 @@ export async function commitImport(req, res, next) {
       // Create new plan if no planId provided
       const newPlan = await planService.createPlan(
         {
-          title: planData?.title || `Imported Plan ${new Date().toISOString().slice(0, 10)}`,
+          title: planData?.title || `Imported Plan ${todayKey()}`,
           kind: planData?.kind || 'monthly',
           periodStart: planData?.periodStart || new Date(),
           periodEnd: planData?.periodEnd || new Date(Date.now() + 30 * 86400000),
@@ -329,3 +330,4 @@ export async function moveCalendar(req, res, next) {
     next(err);
   }
 }
+

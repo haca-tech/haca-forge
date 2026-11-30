@@ -40,6 +40,13 @@ import {
   isWorker,
   effectiveStepsFor,
   canDecide,
+  parseGridRow,
+  buildRowStagePlan,
+  needsOwnerSuggestion,
+  autoDeadlineKeys,
+  dateKeyOf,
+  keyToStoredDate,
+  todayKey,
 } from '@mmp/shared';
 import { markAwaitingReview } from '../workItems/reviewState.js';
 import { CalendarPlan } from './plan.model.js';
@@ -187,10 +194,14 @@ export function toGridRow(piece, workItems = []) {
 
   const stepDeadlines = {};
   const ownerSources = {};
+  // Automatic deadlines of a row not yet approved are shown as they will be saved: never before
+  // today (a stored one that has since passed is spread again on the next save or submit).
+  const postingKey = dateKeyOf(piece.postingDate);
+  const autoKeys = postingKey ? autoDeadlineKeys(postingKey, pipelineInfo, todayKey()) : {};
   for (const s of stages) {
     const sp = planByStage.get(s);
-    const auto = calculateStageDueDate(piece.postingDate, pipelineInfo.pipeline, s, pipelineInfo.hasPostStage);
-    stepDeadlines[s] = ymdInAppTz(sp?.dueDate || auto);
+    const keepStored = sp?.dueDate && (sp.dueDateSource === 'manual' || piece.rowStatus === 'approved' || piece.stagesGenerated);
+    stepDeadlines[s] = keepStored ? dateKeyOf(sp.dueDate) : autoKeys[s] || dateKeyOf(sp?.dueDate) || '';
     ownerSources[s] = {
       owner: sp?.ownerSource || 'suggested',
       deadline: sp?.dueDateSource || 'auto',
@@ -382,230 +393,20 @@ export async function loadGrid({ calendar = 'sm', month, planId } = {}, user) {
   };
 }
 
-const str = (v) => (v === undefined || v === null ? '' : String(v).trim());
-const has = (obj, k) => Object.prototype.hasOwnProperty.call(obj, k);
-
-function parseBool(v) {
-  if (typeof v === 'boolean') return v;
-  const s = str(v).toLowerCase();
-  if (['yes', 'y', 'true', '1'].includes(s)) return true;
-  if (['no', 'n', 'false', '0', ''].includes(s)) return false;
-  return null;
+/**
+ * Parse one input row (cells may be partial on update) into a draft row and cell errors.
+ * The shared parser (@mmp/shared parseGridRow), the same one the browser runs live.
+ */
+export function parseGridRowInput(cells, existing, people, { month } = {}) {
+  return parseGridRow(cells, existing, people, { month });
 }
 
 /**
- * Parse one input row (cells may be partial on update) into a draft row and cell errors.
- * Pure apart from the people list; autofill/validation happen afterwards.
+ * The stagePlan to store: manual cells > kept manual values > suggestion; deadlines manual > kept
+ * manual > automatic (never before today). The shared rule (@mmp/shared buildRowStagePlan).
  */
-export function parseGridRowInput(cells, existing, people, { month } = {}) {
-  const errors = {};
-  const addError = (field, msg) => {
-    (errors[field] ||= []).push(msg);
-  };
-  const ignoredCells = READ_ONLY_FIELDS.filter((k) => has(cells, k) && str(cells[k]) !== '');
-  // What the parser read from free text, so the paste preview can show it before saving.
-  const resolved = {};
-
-  const pick = (k, fallback) => (has(cells, k) ? cells[k] : fallback);
-
-  // Plan columns
-  let postingDate = existing ? ymdInAppTz(existing.postingDate) : '';
-  if (has(cells, 'postingDate') || !existing) {
-    const r = parseGridDate(cells.postingDate, { month });
-    if (r.ok) {
-      postingDate = r.value;
-      resolved.postingDate = { input: str(cells.postingDate), value: r.value, byMonth: Boolean(r.resolvedByMonth) };
-    } else {
-      postingDate = '';
-      addError('postingDate', r.error);
-    }
-  }
-  const topic = str(pick('topic', existing?.topic));
-  if (topic.length < 2) addError('topic', 'Topic is required.');
-
-  let type = existing?.contentType || '';
-  if (has(cells, 'type') || !existing) {
-    // typeExact: picked from the 15-type list, so "Poster" stays the print Poster type.
-    const r = parseGridType(cells.type, { exact: Boolean(cells.typeExact) });
-    if (r.ok && str(cells.type) !== r.value) resolved.type = { input: str(cells.type), value: r.value };
-    if (r.ok) type = r.value;
-    else {
-      type = '';
-      addError('type', r.error);
-    }
-  }
-
-  // Workflow (which steps the row has), stored as flags. New rows and blank cells get the type's
-  // default (Full / With content); a changed Type resets to its default unless a workflow is given.
-  // Existing rows keep their flags. Older files may still send Needs Script / Needs Shoot.
-  const isReel = type === 'Reel';
-  const typeChanged = Boolean(existing) && has(cells, 'type') && type !== existing.contentType;
-  const defaultFlags = workflowFlags(defaultWorkflowFor(type) || 'with_content');
-  let needsScript = existing && !typeChanged ? Boolean(existing.needsScript) : defaultFlags.needsScript;
-  let needsShoot = existing && !typeChanged ? Boolean(existing.needsShoot) : defaultFlags.needsShoot;
-  let needsContent = existing && !typeChanged ? existing.needsContent !== false : true;
-  if (has(cells, 'workflow')) {
-    const r = parseWorkflow(type, cells.workflow);
-    if (!r.ok) addError('workflow', r.error);
-    else if (type) {
-      const f = workflowFlags(r.value || defaultWorkflowFor(type) || 'with_content');
-      needsScript = f.needsScript;
-      needsShoot = f.needsShoot;
-      needsContent = f.needsContent;
-    }
-  } else {
-    for (const [k, setter] of [
-      ['needsScript', (v) => (needsScript = v)],
-      ['needsShoot', (v) => (needsShoot = v)],
-    ]) {
-      if (has(cells, k)) {
-        const b = parseBool(cells[k]);
-        if (b === null) addError(k, 'Use Yes or No.');
-        else setter(b);
-      }
-    }
-  }
-  if (!isReel) {
-    needsScript = false;
-    needsShoot = false;
-  }
-  if (!workflowOptionsFor(type).includes('design_only')) needsContent = true;
-  const pipelineInfo = type ? getPipelineForContent({ contentType: type, needsScript, needsShoot, needsContent }) : null;
-  const stages = pipelineInfo?.stages || [];
-  const workflowLabelText = ROW_WORKFLOW_LABELS[workflowFromFlags(type, { needsScript, needsShoot, needsContent })] || '';
-
-  // Owners (exact name). Blank = autofill later. A name on a step this row does not have is an error, not dropped.
-  const owners = {};
-  for (const [field, ownStage] of Object.entries(STAGE_BY_OWNER_FIELD)) {
-    const idKey = `${field}Id`;
-    if (!has(cells, field) && !has(cells, idKey)) continue;
-    // Script Owner is the "Script / Content" column: on a design row it sets the Content owner,
-    // unless the older Content Owner column is also given (that one wins).
-    let stageKey = ownStage;
-    if (field === 'scriptOwner' && pipelineInfo && !stages.includes('Script') && stages.includes('Content')) {
-      if (has(cells, 'contentOwner') || has(cells, 'contentOwnerId')) continue;
-      stageKey = 'Content';
-    }
-    let r;
-    if (has(cells, idKey) && str(cells[idKey]) !== '') {
-      // Picked from the owner list (also how two people with the same name are told apart).
-      const p = people.find((x) => String(x._id) === str(cells[idKey]));
-      r = p ? { ok: true, id: String(p._id), name: p.name } : { ok: false, error: 'That person is not an active team member.' };
-    } else {
-      r = matchGridOwner(has(cells, field) ? cells[field] : '', people);
-    }
-    if (!r.ok) {
-      addError(field, r.error);
-      continue;
-    }
-    if (r.empty) {
-      owners[stageKey] = { clear: true };
-      continue;
-    }
-    if (pipelineInfo && !stages.includes(stageKey)) {
-      addError(
-        field,
-        workflowLabelText
-          ? `${type} · ${workflowLabelText} has no ${stageKey} step. Change Workflow, or clear the name.`
-          : `${type} has no ${stageKey} step.`
-      );
-      continue;
-    }
-    owners[stageKey] = { id: r.id, name: r.name };
-  }
-
-  // Step deadlines (app field): { Script: '2 Nov, 2026', ... }
-  const deadlines = {};
-  if (has(cells, 'deadlines') && cells.deadlines && typeof cells.deadlines === 'object') {
-    for (const [stageKey, raw] of Object.entries(cells.deadlines)) {
-      if (str(raw) === '') {
-        deadlines[stageKey] = { clear: true };
-        continue;
-      }
-      if (pipelineInfo && !stages.includes(stageKey)) {
-        addError(`deadline.${stageKey}`, `This row has no ${stageKey} step.`);
-        continue;
-      }
-      const r = parseGridDate(raw, { month });
-      if (r.ok) deadlines[stageKey] = { value: r.value };
-      else addError(`deadline.${stageKey}`, r.error);
-    }
-  }
-
-  const publishTime = str(pick('publishTime', existing?.postingTime || '18:00')) || '18:00';
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(publishTime)) addError('publishTime', 'Use 24-hour time, e.g. 18:00.');
-  // Normal or Urgent only. A row whose stored older value (Low, Medium, High) is not being
-  // changed keeps it unchanged.
-  const rawPriority = str(pick('priority', existing?.priority || 'Normal')) || 'Normal';
-  const parsedPriority = parsePriorityInput(rawPriority);
-  const priority = existing && rawPriority === existing.priority ? rawPriority : parsedPriority || rawPriority;
-  if (!(existing && rawPriority === existing.priority) && !parsedPriority) addError('priority', 'Priority must be Normal or Urgent.');
-
-  return {
-    errors,
-    ignoredCells,
-    resolved,
-    draft: {
-      postingDate,
-      topic,
-      type,
-      needsScript,
-      needsShoot,
-      needsContent,
-      pipelineInfo,
-      owners,
-      deadlines,
-      publishTime,
-      priority,
-      remarks: str(pick('remarks', existing?.remarks)),
-      brief: str(pick('brief', existing?.brief)),
-      contentLink: str(pick('contentLink', existing?.contentLink)),
-      programOrEvent: str(pick('programOrEvent', existing?.programOrEvent)),
-      referenceLink: str(pick('referenceLink', existing?.referenceLink)),
-      sourceVideoLink: str(pick('sourceVideoLink', existing?.sourceVideoLink)),
-    },
-  };
-}
-
-/** Build the stagePlan: manual cells > kept manual values > autofill suggestion; deadlines manual > auto offsets. */
-function buildStagePlan(draft, existing, suggestion) {
-  const { pipelineInfo } = draft;
-  const prev = new Map((existing?.stagePlan || []).map((s) => [s.stageKey, s]));
-  const sugg = new Map((suggestion?.stages || []).map((s) => [s.stageKey, s]));
-  const postingDate = new Date(`${draft.postingDate}T00:00:00.000Z`);
-  return pipelineInfo.stages.map((stageKey) => {
-    const cell = draft.owners[stageKey];
-    const old = prev.get(stageKey);
-    let ownerId = null;
-    let ownerSource = 'suggested';
-    let ownerReason;
-    let ownerWarning;
-    if (cell && !cell.clear) {
-      ownerId = cell.id;
-      ownerSource = 'manual';
-    } else if (!cell && old?.ownerSource === 'manual' && old.ownerId) {
-      ownerId = String(old.ownerId._id || old.ownerId);
-      ownerSource = 'manual';
-    } else if (sugg.has(stageKey)) {
-      ownerId = sugg.get(stageKey).ownerId || null;
-      ownerReason = sugg.get(stageKey).reason || undefined;
-      ownerWarning = sugg.get(stageKey).warning || undefined;
-    }
-
-    const dl = draft.deadlines[stageKey];
-    let dueDate;
-    let dueDateSource = 'auto';
-    if (dl && !dl.clear) {
-      dueDate = new Date(`${dl.value}T00:00:00.000Z`);
-      dueDateSource = 'manual';
-    } else if (!dl && old?.dueDateSource === 'manual' && old.dueDate) {
-      dueDate = new Date(old.dueDate);
-      dueDateSource = 'manual';
-    } else {
-      dueDate = calculateStageDueDate(postingDate, pipelineInfo.pipeline, stageKey, pipelineInfo.hasPostStage);
-    }
-    return { stageKey, ownerId, dueDate, ownerSource, dueDateSource, overrideReason: old?.overrideReason || '', ownerReason, ownerWarning };
-  });
+function buildStagePlan(draft, existing, suggestion, today) {
+  return buildRowStagePlan(draft, existing, suggestion?.stages || null, today).map(({ dueKey, ...st }) => ({ ...st, dueDate: keyToStoredDate(dueKey) }));
 }
 
 function mapValidationField(field) {
@@ -666,6 +467,7 @@ export async function saveGridRows(body = {}, user) {
 
   const results = [];
   const built = [];
+  const today = todayKey();
   let autofillContext = null;
   for (const input of inputs) {
     // `input` echoes the cells so a preview (or an upload) can show and re-edit rows that were not saved.
@@ -684,18 +486,17 @@ export async function saveGridRows(body = {}, user) {
         continue;
       }
     }
-    const { errors, ignoredCells, resolved, draft } = parseGridRowInput(input.cells, existing, people, { month });
+    const { errors, hints, ignoredCells, resolved, draft } = parseGridRowInput(input.cells, existing, people, { month });
+    if (Object.keys(hints).length) result.hints = hints;
     result.ignoredCells = ignoredCells;
     result.resolved = resolved;
     Object.assign(result.cellErrors, errors);
     if (!draft.pipelineInfo || !draft.postingDate) continue;
 
     // Autofill only what is blank (owners) using the existing autofill rules.
-    const needsSuggestion = draft.pipelineInfo.stages.some((s) => {
-      const c = draft.owners[s];
-      const old = (existing?.stagePlan || []).find((x) => x.stageKey === s);
-      return !(c && !c.clear) && !(!c && old?.ownerSource === 'manual' && old.ownerId);
-    });
+    // Auto owners are picked again only when the date, type or workflow changed (or a step has
+    // none): editing the topic or a remark never reshuffles them.
+    const needsSuggestion = needsOwnerSuggestion(draft, existing);
     // Workload is read once per request; earlier rows of this batch still count, in row order.
     if (needsSuggestion && !autofillContext) autofillContext = await buildAutofillContext({ calendar: plan?.calendar || calendar });
     const suggestion = needsSuggestion
@@ -709,7 +510,7 @@ export async function saveGridRows(body = {}, user) {
           context: autofillContext,
         })
       : null;
-    const stagePlan = buildStagePlan(draft, existing, suggestion);
+    const stagePlan = buildStagePlan(draft, existing, suggestion, today);
     const postStage = stagePlan.find((s) => s.stageKey === 'Post');
     // Autofill picks Post owners from every SM Manager; only this calendar's posters may own it
     // (none active: the Post step waits unowned). A manual pick is kept as typed.
@@ -758,6 +559,8 @@ export async function saveGridRows(body = {}, user) {
     plan: { kind: 'monthly', periodStart, periodEnd },
     rows: [...context, ...built.map((b, i) => ({ ...b.doc, rowNumber: `in-${i}` }))],
     isSubmitting: false,
+    // A preview or several rows at once: the over-limit warning says it counts them.
+    batch: Boolean(body.dryRun) || inputs.length > 1,
   });
   const batchWarnings = [];
   for (const e of validation.errors) {
