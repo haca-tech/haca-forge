@@ -12,7 +12,6 @@ import { ContentPiece } from '../src/modules/calendar/contentPiece.model.js';
 import { CalendarPlan } from '../src/modules/calendar/plan.model.js';
 import { WorkflowConfig } from '../src/modules/accessConfig/workflowConfig.model.js';
 import { autofillRowPlan } from '../src/modules/calendar/autofill.service.js';
-import { validateImportRows } from '../src/modules/calendar/import.service.js';
 import * as resolver from '../src/lib/accessResolver.js';
 
 const TAG = 'AUTOFILLRULE';
@@ -61,9 +60,6 @@ describe('Grid autofill and import suggestions follow the owner rule', () => {
     expect(res.status).toBe(201);
     const row = await ContentPiece.findById(res.body.data.results[0].rowId).lean();
     expect(String(row.stagePlan.find((st) => st.stageKey === 'Design')?.ownerId)).toBe(String(designer._id));
-    // The import suggestion.
-    const imported = await validateImportRows([{ rowIndex: 2, topic: `${TAG} import`, contentType: 'Static Post', postingDate: new Date(Date.now() + 12 * 864e5).toISOString().slice(0, 10) }]);
-    expect(JSON.stringify(imported)).toContain(String(designer._id));
   });
 
   it('preferences only narrow: someone who prefers the step is chosen first; nobody preferring it falls back to everyone eligible', async () => {

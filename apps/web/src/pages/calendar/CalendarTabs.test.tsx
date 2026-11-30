@@ -356,4 +356,32 @@ describe('CalendarPage 3 Tabs & Role-based Controls (Scope Reset R3)', () => {
     expect(body.topic).toBe('Sales One-off Reel');
     expect('postingTime' in body).toBe(false);
   });
+
+  it('individual work: a Workflow choice like the grid (Edit only asks for the source link), sent to the API; the print type reads Print Poster', async () => {
+    (authContext.useAuth as any).mockReturnValue({ user: { role: 'sm_manager', name: 'Sam Manager' }, hasPermission: () => true });
+    const api = (await import('../../lib/api')).apiFetch as unknown as ReturnType<typeof vi.fn>;
+    render(
+      <MemoryRouter initialEntries={['/calendar']}>
+        <CalendarPage />
+      </MemoryRouter>
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Add individual work/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'SM Calendar' }));
+    const type = await screen.findByLabelText('Deliverable Type');
+    expect(screen.getByRole('option', { name: 'Print Poster' })).toBeDefined();
+    // Static Post: With content / Design only.
+    expect((screen.getByLabelText('Workflow') as HTMLSelectElement).value).toBe('with_content');
+    fireEvent.change(type, { target: { value: 'Reel' } });
+    expect((screen.getByLabelText('Workflow') as HTMLSelectElement).value).toBe('full');
+    fireEvent.change(screen.getByLabelText('Workflow'), { target: { value: 'edit_only' } });
+    fireEvent.change(screen.getByLabelText('Source video link'), { target: { value: 'https://drive.google.com/file/d/abc/view' } });
+    fireEvent.change(screen.getByPlaceholderText('e.g. Product Announcement Banner'), { target: { value: 'Footage cut' } });
+    const date = document.querySelector('input[type="date"]') as HTMLInputElement;
+    fireEvent.change(date, { target: { value: '2031-11-20' } });
+    api.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Create Plan' }));
+    await waitFor(() => expect(api.mock.calls.some(([u, o]: any[]) => u === '/api/calendar-plans' && o?.method === 'POST')).toBe(true));
+    const [, opts] = api.mock.calls.find(([u, o]: any[]) => u === '/api/calendar-plans' && o?.method === 'POST')!;
+    expect(JSON.parse(opts.body).rows[0]).toMatchObject({ type: 'Reel', needsScript: false, needsShoot: false, needsContent: true, sourceVideoLink: 'https://drive.google.com/file/d/abc/view' });
+  });
 });

@@ -1358,17 +1358,6 @@
    "sm_manager"
   ]
  },
- "POST /api/calendar/commit": {
-  "guards": [
-   [
-    "calendar.plan"
-   ]
-  ],
-  "roles": [
-   "admin",
-   "sm_manager"
-  ]
- },
  "POST /api/calendar/grid/rows": {
   "guards": [
    [
@@ -1381,17 +1370,6 @@
   ]
  },
  "POST /api/calendar/grid/upload": {
-  "guards": [
-   [
-    "calendar.plan"
-   ]
-  ],
-  "roles": [
-   "admin",
-   "sm_manager"
-  ]
- },
- "POST /api/calendar/preview": {
   "guards": [
    [
     "calendar.plan"

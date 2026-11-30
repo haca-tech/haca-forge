@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { ROLE_KEYS, ROLE_LABELS, JOB_ROLES, WORKER_ROLE } from '@mmp/shared';
+import { StepOwnerWarning, cannotOwnSteps } from '../../components/StepOwnerWarning';
 import { Eye, EyeOff, Sparkles, Copy, Check } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { useDialogFocus } from '../../lib/useDialogFocus';
@@ -52,6 +53,7 @@ export const InviteUserDialog: React.FC<InviteUserDialogProps> = ({ onClose, onI
   const [showPassword, setShowPassword] = useState(false);
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [ackNoSteps, setAckNoSteps] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const close = () => {
@@ -107,6 +109,9 @@ export const InviteUserDialog: React.FC<InviteUserDialogProps> = ({ onClose, onI
       }
     }
 
+    if (cannotOwnSteps(form.role, form.jobRole) && !ackNoSteps) {
+      return setError('This Executive can’t own any step. Choose a worker job role, or tick “Invite anyway”.');
+    }
     setBusy(true);
     setError(null);
     try {
@@ -224,6 +229,9 @@ export const InviteUserDialog: React.FC<InviteUserDialogProps> = ({ onClose, onI
               ))}
             </select>
           </div>
+          {cannotOwnSteps(form.role, form.jobRole) && (
+            <StepOwnerWarning jobRole={form.jobRole} acknowledged={ackNoSteps} onAcknowledge={setAckNoSteps} action="invite" />
+          )}
 
           {/* Temporary Password Section */}
           <div className="pt-2 border-t border-ui-line space-y-3">

@@ -17,6 +17,7 @@ import { BandChip, countsText, type WorkloadFigures } from '../../lib/workload';
 import { Avatar } from '../../components/Avatar';
 import { ROLE_LABELS, ROLE_KEYS } from '@mmp/shared';
 import { useAccess } from '../../lib/access';
+import { cannotOwnSteps } from '../../components/StepOwnerWarning';
 
 import { DataLoader } from '../../components/DataLoader';
 interface DirectoryMember {
@@ -375,6 +376,15 @@ export const TeamDirectoryPage: React.FC = () => {
                         {member.jobRole && (
                           <span className="text-[10px] font-semibold text-ui-muted">
                             • {member.jobRole}
+                          </span>
+                        )}
+                        {member.status === 'active' && cannotOwnSteps(member.role, member.jobRole) && (
+                          <span
+                            className="status-chip status-changes text-[10px]"
+                            title="An Executive without a worker job role (Writer, Cinematographer, Graphic Designer, Video Editor, All Rounder) can't own any step: the plan grid never offers them."
+                            data-testid="cannot-own-steps"
+                          >
+                            Can’t own steps
                           </span>
                         )}
                       </div>

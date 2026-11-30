@@ -307,7 +307,7 @@ describe('Row workflows', () => {
     });
 
     it('an older template without the Workflow column still uploads with the defaults', async () => {
-      const oldHeaders = PLAN_TEMPLATE_HEADERS.filter((h) => h !== 'Workflow' && h !== 'Source Video Link');
+      const oldHeaders = PLAN_TEMPLATE_HEADERS.filter((h) => !['Workflow', 'Source Video Link', 'Brief', 'Publish Time', 'Priority', 'Program / Event'].includes(h));
       expect(oldHeaders).toHaveLength(20);
       const file = await legacyXlsx(oldHeaders, [
         { 'Posting Date': '12 Jun, 2032', Topic: 'WF Old reel', Type: 'Reel', 'Script Owner': 'WF Writer' },

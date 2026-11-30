@@ -169,7 +169,7 @@ describe('PG-2 plan grid', () => {
     it('template has the 18 Excel columns plus Content Owner, Design Owner, Workflow and Source Video Link; the older one is still available', async () => {
       const headers = await headersOf((await download()).body);
       expect(headers).toEqual(PLAN_TEMPLATE_HEADERS);
-      expect(headers).toHaveLength(22);
+      expect(headers).toHaveLength(26); // 18 Excel columns, 4 optional app columns, 4 optional details
       expect(isNewPlanLayout(headers)).toBe(true);
       const legacy = await headersOf((await download('?layout=legacy')).body);
       expect(legacy).toHaveLength(23);
@@ -236,22 +236,6 @@ describe('PG-2 plan grid', () => {
       expect(r).toMatchObject({ topic: 'PG2 Legacy reel', publishTime: '17:00', needsScript: false, shootOwner: 'PG2 Shooter', editOwner: 'PG2 Editor' });
       expect(r.stepDeadlines.Edit).toBe('2031-12-20');
       expect(r.ownerSources.Edit.deadline).toBe('manual');
-    });
-
-    it('the older preview endpoint also matches owners by exact name, with the same ambiguity error', async () => {
-      const res = await request(app)
-        .post('/api/calendar-plans/preview')
-        .set('Authorization', `Bearer ${tokens.sm}`)
-        .send({
-          rows: [
-            { postingDate: '2031-11-20', topic: 'PG2 Preview named', contentType: 'Reel', needsScript: 'Yes', needsShoot: 'Yes', editOwner: 'PG2 Editor' },
-            { postingDate: '2031-11-21', topic: 'PG2 Preview twin', contentType: 'Reel', needsScript: 'Yes', needsShoot: 'Yes', editOwner: 'PG2 Twin' },
-          ],
-        });
-      expect(res.status).toBe(200);
-      const [named, twin] = res.body.data.rows;
-      expect(named.stagePlan.find((s) => s.stageKey === 'Edit')).toMatchObject({ ownerName: 'PG2 Editor', ownerSource: 'manual' });
-      expect(twin.errors.join(' ')).toMatch(/More than one active person is named "PG2 Twin"/);
     });
   });
 

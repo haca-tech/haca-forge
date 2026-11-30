@@ -408,10 +408,13 @@ export async function createPlan(data, user) {
       const isReel = normType === 'Reel';
       const needsScript = r.needsScript !== undefined ? Boolean(r.needsScript) : isReel;
       const needsShoot = r.needsShoot !== undefined ? Boolean(r.needsShoot) : isReel;
+      // Static / Carousel Post: false = Design only (the individual-work form's workflow choice).
+      const needsContent = r.needsContent !== false;
       const pipelineInfo = getPipelineForContent({
         contentType: normType,
         needsScript,
         needsShoot,
+        needsContent,
       });
 
       const piece = await ContentPiece.create({
@@ -429,6 +432,7 @@ export async function createPlan(data, user) {
         postingOwnerId: r.postingOwnerId || null,
         needsScript,
         needsShoot,
+        needsContent,
         sourceVideoLink: r.sourceVideoLink || '',
         stagePlan: Array.isArray(r.stagePlan) ? r.stagePlan : [],
         contentLink: r.contentLink || '',

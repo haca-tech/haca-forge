@@ -93,9 +93,9 @@ describe('Plan upload: unreadable files', () => {
     expect(await CalendarPlan.countDocuments({})).toBe(before);
   });
 
-  it('the older preview endpoint also returns 400 instead of 500', async () => {
+  it('the working-copy upload also returns 400 instead of 500', async () => {
     const res = await request(app)
-      .post('/api/calendar-plans/preview')
+      .post('/api/calendar-plans/working-copy/upload?calendar=other&month=2031-12')
       .set('Authorization', `Bearer ${token}`)
       .attach('file', await absoluteCommentLinksXlsx(), 'plan.xlsx');
     expect(res.status).toBe(400);

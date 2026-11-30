@@ -15,7 +15,7 @@ import { Notification } from '../src/modules/notifications/model.js';
 import { RevisionFlag } from '../src/modules/feedback/model.js';
 import { executeAutomationRule } from '../src/modules/automation/runner.js';
 import { checkAndCreateRevisionFlag } from '../src/modules/feedback/service.js';
-import { validateImportRows } from '../src/modules/calendar/import.service.js';
+import { parseGridRowInput } from '../src/modules/calendar/planGrid.service.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const tokenFor = (u) => jwt.sign({ userId: String(u._id), role: u.role }, env.JWT_SECRET, { expiresIn: '1h' });
@@ -151,13 +151,13 @@ describe('Phase 7 close-out', () => {
 
     it('defaults to Normal on every creation path', async () => {
       expect((await create({})).body.data.priority).toBe('Normal');
-      const rows = await validateImportRows([{ rowIndex: 2, topic: `P7h import ${salt}`, contentType: 'Static Post', postingDate: new Date(Date.now() + 9 * DAY).toISOString().slice(0, 10) }]);
-      expect(rows.rows[0].priority).toBe('Normal');
+      // An uploaded or pasted row (the grid's parser) with no priority.
+      expect(parseGridRowInput({ topic: `P7h import ${salt}`, type: 'Static Post', postingDate: '2031-11-20' }, null, []).draft.priority).toBe('Normal');
     });
 
     it('the Excel upload rejects Low, Medium and High', async () => {
-      const rows = await validateImportRows([{ rowIndex: 2, topic: `P7h import2 ${salt}`, contentType: 'Static Post', postingDate: new Date(Date.now() + 9 * DAY).toISOString().slice(0, 10), priority: 'High' }]);
-      expect(rows.rows[0].errors.join(' ')).toMatch(/Priority must be Normal or Urgent/);
+      const parsed = parseGridRowInput({ topic: `P7h import2 ${salt}`, type: 'Static Post', postingDate: '2031-11-20', priority: 'High' }, null, []);
+      expect(parsed.errors.priority.join(' ')).toMatch(/Priority must be Normal or Urgent/);
     });
 
     it('an existing Low/Medium/High record is left unchanged and shown as Normal', async () => {

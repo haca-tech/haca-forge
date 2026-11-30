@@ -398,6 +398,8 @@ export const WORK_TYPE_ALIASES: Record<string, string> = {
   post: "Static Post",
   Story: "Story",
   story: "Story",
+  "Print Poster": "Poster",
+  "print poster": "Poster",
   "Article / Blog": "Other",
   "article / blog": "Other",
   Article: "Other",
@@ -1680,7 +1682,7 @@ export const DELIVERABLE_TYPES_CONFIG = [
   { type: "Static Post", isPostable: true, label: "Static Post" },
   { type: "Carousel Post", isPostable: true, label: "Carousel Post" },
   { type: "Story", isPostable: true, label: "Story" },
-  { type: "Poster", isPostable: false, label: "Poster" },
+  { type: "Poster", isPostable: false, label: "Print Poster" },
   { type: "Brochure", isPostable: false, label: "Brochure" },
   { type: "Flyer", isPostable: false, label: "Flyer" },
   { type: "Banner", isPostable: false, label: "Banner" },
@@ -1694,6 +1696,15 @@ export const DELIVERABLE_TYPES_CONFIG = [
 ] as const;
 
 export const DELIVERABLE_TYPE_KEYS = DELIVERABLE_TYPES_CONFIG.map((d) => d.type);
+
+/**
+ * The name shown for a stored type: "Print Poster" for the print type (stored as "Poster", so
+ * existing records keep working). "Poster" typed or uploaded means Static Post (the grid parser).
+ */
+export function deliverableTypeLabel(type: string | null | undefined): string {
+  const t = String(type || "");
+  return DELIVERABLE_TYPES_CONFIG.find((d) => d.type === t)?.label || t;
+}
 export type DeliverableTypeKey = (typeof DELIVERABLE_TYPE_KEYS)[number];
 
 export const POSTABLE_WORK_TYPES = [
@@ -2059,6 +2070,8 @@ export const calendarPlanRowCreateSchema = z.object({
   postingOwnerId: z.string().optional().nullable(),
   needsScript: z.boolean().default(false).optional(),
   needsShoot: z.boolean().default(false).optional(),
+  /** Static / Carousel Post: false = Design only (the workflow choice). Missing = with content. */
+  needsContent: z.boolean().optional(),
   sourceVideoLink: z.string().optional().default(""),
   rowStatus: z.enum(ROW_STATUSES).default("draft"),
   reviewComment: z.string().optional().default(""),
@@ -3647,7 +3660,9 @@ export type PlanGridExcelColumnKey =
 
 /** App-only optional columns (Static/Carousel and other design rows have Content and Design steps). */
 export type PlanGridExtraColumnKey = "contentOwner" | "designOwner" | "workflow" | "sourceVideoLink";
-export type PlanGridColumnKey = PlanGridExcelColumnKey | PlanGridExtraColumnKey;
+/** Optional template-only columns (the grid edits these in the row panel). */
+export type PlanTemplateDetailKey = "brief" | "publishTime" | "priority" | "programOrEvent";
+export type PlanGridColumnKey = PlanGridExcelColumnKey | PlanGridExtraColumnKey | PlanTemplateDetailKey;
 
 export interface PlanGridColumn {
   key: PlanGridColumnKey;
@@ -3704,15 +3719,30 @@ export const PLAN_GRID_DISPLAY_COLUMNS: PlanGridColumn[] = PLAN_GRID_COLUMNS.fla
 ]);
 
 /** Template / upload headers: the 18 Excel columns, then the 2 optional owner columns. */
+/**
+ * Optional template columns after Remarks (appended last so older files keep their positions):
+ * the row details the grid edits in its row panel. Blank = the usual default.
+ */
+export const PLAN_TEMPLATE_DETAIL_COLUMNS: PlanGridColumn[] = [
+  { key: "brief", header: "Brief", group: "Tracking", editable: true, optional: true, help: "What the piece needs. Blank = \"Brief for <topic>\"." },
+  { key: "publishTime", header: "Publish Time", group: "Publishing", editable: true, optional: true, help: "24-hour time, e.g. 18:00. Blank = 18:00." },
+  { key: "priority", header: "Priority", group: "Tracking", editable: true, optional: true, help: "Normal or Urgent. Blank = Normal." },
+  { key: "programOrEvent", header: "Program / Event", group: "Tracking", editable: true, optional: true, help: "The program or event the piece is for." },
+];
+
 export const PLAN_TEMPLATE_HEADERS: string[] = [
   ...PLAN_GRID_COLUMNS.map((c) => c.header),
   ...PLAN_GRID_EXTRA_COLUMNS.map((c) => c.header),
+  ...PLAN_TEMPLATE_DETAIL_COLUMNS.map((c) => c.header),
 ];
 
 const normHeader = (h: string) => h.trim().toLowerCase().replace(/\s+/g, " ");
 const HEADER_TO_COLUMN = new Map<string, PlanGridColumnKey>(
-  [...PLAN_GRID_COLUMNS, ...PLAN_GRID_EXTRA_COLUMNS].map((c) => [normHeader(c.header), c.key])
+  [...PLAN_GRID_COLUMNS, ...PLAN_GRID_EXTRA_COLUMNS, ...PLAN_TEMPLATE_DETAIL_COLUMNS].map((c) => [normHeader(c.header), c.key])
 );
+HEADER_TO_COLUMN.set("program", "programOrEvent");
+HEADER_TO_COLUMN.set("event", "programOrEvent");
+HEADER_TO_COLUMN.set("publish time (24h)", "publishTime");
 HEADER_TO_COLUMN.set("turnaround", "turnaroundDays");
 HEADER_TO_COLUMN.set("turnaround days", "turnaroundDays");
 
@@ -3922,6 +3952,7 @@ export function parseGridDate(raw: unknown, opts: { month?: string } = {}): Grid
 /** Grid/Excel vocabulary that differs from the app's type names (typed or pasted text only). */
 export const PLAN_GRID_TYPE_ALIASES: Record<string, string> = {
   poster: "Static Post",
+  "print poster": "Poster",
   carousal: "Carousel Post",
   carousel: "Carousel Post",
   "static post": "Static Post",
@@ -3952,7 +3983,7 @@ export function parseGridType(raw: unknown, opts: { exact?: boolean } = {}): Gri
   if (alias) return { ok: true, value: alias };
   const exact = DELIVERABLE_TYPE_KEYS.find((t) => t.toLowerCase() === lower);
   if (exact && exact !== "Poster") return { ok: true, value: exact };
-  return { ok: false, error: `Unknown type "${s}". Use Reel, Poster, Carousal, Static Post, Carousel Post, Story or pick from the list.` };
+  return { ok: false, error: `Unknown type "${s}". Use Reel, Static Post (or Poster), Carousel Post (or Carousal), Story, Print Poster, or pick from the list.` };
 }
 
 export interface GridOwnerCandidate {

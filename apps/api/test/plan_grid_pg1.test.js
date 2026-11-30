@@ -386,14 +386,5 @@ describe('PG-1 plan grid', () => {
       expect(res.headers['content-type']).toMatch(/spreadsheetml/);
       expect(res.body.length).toBeGreaterThan(1000);
     });
-
-    it('upload preview still validates rows', async () => {
-      const res = await request(app)
-        .post('/api/calendar-plans/preview')
-        .set('Authorization', `Bearer ${tokens.sm}`)
-        .send({ rows: [{ postingDate: '2031-11-20', topic: 'PG1 Upload row', contentType: 'Static Post' }] });
-      expect(res.status).toBe(200);
-      expect(res.body.data.totalRows).toBe(1);
-    });
   });
 });

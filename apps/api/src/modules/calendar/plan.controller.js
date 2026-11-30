@@ -224,64 +224,6 @@ export async function downloadTemplate(req, res, next) {
   }
 }
 
-export async function previewImport(req, res, next) {
-  try {
-    let rawRows = [];
-    if (req.file && req.file.buffer) {
-      rawRows = await importService.parseBufferToRows(
-        req.file.buffer,
-        req.file.mimetype || ''
-      );
-    } else if (Array.isArray(req.body.rows)) {
-      rawRows = req.body.rows.map((r, idx) => ({ rowIndex: idx + 1, ...r }));
-    } else {
-      return res.status(400).json({
-        error: {
-          code: 'FILE_OR_ROWS_REQUIRED',
-          message: 'Upload an Excel/CSV file or send rows array for validation preview.',
-        },
-      });
-    }
-
-    const validationResult = await importService.validateImportRows(rawRows, { calendar: req.body?.calendar || req.query?.calendar || 'sm' });
-    res.json({ data: validationResult });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function commitImport(req, res, next) {
-  try {
-    const { planId, rows, planData } = req.body;
-    if (!Array.isArray(rows) || rows.length === 0) {
-      return res.status(400).json({
-        error: { code: 'INVALID_INPUT', message: 'Array of valid rows is required for commit.' },
-      });
-    }
-
-    let targetPlanId = planId;
-    if (!targetPlanId) {
-      // Create new plan if no planId provided
-      const newPlan = await planService.createPlan(
-        {
-          title: planData?.title || `Imported Plan ${todayKey()}`,
-          kind: planData?.kind || 'monthly',
-          periodStart: planData?.periodStart || new Date(),
-          periodEnd: planData?.periodEnd || new Date(Date.now() + 30 * 86400000),
-          comment: planData?.comment || 'Imported via spreadsheet',
-        },
-        req.user
-      );
-      targetPlanId = newPlan._id;
-    }
-
-    const plan = await planService.addRowsToPlan(targetPlanId, rows, req.user);
-    res.status(201).json({ data: plan });
-  } catch (err) {
-    next(err);
-  }
-}
-
 export async function autofillRow(req, res, next) {
   try {
     const { type, postingDate, needsScript, needsShoot, needsContent, currentPlanRows } = req.body;

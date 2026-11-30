@@ -28,19 +28,6 @@ router.get(
 );
 
 router.post(
-  '/preview',
-  requirePermission('calendar.plan'),
-  upload.single('file'),
-  planController.previewImport
-);
-
-router.post(
-  '/commit',
-  requirePermission('calendar.plan'),
-  planController.commitImport
-);
-
-router.post(
   '/autofill',
   requirePermission('calendar.plan'),
   planController.autofillRow

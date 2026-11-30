@@ -15,7 +15,6 @@ import { PersonChangeAudit } from '../src/modules/team/audit.model.js';
 import { ActivityEvent } from '../src/modules/activity/model.js';
 import { recommendAssignee } from '../src/modules/assignment/service.js';
 import { autofillRowPlan, buildAutofillContext } from '../src/modules/calendar/autofill.service.js';
-import { validateImportRows } from '../src/modules/calendar/import.service.js';
 
 const EMAIL = /@workload-test\.com$/;
 const TAG = 'WLT';
@@ -226,19 +225,12 @@ describe('Simple workload API', () => {
       expect(owners).toEqual([P.edA, P.edB, P.edA, P.edB].map((p) => String(p._id)));
     });
 
-    it('autofill, import and Recommended Owner pick the same person for the same input', async () => {
+    it('autofill and Recommended Owner pick the same person for the same input', async () => {
       const postingDate = new Date(Date.now() + 5 * DAY);
       const plan = await autofillRowPlan({ type: 'Reel', postingDate, needsScript: false, needsShoot: false });
       const edit = plan.stages.find((s) => s.stageKey === 'Edit');
       const rec = await recommendAssignee({ stageKey: 'Edit', deadline: edit.dueDate }, P.admin);
-      const imported = await validateImportRows([
-        { topic: `${TAG} same person`, postingDate: postingDate.toISOString().slice(0, 10), contentType: 'Reel', needsScript: false, needsShoot: false, sourceVideoLink: 'https://drive.google.com/file/d/wlt-source', brief: 'x' },
-      ]);
-      const row = imported.rows[0];
-      expect(row.errors).toEqual([]);
-      const importEdit = row.stagePlan.find((s) => s.stageKey === 'Edit');
       expect(String(rec.recommendedPerson._id)).toBe(edit.ownerId);
-      expect(importEdit.ownerId).toBe(edit.ownerId);
     });
   });
 });

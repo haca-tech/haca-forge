@@ -258,6 +258,8 @@ describe('Admin user-management actions', () => {
     const fill = (name: string, email: string) => {
       fireEvent.change(screen.getByLabelText('Full name'), { target: { value: name } });
       fireEvent.change(screen.getByLabelText('Registered email'), { target: { value: email } });
+      // An Executive needs a worker job role to own steps (otherwise a warning asks to confirm).
+      fireEvent.change(screen.getByLabelText('Job role (optional)'), { target: { value: 'Writer' } });
     };
 
     it('creates the account through POST /api/people without a password', async () => {
@@ -273,7 +275,7 @@ describe('Admin user-management actions', () => {
       expect(url).toBe('/api/people');
       expect(opts.method).toBe('POST');
       const body = JSON.parse(opts.body);
-      expect(body).toEqual({ name: 'New Person', email: 'new.person@example.com', role: 'sm_manager' });
+      expect(body).toEqual({ name: 'New Person', email: 'new.person@example.com', role: 'sm_manager', jobRole: 'Writer' });
       expect(body).not.toHaveProperty('password');
     });
 
@@ -314,6 +316,7 @@ describe('Admin user-management actions', () => {
         name: 'Temp User',
         email: 'temp.user@example.com',
         role: WORKER_ROLE,
+        jobRole: 'Writer',
         temporaryPassword: 'Secret123!',
         confirmTemporaryPassword: 'Secret123!',
       });

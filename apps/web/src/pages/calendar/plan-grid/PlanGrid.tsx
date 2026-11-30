@@ -31,7 +31,7 @@ import { useMediaQuery } from './useMediaQuery';
 import { useWorkingCopy } from './useWorkingCopy';
 import { checkWorkingRows, type LiveResult } from './liveCheck';
 import { quickFixesFor, dateProblemOf, type QuickFix, type RowDates } from './quickFixes';
-import { todayKey } from '@mmp/shared';
+import { todayKey, deliverableTypeLabel } from '@mmp/shared';
 import { useAuth } from '../../../context/AuthContext';
 import { BAND_DOT, ownerOptionLabel, useTeamWorkload } from '../../../lib/workload';
 import { OWNER_FIELD_BY_STAGE, PLANNING_COLUMNS, PROGRESS_COLUMNS, SIMPLE_COLUMNS, STAGE_LABEL, stageForColumn, type PlanCol, type PlanColGroup } from './columns';
@@ -1075,6 +1075,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       else if (col.kind === 'workflow') text = ROW_WORKFLOW_LABELS[workflowOf(line) as keyof typeof ROW_WORKFLOW_LABELS] || '';
       else if (col.kind === 'owner' && stage) text = String((line.saved as unknown as Record<string, unknown> | null)?.[OWNER_FIELD_BY_STAGE[stage]] || '');
       else if (col.kind === 'date') text = line.saved ? formatGridDate(line.saved.postingDate) : textOf(line, key);
+      else if (col.kind === 'type') text = deliverableTypeLabel(textOf(line, key));
       else text = textOf(line, key);
       return (
         <span className="block px-2 py-2 text-sm text-ui-ink truncate" title={text || undefined}>
@@ -1162,7 +1163,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             <option value="">Choose type</option>
             {!known && current && <option value={current}>{current}</option>}
             {(data?.types || []).map((t) => (
-              <option key={t} value={t}>{t}</option>
+              <option key={t} value={t}>{deliverableTypeLabel(t)}</option>
             ))}
           </select>
           {errNode}
@@ -1754,7 +1755,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="text-xs text-ui-muted">
-                      Row {idx + 1} · {row ? formatGridDate(row.postingDate) : String(line.draft.postingDate || 'No date')} · {row?.type || String(line.draft.type || 'No type')}
+                      Row {idx + 1} · {row ? formatGridDate(row.postingDate) : String(line.draft.postingDate || 'No date')} · {row ? deliverableTypeLabel(row.type) : String(line.draft.type || 'No type')}
                       {row?.planKind === 'individual' ? ' · Individual work' : ''}
                     </p>
                     <h3 className="text-sm font-semibold text-ui-ink break-words">{row?.topic || String(line.draft.topic || 'Untitled')}</h3>

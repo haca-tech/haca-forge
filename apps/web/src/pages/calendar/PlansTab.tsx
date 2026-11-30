@@ -6,11 +6,9 @@ import { ownerOptionLabel, useTeamWorkload } from '../../lib/workload';
 import { statusClass, type StatusTone } from '../../lib/statusTone';
 import {
   FileSpreadsheet,
-  Upload,
   Plus,
   CheckCircle2,
   AlertCircle,
-  FileCheck,
   X,
   MessageSquare,
   Send,
@@ -20,7 +18,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey } from '@mmp/shared';
+import { CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey, workflowOptionsFor, defaultWorkflowFor, workflowFlags, ROW_WORKFLOW_LABELS, type RowWorkflow } from '@mmp/shared';
 import { Avatar } from '../../components/Avatar';
 import { type StepLineState, calculateDueDateString, getExpectedStepDefs, buildDefaultSteps, applyAutofill, applyPostingDateChange, applyTypeChange, setStepDueDate, setStepOwner, validateRowSteps } from './planRowSteps';
 import { confirmDialog, toast } from '../../lib/uiFeedback';
@@ -102,26 +100,6 @@ interface CalendarPlan {
     overlappingPlanTitle?: string;
   }>;
   rows?: PlanRow[];
-}
-
-interface ValidationPreviewRow {
-  rowNumber: number;
-  topic: string;
-  contentType: string;
-  postingDate: string;
-  needsScript: boolean;
-  needsShoot: boolean;
-  contentLink: string;
-  remarks: string;
-  isValid: boolean;
-  errors: string[];
-}
-
-interface ValidationPreviewResponse {
-  totalRows: number;
-  validRowsCount: number;
-  errorRowsCount: number;
-  previewRows: ValidationPreviewRow[];
 }
 
 // Plan and row statuses reuse the shared status tones (colours live in index.css).
@@ -212,6 +190,9 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const [indivTopic, setIndivTopic] = useState('');
   const [indivType, setIndivType] = useState('Static Post');
   const [indivBrief, setIndivBrief] = useState('');
+  /** Workflow of the individual piece ('' = the type's default: Full / With content). */
+  const [indivWorkflow, setIndivWorkflow] = useState<RowWorkflow | ''>('');
+  const [indivSourceLink, setIndivSourceLink] = useState('');
   const [isMovingCalendar, setIsMovingCalendar] = useState(false);
   const [isSubmittingPlan, setIsSubmittingPlan] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -220,15 +201,6 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState('');
   const [isRenaming, setIsRenaming] = useState(false);
-
-  // Upload & Import Preview State
-  const [isUploadOpen, setIsUploadOpen] = useState(false);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [uploadPlanId, setUploadPlanId] = useState<string>('');
-  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
-  const [previewData, setPreviewData] = useState<ValidationPreviewResponse | null>(null);
-  const [isCommitting, setIsCommitting] = useState(false);
-  const [importError, setImportError] = useState<string | null>(null);
 
   // Row Grid Edit / Add State
   const [activeMembers, setActiveMembers] = useState<TeamMemberOption[]>([]);
@@ -518,6 +490,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       setIndivTopic('');
       setIndivType('Static Post');
       setIndivBrief('');
+      setIndivWorkflow('');
+      setIndivSourceLink('');
     }
     setIsCreateOpen(true);
   };
@@ -575,15 +549,18 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       }
       if (newKind === 'individual') {
         const normIndivType = normalizeWorkType(indivType) || 'Static Post';
-        const isReel = normIndivType === 'Reel';
+        const chosenWorkflow = (indivWorkflow && workflowOptionsFor(normIndivType).includes(indivWorkflow) ? indivWorkflow : defaultWorkflowFor(normIndivType)) || 'with_content';
+        const flags = workflowFlags(chosenWorkflow);
         payload.rows = [
           {
             topic: indivTopic.trim() || 'Individual Deliverable',
             type: normIndivType,
             postingDate: newStart,
             brief: indivBrief.trim(),
-            needsScript: isReel,
-            needsShoot: isReel,
+            needsScript: flags.needsScript,
+            needsShoot: flags.needsShoot,
+            needsContent: flags.needsContent,
+            sourceVideoLink: chosenWorkflow === 'edit_only' ? indivSourceLink.trim() : '',
           },
         ];
       }
@@ -602,78 +579,6 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       setCreateError(err.message || 'Failed to create plan');
     } finally {
       setIsSubmittingPlan(false);
-    }
-  };
-
-  // Handle File Selection & Validation Preview
-  const handlePreviewUpload = async (file: File) => {
-    setSelectedFile(file);
-    setIsPreviewLoading(true);
-    setImportError(null);
-    setPreviewData(null);
-
-    const formData = new FormData();
-    formData.append('file', file);
-
-    try {
-      const res = await apiFetch<{ data: any }>('/api/calendar-plans/preview', {
-        method: 'POST',
-        body: formData,
-      });
-      setPreviewData(res.data);
-    } catch (err: any) {
-      setImportError(err.message || 'Failed to validate uploaded file');
-    } finally {
-      setIsPreviewLoading(false);
-    }
-  };
-
-  // Commit Previewed Rows
-  const handleCommitUpload = async () => {
-    if (!previewData || !uploadPlanId) {
-      setImportError('Please select a target plan for committing rows');
-      return;
-    }
-
-    const rowsToInspect = (previewData as any).previewRows || (previewData as any).rows || [];
-    const validRows = rowsToInspect.filter((r: any) => r.isValid);
-    if (validRows.length === 0) {
-      setImportError('No valid rows available to commit');
-      return;
-    }
-
-    setIsCommitting(true);
-    setImportError(null);
-    try {
-      await apiFetch(`/api/calendar-plans/${uploadPlanId}/rows`, {
-        method: 'POST',
-        body: JSON.stringify({
-          rows: validRows.map((r: any) => ({
-            postingDate: r.postingDate,
-            postingTime: r.postingTime || '18:00',
-            topic: r.topic,
-            contentType: r.contentType,
-            type: r.contentType,
-            needsScript: r.needsScript,
-            needsShoot: r.needsShoot,
-            sourceVideoLink: r.sourceVideoLink || '',
-            postingOwnerId: r.postingOwnerId || null,
-            stagePlan: r.stagePlan || [],
-            contentLink: r.contentLink || '',
-            remarks: r.remarks || '',
-          })),
-        }),
-      });
-
-      setIsUploadOpen(false);
-      setPreviewData(null);
-      setSelectedFile(null);
-      await fetchPlans();
-      await fetchPlanDetails(uploadPlanId);
-    } catch (err: any) {
-      setImportError(err.message || 'Failed to commit rows to plan');
-    } finally {
-      setIsCommitting(false);
     }
   };
 
@@ -1012,7 +917,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
             <div className="divide-y divide-ui-line max-h-[600px] overflow-y-auto">
               {plans.length === 0 && !isLoading ? (
                 <div className="p-8 text-center text-ui-muted text-xs">
-                  No calendar plans created yet. Click "New Plan" or "Upload & Preview" to get started.
+                  No calendar plans created yet. Click "New Plan" to get started, or open the plan grid to upload a file.
                 </div>
               ) : (
                 plans.map((p) => {
@@ -1589,196 +1494,6 @@ export const PlansTab: React.FC<PlansTabProps> = ({
         )}
       </div>
 
-      {/* Upload & Validation Preview Modal */}
-      {isUploadOpen && (
-        <div className="fixed inset-0 z-50 ui-scrim backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-modal max-w-3xl w-full p-6 max-h-[90vh] flex flex-col animate-scaleUp">
-            <div className="flex items-center justify-between pb-4 border-b border-ui-line">
-              <div className="flex items-center gap-2">
-                <Upload className="w-5 h-5 text-ui-ink" />
-                <h3 className="text-lg font-bold text-slate-900">Upload Plan & Validation Preview</h3>
-              </div>
-              <button
-                onClick={() => setIsUploadOpen(false)}
-                aria-label="Close" className="ui-icon-btn"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="py-4 space-y-4 overflow-y-auto flex-1">
-              {/* Target Plan Selector */}
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">Target Plan</label>
-                <select
-                  value={uploadPlanId}
-                  onChange={(e) => setUploadPlanId(e.target.value)}
-                  className="ui-select w-full"
-                >
-                  <option value="">Select a plan...</option>
-                  {plans.map((p) => (
-                    <option key={p._id} value={p._id}>
-                      {p.code} — {p.title} ({p.status})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* File Dropzone */}
-              <div className="border-2 border-dashed border-ui-line bg-white/70 rounded-2xl p-6 text-center">
-                <input
-                  type="file"
-                  id="excel-file-input"
-                  accept=".xlsx,.csv"
-                  className="hidden"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handlePreviewUpload(file);
-                  }}
-                />
-                <label
-                  htmlFor="excel-file-input"
-                  className="cursor-pointer flex flex-col items-center justify-center gap-2"
-                >
-                  <FileSpreadsheet className="w-10 h-10 text-ui-ink" />
-                  <span className="text-xs font-bold text-ui-ink">
-                    {selectedFile ? selectedFile.name : 'Click to select Excel (.xlsx) or CSV file'}
-                  </span>
-                  <span className="text-[11px] text-ui-muted">
-                    Columns: Posting Date, Topic, Type, Needs Script, Needs Shoot, Content Link, Remarks
-                  </span>
-                </label>
-              </div>
-
-              {/* Error Message */}
-              {importError && (
-                <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs font-medium text-rose-700 flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
-                  {importError}
-                </div>
-              )}
-
-              {/* Loading Indicator */}
-              {isPreviewLoading && (
-                <div className="text-center py-6 text-xs text-ui-ink font-semibold">
-                  Validating rows against due date, types, and duplicate constraints...
-                </div>
-              )}
-
-              {/* Validation Summary & Preview Table */}
-              {previewData && (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center">
-                      <span className="text-[11px] font-bold text-ui-muted">Total Rows</span>
-                      <p className="text-lg font-extrabold text-slate-800">{previewData.totalRows}</p>
-                    </div>
-                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-center">
-                      <span className="text-[11px] font-bold text-emerald-700">Valid Rows</span>
-                      <p className="text-lg font-extrabold text-emerald-700">{previewData.validRowsCount}</p>
-                    </div>
-                    <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-center">
-                      <span className="text-[11px] font-bold text-rose-700">Invalid Rows</span>
-                      <p className="text-lg font-extrabold text-rose-700">{previewData.errorRowsCount}</p>
-                    </div>
-                  </div>
-
-                  <div className="overflow-x-auto rounded-xl border border-slate-200 max-h-60">
-                    <table className="ui-table w-full text-left text-xs">
-                      <thead className="bg-slate-50 text-slate-600 font-bold sticky top-0 border-b border-slate-200">
-                        <tr>
-                          <th className="p-2.5">#</th>
-                          <th className="p-2.5">Date</th>
-                          <th className="p-2.5">Topic</th>
-                          <th className="p-2.5">Type</th>
-                          <th className="p-2.5">Steps</th>
-                          <th className="p-2.5">Validation Result</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-ui-line">
-                        {((previewData.previewRows || (previewData as any).rows || []) as any[]).map((r, rIdx) => (
-                          <tr key={r.rowIndex || r.rowNumber || rIdx} className={r.isValid ? 'bg-white' : 'bg-rose-50/50'}>
-                            <td className="p-2.5 font-mono text-ui-muted">{r.rowIndex || r.rowNumber || rIdx + 1}</td>
-                            <td className="p-2.5 whitespace-nowrap">{r.postingDate ? r.postingDate.substring(0, 10) : '—'}</td>
-                            <td className="p-2.5 font-medium text-slate-800 max-w-[150px] truncate">{r.topic}</td>
-                            <td className="p-2.5 text-ui-ink font-semibold">{r.contentType}</td>
-                            <td className="p-2.5">
-                              <div className="flex items-center gap-1 flex-wrap max-w-[260px]">
-                                {(r.stagePlan || []).map((sp: any) => (
-                                  <span
-                                    key={sp.stageKey}
-                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 border border-slate-200 text-slate-700"
-                                  >
-                                    <span className="font-bold text-ui-ink">{sp.stageKey}</span>
-                                    <span>{sp.ownerName || 'Unassigned'}</span>
-                                    {sp.isSuggestedOwner && (
-                                      <span className="text-[8px] bg-white/70 text-ui-ink px-1 rounded font-bold">
-                                        suggested
-                                      </span>
-                                    )}
-                                    <span className="font-mono text-ui-muted">
-                                      {sp.dueDate ? new Date(sp.dueDate.includes('T') ? sp.dueDate : sp.dueDate + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '—'}
-                                    </span>
-                                    {sp.isSuggestedDueDate && (
-                                      <span className="text-[8px] bg-blue-100 text-blue-700 px-1 rounded font-bold">
-                                        suggested
-                                      </span>
-                                    )}
-                                  </span>
-                                ))}
-                              </div>
-                            </td>
-                            <td className="p-2.5">
-                              {r.isValid ? (
-                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">
-                                  Valid
-                                </span>
-                              ) : (
-                                <div className="space-y-0.5">
-                                  {(r.errors || []).map((err: string, i: number) => (
-                                    <span
-                                      key={i}
-                                      className="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 mr-1"
-                                    >
-                                      {err}
-                                    </span>
-                                  ))}
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Modal Actions */}
-            <div className="pt-4 border-t border-ui-line flex items-center justify-end gap-3">
-              <button
-                onClick={() => setIsUploadOpen(false)}
-                className="ui-btn ui-btn-secondary h-11"
-              >
-                Cancel
-              </button>
-
-              {previewData && previewData.validRowsCount > 0 && (
-                <button
-                  onClick={handleCommitUpload}
-                  disabled={isCommitting || !uploadPlanId}
-                  className="ui-btn ui-btn-primary h-11"
-                >
-                  <FileCheck className="w-4 h-4" />
-                  {isCommitting ? 'Committing...' : `Commit ${previewData.validRowsCount} Valid Rows as Draft`}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Create Plan Modal - 3-Step Wizard */}
       {isCreateOpen && (
         <div className="fixed inset-0 z-50 ui-scrim backdrop-blur-sm flex items-center justify-center p-4">
@@ -1983,14 +1698,18 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                         <label className="text-xs font-bold text-slate-700 block mb-1">Deliverable Type</label>
                         <select
                           value={indivType}
-                          onChange={(e) => setIndivType(e.target.value)}
+                          onChange={(e) => {
+                            setIndivType(e.target.value);
+                            setIndivWorkflow('');
+                          }}
                           className="ui-select w-full"
+                          aria-label="Deliverable Type"
                         >
                           <option value="Static Post">Static Post</option>
                           <option value="Reel">Reel</option>
                           <option value="Carousel Post">Carousel Post</option>
                           <option value="Story">Story</option>
-                          <option value="Poster">Poster</option>
+                          <option value="Poster">Print Poster</option>
                           <option value="Brochure">Brochure</option>
                           <option value="Flyer">Flyer</option>
                           <option value="Banner">Banner</option>
@@ -2004,6 +1723,39 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                         </select>
                       </div>
                     </div>
+
+                    {workflowOptionsFor(normalizeWorkType(indivType)).length > 0 && (
+                      <div>
+                        <label htmlFor="indiv-workflow" className="text-xs font-bold text-slate-700 block mb-1">Workflow</label>
+                        <select
+                          id="indiv-workflow"
+                          value={indivWorkflow || defaultWorkflowFor(normalizeWorkType(indivType)) || ''}
+                          onChange={(e) => setIndivWorkflow(e.target.value as RowWorkflow)}
+                          className="ui-select w-full"
+                        >
+                          {workflowOptionsFor(normalizeWorkType(indivType)).map((w) => (
+                            <option key={w} value={w}>
+                              {ROW_WORKFLOW_LABELS[w]}
+                            </option>
+                          ))}
+                        </select>
+                        <p className="text-[11px] text-ui-muted mt-1">Which steps this piece has, as in the plan grid.</p>
+                      </div>
+                    )}
+                    {(indivWorkflow || defaultWorkflowFor(normalizeWorkType(indivType))) === 'edit_only' && (
+                      <div>
+                        <label htmlFor="indiv-source" className="text-xs font-bold text-slate-700 block mb-1">Source video link</label>
+                        <input
+                          id="indiv-source"
+                          type="url"
+                          placeholder="https://drive.google.com/..."
+                          value={indivSourceLink}
+                          onChange={(e) => setIndivSourceLink(e.target.value)}
+                          className="ui-input w-full"
+                        />
+                        <p className="text-[11px] text-ui-muted mt-1">Edit only needs the footage: a Google Drive or Docs link.</p>
+                      </div>
+                    )}
 
                     <div>
                       <label className="text-xs font-bold text-slate-700 block mb-1">Topic / Deliverable Title</label>

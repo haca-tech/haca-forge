@@ -23,6 +23,7 @@ import {
   Mail,
 } from 'lucide-react';
 import { Avatar } from '../../components/Avatar';
+import { StepOwnerWarning, cannotOwnSteps } from '../../components/StepOwnerWarning';
 import { confirmDialog, toast } from '../../lib/uiFeedback';
 
 import { DataLoader } from '../../components/DataLoader';
@@ -72,6 +73,8 @@ export const AccessRequestsPage: React.FC = () => {
   // Approve dialog form fields
   const [assignedRole, setAssignedRole] = useState<UserRole>(WORKER_ROLE);
   const [assignedJobRole, setAssignedJobRole] = useState<string>('');
+  /** Approving an Executive who can own no step needs the admin to say so (gap 6). */
+  const [ackNoSteps, setAckNoSteps] = useState(false);
   const [assignedDept, setAssignedDept] = useState<string>('');
   const [assignedReportsTo, setAssignedReportsTo] = useState<string[]>([]);
   const [assignedCapacity, setAssignedCapacity] = useState<number>(40);
@@ -162,6 +165,7 @@ export const AccessRequestsPage: React.FC = () => {
     );
     setAssignedReportsTo([]);
     setAssignedCapacity(40);
+    setAckNoSteps(false);
     setActionReason('');
     setActionMessage(null);
   };
@@ -599,6 +603,9 @@ export const AccessRequestsPage: React.FC = () => {
                         </select>
                       </div>
                     </div>
+                    {cannotOwnSteps(assignedRole, assignedJobRole) && (
+                      <StepOwnerWarning jobRole={assignedJobRole} acknowledged={ackNoSteps} onAcknowledge={setAckNoSteps} action="approve" />
+                    )}
 
                     {/* Department (workload is counted in steps; no capacity hours to set) */}
                     <div className="grid grid-cols-1 gap-4">
@@ -657,7 +664,7 @@ export const AccessRequestsPage: React.FC = () => {
 
                   <button
                     type="button"
-                    disabled={isSubmitting}
+                    disabled={isSubmitting || (actionType === 'approve' && cannotOwnSteps(assignedRole, assignedJobRole) && !ackNoSteps)}
                     onClick={handleAction}
                     className="ui-btn ui-btn-primary h-11"
                   >
