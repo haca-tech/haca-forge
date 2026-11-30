@@ -35,6 +35,7 @@ import notificationRoutes from "./modules/notifications/routes.js";
 import planRoutes from "./modules/calendar/plan.routes.js";
 import contentPieceRoutes from "./modules/calendar/contentPiece.routes.js";
 import uploadRoutes from "./modules/uploads/routes.js";
+import { verifyDirectToken } from "./lib/directTokens.js";
 import fileRoutes from "./modules/uploads/files.routes.js";
 import { signFileUrls } from "./lib/storage/signFileRefs.js";
 import { storage } from "./lib/storage/index.js";
@@ -59,6 +60,8 @@ import { ensureAutomationRules } from "./modules/automation/runner.js";
 import { ensureBaselineUsers } from "./modules/people/baselineUsers.js";
 import { authenticate } from "./middleware/auth.js";
 import { setSocketServer } from "./lib/socketHub.js";
+import { setPresenceServer, presenceConnected, presenceUpdated, presenceDisconnected, PRESENCE_ROOM } from "./lib/presence.js";
+import { hasPermission } from "./lib/roleAccess.js";
 import { User } from "./modules/people/model.js";
 import { startScheduler, stopScheduler } from "./lib/scheduler.js";
 import { verifyEmailOnStartup } from "./lib/email/index.js";
@@ -72,7 +75,7 @@ const server = http.createServer(app);
 app.use(requestIdMiddleware);
 
 // 2. Trust proxy for Render / Vercel proxy headers
-app.set("trust proxy", 1);
+app.set("trust proxy", env.TRUST_PROXY_HOPS ?? (env.NODE_ENV === "production" ? 2 : 1));
 
 // 2. Security headers
 app.use(
@@ -92,6 +95,8 @@ app.use(
   cors({
     origin: env.FRONTEND_URL,
     credentials: true,
+    // X-Upload-Token: direct uploads to the API host (lib/directTokens.js).
+    allowedHeaders: ["Content-Type", "Authorization", "X-Upload-Token", "X-Requested-With"],
   }),
 );
 
@@ -130,6 +135,7 @@ export const io = new SocketIOServer(server, {
   },
 });
 setSocketServer(io);
+setPresenceServer(io);
 
 /** The access token from the handshake: the httpOnly cookie, or an auth field / header. Never the URL. */
 function handshakeToken(handshake) {
@@ -146,10 +152,17 @@ function handshakeToken(handshake) {
 // suspended, and their role comes from the database, not from the token.
 io.use(async (socket, next) => {
   try {
-    const token = handshakeToken(socket.handshake);
-    if (!token) return next(new Error("Authentication failed: Valid accessToken required"));
-    const decoded = jwt.verify(token, env.JWT_SECRET);
-    const user = await User.findById(decoded.userId).select("role status name preferredName mustChangePassword").lean();
+    // A socket token (lib/directTokens.js) when the login cookie is not sent to this host
+    // (web app on another domain); otherwise the access token from the cookie or header.
+    let userId;
+    if (typeof socket.handshake.auth?.socketToken === "string" && socket.handshake.auth.socketToken) {
+      userId = verifyDirectToken(socket.handshake.auth.socketToken, "socket");
+    } else {
+      const token = handshakeToken(socket.handshake);
+      if (!token) return next(new Error("Authentication failed: Valid accessToken required"));
+      userId = jwt.verify(token, env.JWT_SECRET).userId;
+    }
+    const user = await User.findById(userId).select("role status name preferredName mustChangePassword").lean();
     if (!user) return next(new Error("Authentication failed: User not found"));
     if (user.status === "suspended") return next(new Error("Authentication failed: Account is suspended"));
     if (user.mustChangePassword) return next(new Error("Authentication failed: Password change required"));
@@ -172,6 +185,12 @@ io.on("connection", (socket) => {
     // No role rooms: events go to the user rooms the access resolver picks (recipientsFor).
 
     setupChatSocket(io, socket);
+
+    // Live presence (admin Live Status page): admins watch it, every tab reports its state.
+    if (hasPermission(socket.user, "user.manage")) socket.join(PRESENCE_ROOM);
+    presenceConnected(socket);
+    socket.on("presence:state", (data) => presenceUpdated(socket, data));
+    socket.on("disconnect", () => presenceDisconnected(socket));
   }
 });
 registerChatSocketIO(io);

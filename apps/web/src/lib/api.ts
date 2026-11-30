@@ -24,11 +24,87 @@ let refreshPromise: Promise<boolean> | null = null;
  * or falling back to relative /api paths. Avoids duplicate /api prefixes.
  */
 export function buildApiUrl(endpoint: string): string {
+  // With VITE_API_SAME_ORIGIN=true the web host forwards /api to the API, so requests and the login
+  // cookie stay on the web app's own domain (browsers that block third-party cookies, such as
+  // Safari, keep the session). Otherwise requests go to VITE_API_BASE_URL.
+  return joinApiUrl(sameOriginApi() ? "" : configuredApiBase(), endpoint);
+}
+
+/** The API host itself (VITE_API_BASE_URL), for the requests the web host cannot forward well:
+ *  the live socket and large uploads. They authenticate with a short-lived token (/auth/direct-token). */
+export function buildDirectApiUrl(endpoint: string): string {
+  return joinApiUrl(configuredApiBase(), endpoint);
+}
+
+/** Origin of the API host ("" when it is this site). */
+export function directApiOrigin(): string {
+  const base = configuredApiBase();
+  try {
+    return base ? new URL(base).origin : "";
+  } catch {
+    return "";
+  }
+}
+
+function configuredApiBase(): string {
+  return (import.meta.env?.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
+}
+
+/**
+ * Same-origin /api only when VITE_API_SAME_ORIGIN=true, i.e. the web host really forwards /api to
+ * the API (a Cloudflare Pages Function or a Vercel rewrite). Without that forwarding, /api on the
+ * web host answers 405 and nobody can sign in, so the default is the API host (VITE_API_BASE_URL).
+ */
+function sameOriginApi(): boolean {
+  return String(import.meta.env?.VITE_API_SAME_ORIGIN || "").toLowerCase() === "true" && !proxyUnavailable();
+}
+
+/**
+ * Safety net: if /api on the web host does not reach the API (a 404/405 page instead of the API's
+ * JSON, e.g. the Pages Function is not deployed), use the API host directly for the rest of this
+ * browser session, so nobody is locked out. A new session tries the proxy again.
+ */
+const PROXY_OFF_KEY = "haca.apiProxyOff";
+let proxyOff = false;
+function proxyUnavailable(): boolean {
+  if (proxyOff) return true;
+  try {
+    proxyOff = typeof window !== "undefined" && window.sessionStorage?.getItem(PROXY_OFF_KEY) === "1";
+  } catch {
+    /* storage unavailable */
+  }
+  return proxyOff;
+}
+function markProxyUnavailable(): void {
+  proxyOff = true;
+  try {
+    window.sessionStorage?.setItem(PROXY_OFF_KEY, "1");
+  } catch {
+    /* storage unavailable */
+  }
+}
+/** A response from the web host itself rather than the API behind /api. */
+function isMissingProxy(response: Response): boolean {
+  const type = response.headers.get("content-type") || "";
+  return (response.status === 404 || response.status === 405) && !type.includes("application/json");
+}
+
+/** A short-lived token for a request sent straight to the API host ("socket" or "upload"). */
+export async function getDirectToken(purpose: "socket" | "upload"): Promise<string | null> {
+  try {
+    const res = await apiFetch<{ data?: { token?: string } }>(`/auth/direct-token?purpose=${purpose}`);
+    return res?.data?.token || null;
+  } catch {
+    return null;
+  }
+}
+
+function joinApiUrl(rawBaseIn: string, endpoint: string): string {
   if (endpoint.startsWith("http://") || endpoint.startsWith("https://")) {
     return endpoint;
   }
 
-  const rawBase = (import.meta.env?.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
+  const rawBase = rawBaseIn;
   const cleanEndpoint = endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
 
   if (!rawBase) {
@@ -77,10 +153,12 @@ export function clearLegacyTokens(): void {
 async function executeTokenRefresh(): Promise<boolean> {
   try {
     // The refresh cookie is sent automatically; the API answers with new cookies.
-    const res = await fetch(buildApiUrl("/auth/refresh"), {
-      method: "POST",
-      credentials: "include",
-    });
+    const send = () => fetch(buildApiUrl("/auth/refresh"), { method: "POST", credentials: "include" });
+    let res = await send();
+    if (sameOriginApi() && isMissingProxy(res)) {
+      markProxyUnavailable();
+      res = await send();
+    }
     return res.ok;
   } catch {
     return false;
@@ -137,6 +215,12 @@ export async function apiFetch<T = any>(
     response = await doFetch();
   }
 
+  // /api on the web host did not reach the API: switch to the API host and send this request again.
+  if (sameOriginApi() && !/^https?:/.test(url) && isMissingProxy(response) && canRetryBody) {
+    markProxyUnavailable();
+    return apiFetch<T>(endpoint, options);
+  }
+
   // Handle silent token refresh on 401 Unauthorized
   if (response.status === 401 && !isAuthEndpoint(url) && !_isRetry) {
     const refreshed = await refreshSession();
@@ -186,4 +270,51 @@ export async function apiFetch<T = any>(
   }
 
   return data as T;
+}
+
+/**
+ * Downloads a file from the API and saves it under `filename`.
+ *
+ * A plain <a href download> link cannot renew an expired login, and when the request fails the
+ * browser still saves the error text under the file's name (Excel then reports "the file format
+ * or file extension is not valid"). This goes through the same cookie and renewal as apiFetch,
+ * and only saves the response when it really is a file; otherwise it throws an ApiError with the
+ * server's message.
+ */
+export async function apiDownload(endpoint: string, filename: string, _isRetry = false): Promise<void> {
+  const url = buildApiUrl(endpoint);
+  let response: Response;
+  try {
+    response = await fetch(url, { credentials: "include" });
+  } catch {
+    throw new ApiError("Could not reach the server. Check your connection and try again.", "NETWORK_ERROR", 0);
+  }
+
+  if (response.status === 401 && !_isRetry && (await refreshSession())) {
+    return apiDownload(endpoint, filename, true);
+  }
+
+  const type = response.headers.get("content-type") || "";
+  if (!response.ok || type.includes("application/json") || type.includes("text/html")) {
+    let message = response.status === 401 ? "Your session has ended. Sign in again, then download the file." : "The file could not be downloaded. Try again.";
+    if (type.includes("application/json")) {
+      try {
+        const body = await response.json();
+        if (body?.error?.message && response.status !== 401) message = body.error.message;
+      } catch {
+        /* keep the generic message */
+      }
+    }
+    throw new ApiError(message, `HTTP_${response.status}`, response.status);
+  }
+
+  const blob = await response.blob();
+  const href = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
 }

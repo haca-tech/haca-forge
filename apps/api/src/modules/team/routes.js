@@ -27,6 +27,10 @@ function notFoundForWorkers(req, res, next) {
 router.use(authenticate);
 
 // Directory list - requires team.profile.view (executive (worker): 404)
+// Live Status (admin): who has the portal open now. Before /:id.
+router.get('/presence', requirePermission('user.manage'), teamController.getPresence);
+router.get('/activity-feed', requirePermission('user.manage'), teamController.getActivityFeed);
+
 router.get('/', notFoundForWorkers, requirePermission('team.profile.view'), teamController.getDirectory);
 
 // Individual Profile Endpoints
@@ -49,6 +53,7 @@ router.patch('/:id', requireAnyPermission('user.manage', 'people.manage_operatio
 router.post('/:id/reassign', requirePermission('assignment.override'), teamController.reassign);
 router.post('/:id/status', requirePermission('user.manage'), teamController.toggleStatusHandler);
 router.post('/:id/reset-password', requirePermission('user.manage'), teamController.resetPasswordHandler);
+router.post('/:id/regenerate-password', requirePermission('user.manage'), teamController.regeneratePasswordHandler);
 router.post('/:id/force-logout', requirePermission('user.manage'), teamController.forceLogoutHandler);
 
 export default router;

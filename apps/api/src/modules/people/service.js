@@ -1,12 +1,13 @@
 import { eligiblePreferencesForUpdate } from './eligibility.js';
 import { avatarKeyOf } from '../../lib/storage/fileRefs.js';
+import { cleanPassword } from '../../lib/passwords.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { Person } from './model.js';
 import { resolveScope } from '../../lib/scope.js';
 import { logActivity } from '../activity/service.js';
 import { syncUserTeamChatMembership } from '../chat/service.js';
-import { normalizeRole, APPROVER_ROLES, READ_ONLY_VIEWER_ROLES, WORKER_ROLE, isApprover, isReadOnlyViewer, isWorker, canSeeContactDetails } from '@mmp/shared';
+import { getDefaultPreferencesForJobRole, normalizeRole, APPROVER_ROLES, READ_ONLY_VIEWER_ROLES, WORKER_ROLE, isApprover, isReadOnlyViewer, isWorker, canSeeContactDetails } from '@mmp/shared';
 import { canSeeContacts, hasPermission, isOperationalManager, isOwnScope, isProtectedAccount, isSuperuser, rolesOutsidePools, seesAll } from '../../lib/roleAccess.js';
 import { savePersonChange } from '../accessConfig/accessAdmin.service.js';
 
@@ -180,7 +181,7 @@ export async function createPerson(data, actor) {
     }
 
     const salt = await bcrypt.genSalt(10);
-    passwordHash = await bcrypt.hash(rawPassword, salt);
+    passwordHash = await bcrypt.hash(cleanPassword(rawPassword), salt);
     mustSetPassword = false;
     mustChangePassword = true;
   }
@@ -194,7 +195,7 @@ export async function createPerson(data, actor) {
     departmentId: data.departmentId || null,
     reportsToIds: data.reportsToIds || [],
     weeklyCapacityHours: data.weeklyCapacityHours ?? 40,
-    workPreferences: data.workPreferences || [],
+    workPreferences: data.workPreferences?.length ? data.workPreferences : getDefaultPreferencesForJobRole(data.jobRole),
     status: data.status || 'active',
     mustSetPassword,
     mustChangePassword,
@@ -285,7 +286,7 @@ export async function updatePerson(id, updates, actor) {
 
     if (updates.password) {
       const salt = await bcrypt.genSalt(10);
-      target.passwordHash = await bcrypt.hash(updates.password, salt);
+      target.passwordHash = await bcrypt.hash(cleanPassword(updates.password), salt);
       target.mustSetPassword = false;
     }
   } else {

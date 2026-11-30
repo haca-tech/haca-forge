@@ -1,11 +1,13 @@
 import bcrypt from "bcryptjs";
 import { avatarKeyOf } from '../../lib/storage/fileRefs.js';
+import { cleanPassword, passwordMatches } from '../../lib/passwords.js';
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { env } from "../../config/env.js";
 import { User } from "../people/model.js";
 import { AccessRequest } from "../access/model.js";
 import { Session } from "./session.model.js";
+import { logActivity } from "../activity/service.js";
 import { ROLE_PERMISSIONS, isKnownRole, normalizeRole, WORKER_ROLE } from "@mmp/shared";
 import {
   sendEmailOrFail,
@@ -132,8 +134,9 @@ export async function loginUser({ email, password, userAgent = '', ip = '' }) {
     throw error;
   }
 
-  const isMatch = await bcrypt.compare(password, user.passwordHash || "");
+  const isMatch = await passwordMatches(password, user.passwordHash || "");
   if (!isMatch) {
+    void logActivity({ entityType: "session", entityId: user._id, actor: user, action: "auth.sign_in_failed", metadata: { device: parseDeviceLabel(userAgent) } });
     const error = new Error("Invalid email or password");
     error.code = "INVALID_CREDENTIALS";
     error.statusCode = 401;
@@ -173,6 +176,7 @@ export async function loginUser({ email, password, userAgent = '', ip = '' }) {
   user.lastLogin = new Date();
   user.lastLoginAt = new Date();
   await user.save();
+  void logActivity({ entityType: "session", entityId: user._id, actor: user, action: "auth.signed_in", metadata: { device: deviceLabel } });
 
   return {
     user: {
@@ -367,7 +371,7 @@ export async function setPasswordWithToken({ token, password }) {
 
   if (user) {
     const salt = await bcrypt.genSalt(10);
-    user.passwordHash = await bcrypt.hash(password, salt);
+    user.passwordHash = await bcrypt.hash(cleanPassword(password), salt);
     user.mustSetPassword = false;
     user.refreshTokenHash = undefined;
     user.resetPasswordTokenHash = undefined;
@@ -401,7 +405,7 @@ export async function setPasswordWithToken({ token, password }) {
   }
 
   const salt = await bcrypt.genSalt(10);
-  user.passwordHash = await bcrypt.hash(password, salt);
+  user.passwordHash = await bcrypt.hash(cleanPassword(password), salt);
   user.mustSetPassword = false;
   user.refreshTokenHash = undefined;
   await user.save();
@@ -473,10 +477,7 @@ export async function changeUserPassword(
     throw error;
   }
 
-  const isMatch = await bcrypt.compare(
-    currentPassword,
-    user.passwordHash || "",
-  );
+  const isMatch = await passwordMatches(currentPassword, user.passwordHash || "");
   if (!isMatch) {
     const error = new Error("Current password is incorrect");
     error.code = "INVALID_CURRENT_PASSWORD";
@@ -485,7 +486,7 @@ export async function changeUserPassword(
   }
 
   const salt = await bcrypt.genSalt(10);
-  user.passwordHash = await bcrypt.hash(newPassword, salt);
+  user.passwordHash = await bcrypt.hash(cleanPassword(newPassword), salt);
   user.mustChangePassword = false;
   await user.save();
 

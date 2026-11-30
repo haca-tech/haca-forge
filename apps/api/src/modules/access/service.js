@@ -1,3 +1,4 @@
+import { getDefaultPreferencesForJobRole } from '@mmp/shared';
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { REQUESTABLE_ROLES, ROLE_KEYS, APPROVER_ROLES, READ_ONLY_VIEWER_ROLES, WORKER_ROLE } from '@mmp/shared';
@@ -224,6 +225,8 @@ export async function approveAccessRequest(id, reviewData = {}, adminUser) {
       email: accessReq.email,
       role: assignedRole,
       jobRole: assignedJobRole,
+      // The job role's steps, so the plan grid and autofill offer this person straight away.
+      workPreferences: getDefaultPreferencesForJobRole(assignedJobRole),
       departmentId: assignedDepartmentId,
       reportsToIds: assignedReportsToIds,
       weeklyCapacityHours: assignedCapacity,
@@ -235,6 +238,9 @@ export async function approveAccessRequest(id, reviewData = {}, adminUser) {
   } else {
     // Role and status: changePersonAccess, after the other fields are saved.
     reactivate = { role: assignedRole, status: 'active' };
+    if (user.jobRole !== assignedJobRole || !user.workPreferences?.length) {
+      user.workPreferences = getDefaultPreferencesForJobRole(assignedJobRole);
+    }
     user.jobRole = assignedJobRole;
     user.departmentId = assignedDepartmentId;
     user.reportsToIds = assignedReportsToIds;
