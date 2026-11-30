@@ -44,6 +44,7 @@ vi.mock('../../../../lib/api', async () => {
         if (putMode === 'offline') throw new TypeError('Failed to fetch');
         return { data: body.rows.length ? { version: (body.baseVersion || 0) + 1, fileName: '', planId: null, rows: body.rows } : null };
       }
+      if (url === '/api/calendar-plans/grid/rows') return { data: { results: [] } };
       if (url === '/api/workload') return { data: { bands: {}, people: [], jobRoles: [], canEditLimit: false } };
       return { data: {} };
     }),
