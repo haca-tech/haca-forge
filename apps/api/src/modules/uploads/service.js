@@ -88,7 +88,7 @@ export async function processLocalUploadedFile(file) {
   return {
     // A storage key; responses turn `url` into a URL the browser can open (signFileUrls).
     url: key,
-    storageId: key,
+    storageId: key, // the key itself (unchanged response field; nothing stores it)
     fileName: file.originalname,
     sizeBytes: file.size,
     mimeType: allowed.mimes[0],

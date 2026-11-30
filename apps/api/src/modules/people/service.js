@@ -1,4 +1,5 @@
 import { eligiblePreferencesForUpdate } from './eligibility.js';
+import { avatarKeyOf } from '../../lib/storage/fileRefs.js';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { Person } from './model.js';
@@ -495,8 +496,7 @@ export async function getPersonProfile(targetId, actor) {
     department: deptName || 'General',
     departmentId: person.departmentId?._id?.toString() || null,
     status: person.status || 'active',
-    avatarUrl: person.avatarUrl || null,
-    avatarStorageId: person.avatarStorageId || null,
+    avatarUrl: avatarKeyOf(person),
     about: person.about || '',
     skills: Array.isArray(person.skills) ? person.skills : [],
     languages: Array.isArray(person.languages) ? person.languages : [],

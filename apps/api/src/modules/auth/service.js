@@ -1,4 +1,5 @@
 import bcrypt from "bcryptjs";
+import { avatarKeyOf } from '../../lib/storage/fileRefs.js';
 import crypto from "crypto";
 import jwt from "jsonwebtoken";
 import { env } from "../../config/env.js";
@@ -186,7 +187,7 @@ export async function loginUser({ email, password, userAgent = '', ip = '' }) {
       weeklyCapacityHours: user.weeklyCapacityHours || user.capacity || 40,
       status: user.status,
       workPreferences: user.workPreferences || [],
-      avatarUrl: user.avatarUrl || null,
+      avatarUrl: avatarKeyOf(user),
       preferredName: user.preferredName || '',
       phone: user.phone || '',
       profileCompletedAt: user.profileCompletedAt || null,

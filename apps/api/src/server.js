@@ -15,9 +15,6 @@ import { normalizeRole, FRAME_SRC_HOSTS } from "@mmp/shared";
 const __serverFilename = fileURLToPath(import.meta.url);
 const __serverDirname = path.dirname(__serverFilename);
 const localUploadsDir = path.resolve(__serverDirname, "../uploads");
-if (!fs.existsSync(localUploadsDir)) {
-  fs.mkdirSync(localUploadsDir, { recursive: true });
-}
 
 import { env } from "./config/env.js";
 import { connectDB } from "./config/db.js";
@@ -40,6 +37,7 @@ import contentPieceRoutes from "./modules/calendar/contentPiece.routes.js";
 import uploadRoutes from "./modules/uploads/routes.js";
 import fileRoutes from "./modules/uploads/files.routes.js";
 import { signFileUrls } from "./lib/storage/signFileRefs.js";
+import { storage } from "./lib/storage/index.js";
 import { setUploadHeaders } from "./modules/uploads/fileTypes.js";
 import reportRoutes from "./modules/reports/routes.js";
 import dashboardRoutes from "./modules/reports/dashboard.routes.js";
@@ -200,17 +198,24 @@ app.use("/api/calendar-plans", planRoutes);
 app.use("/calendar-plans", planRoutes);
 app.use("/api/content-pieces", contentPieceRoutes);
 app.use("/content-pieces", contentPieceRoutes);
-// STORAGE_DRIVER=local only (docs/STORAGE.md): files on this machine, served so they can never run
-// as a page (see setUploadHeaders). With Bunny, files come from the Pull Zone through signed URLs.
-if (env.STORAGE_DRIVER === "local") {
-  const serveUploads = express.static(localUploadsDir, {
-    index: false,
-    dotfiles: "deny",
-    setHeaders: setUploadHeaders,
-  });
-  app.use("/uploads", serveUploads);
-  app.use("/api/uploads/files", serveUploads);
+// Local driver only (docs/STORAGE.md): files on this machine, served so they can never run as a
+// page (see setUploadHeaders). With Bunny nothing is served from apps/api/uploads: these paths
+// answer 404 and files come from the Pull Zone through signed URLs. Decided per request from the
+// active driver, so the folder is never read while Bunny is in use.
+if (env.STORAGE_DRIVER === "local" && !fs.existsSync(localUploadsDir)) {
+  fs.mkdirSync(localUploadsDir, { recursive: true });
 }
+const serveLocalUploads = express.static(localUploadsDir, {
+  index: false,
+  dotfiles: "deny",
+  setHeaders: setUploadHeaders,
+});
+const uploadsFolderRoute = (req, res, next) => {
+  if (storage().name === "local") return serveLocalUploads(req, res, next);
+  return res.status(404).json({ error: { code: "NOT_FOUND", message: `The requested path ${req.originalUrl} does not exist.` } });
+};
+app.use("/uploads", uploadsFolderRoute);
+app.use("/api/uploads/files", uploadsFolderRoute);
 app.use("/api/files", fileRoutes);
 app.use("/api/uploads", uploadRoutes);
 app.use("/api/reports", reportRoutes);

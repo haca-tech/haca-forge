@@ -28,13 +28,14 @@ export async function assertCanReadFile(user, key) {
 
   // Only photo-shaped keys count as photos, so no other file can be shared by naming it as a photo.
   const isPhoto = key.startsWith('uploads/avatars/') || /^uploads\/avatar-[^/]+$/.test(key);
-  if (isPhoto && (await Person.exists({ avatarUrl: ref }))) return;
+  if (isPhoto && (await Person.exists({ $or: [{ avatarStorageKey: key }, { avatarUrl: ref }] }))) return;
 
   const canChat = hasPermission(user, 'chat.use') || hasPermission(user, 'chat.read');
   if (canChat) {
     const messages = await ChatMessage.find({
       isDeleted: { $ne: true },
       $or: [
+        { 'attachments.storageKey': key },
         { 'attachments.storageUrl': ref },
         { 'sharedMedia.isRevoked': { $ne: true }, $or: [{ 'sharedMedia.previewUrl': ref }, { 'sharedMedia.downloadUrl': ref }, { 'sharedMedia.thumbnailUrl': ref }] },
       ],
@@ -58,10 +59,10 @@ export async function assertCanReadFile(user, key) {
     }
   };
 
-  for (const clip of await MediaItem.find({ $or: [{ url: ref }, { thumbnailUrl: ref }] }).select('stageItemId').limit(20).lean()) {
+  for (const clip of await MediaItem.find({ $or: [{ storageKey: key }, { url: ref }, { thumbnailUrl: ref }] }).select('stageItemId').limit(20).lean()) {
     if (await stepAllowed(clip.stageItemId)) return;
   }
-  for (const sub of await Submission.find({ $or: [{ 'files.url': ref }, { fileUrl: ref }, { linkUrl: ref }] }).select('workItemId').limit(20).lean()) {
+  for (const sub of await Submission.find({ $or: [{ 'files.storageKey': key }, { 'files.url': ref }, { fileUrl: ref }, { linkUrl: ref }] }).select('workItemId').limit(20).lean()) {
     if (await stepAllowed(sub.workItemId, { versionId: sub._id })) return;
   }
   for (const step of await WorkItem.find({ deliverableUrl: ref }).select('_id').limit(20).lean()) {

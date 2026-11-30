@@ -44,6 +44,21 @@ const mediaItemSchema = new mongoose.Schema(
       trim: true,
       set: toStoredFile,
     },
+    // The clip file's storage key when it is an app upload (a Drive link has none), and its
+    // unsigned Pull Zone address for reference only (docs/STORAGE.md). `url` keeps the same key
+    // until the cleanup; responses give a fresh signed URL there.
+    storageKey: {
+      type: String,
+      default: null,
+      trim: true,
+      set: toStoredFile,
+    },
+    cdnUrl: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    // Older duplicate of the key; no longer written, kept on old records until the cleanup.
     storageId: {
       type: String,
       default: '',

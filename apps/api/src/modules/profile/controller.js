@@ -1,3 +1,5 @@
+import { storageKeyOf } from '@mmp/shared';
+import { setAvatarFields } from '../../lib/storage/fileRefs.js';
 import * as profileService from './service.js';
 import { getClearCookieOptions } from '../../lib/authCookies.js';
 
@@ -149,12 +151,13 @@ export async function submitChangeRequestHandler(req, res, next) {
 
 export async function completeWelcomeHandler(req, res, next) {
   try {
-    const { name, phone, avatarUrl, avatarStorageId } = req.body;
+    const { name, phone, avatarUrl } = req.body;
     const user = req.user;
     user.name = name.trim();
     user.phone = profileService.normalizePhone(phone);
-    if (avatarUrl !== undefined) user.avatarUrl = avatarUrl;
-    if (avatarStorageId !== undefined) user.avatarStorageId = avatarStorageId;
+    // A photo uploaded on the welcome screen (its key, or the signed URL sent back). The older
+    // avatarStorageId body field is ignored: the key is read from avatarUrl.
+    if (avatarUrl !== undefined) setAvatarFields(user, storageKeyOf(avatarUrl) || null);
     user.profileCompletedAt = new Date();
     await user.save();
 

@@ -9,6 +9,7 @@ import { createNotification } from '../notifications/service.js';
 import { logActivity } from '../activity/service.js';
 import { canSeePrivateReview, canSeeStepOutput, getParticipation, isTeamMember } from '../workItems/access.js';
 import { assertOutputUrl } from '../uploads/outputUrls.js';
+import { fileRefOf, keyOf } from '../../lib/storage/fileRefs.js';
 import { removeFile } from '../../lib/storage/index.js';
 import { fileRefFilter } from '../../lib/storage/keys.js';
 import { logger } from '../../lib/logger.js';
@@ -118,7 +119,7 @@ export async function createClip(stageItemId, clipData, user) {
     contentPieceId: workItem.contentPieceId || null,
     kind,
     url: clipData.url,
-    storageId: clipData.storageId || '',
+    ...fileRefOf(clipData.url),
     thumbnailUrl: clipData.thumbnailUrl || '',
     title: sanitizePlainText(clipData.title),
     shotRef: clipData.shotRef ? String(clipData.shotRef).trim() : '',
@@ -339,7 +340,7 @@ export async function replaceClip(clipId, newClipData, user) {
     contentPieceId: oldClip.contentPieceId,
     kind: newClipData.kind || oldClip.kind,
     url: newClipData.url,
-    storageId: newClipData.storageId || oldClip.storageId,
+    ...fileRefOf(newClipData.url),
     thumbnailUrl: newClipData.thumbnailUrl || oldClip.thumbnailUrl,
     title: sanitizePlainText(newClipData.title || oldClip.title),
     shotRef: newClipData.shotRef !== undefined ? String(newClipData.shotRef).trim() : oldClip.shotRef,
@@ -366,11 +367,10 @@ export async function replaceClip(clipId, newClipData, user) {
  * app files are touched, and only when no other clip still points at them.
  */
 async function removeClipFiles(clip) {
-  for (const value of new Set([clip.url, clip.thumbnailUrl])) {
-    const key = storageKeyOf(value);
+  for (const key of new Set([keyOf(clip, 'url'), storageKeyOf(clip.thumbnailUrl)])) {
     if (!key) continue;
     const ref = fileRefFilter(key);
-    const stillUsed = await MediaItem.exists({ $or: [{ url: ref }, { thumbnailUrl: ref }] });
+    const stillUsed = await MediaItem.exists({ $or: [{ storageKey: key }, { url: ref }, { thumbnailUrl: ref }] });
     if (stillUsed) continue;
     try {
       await removeFile(key);

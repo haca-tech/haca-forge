@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { toStoredFile } from '../../lib/storage/keys.js';
+import { fileRefOf } from '../../lib/storage/fileRefs.js';
 import crypto from 'crypto';
 import {
   STEP_OUTPUT_KINDS,
@@ -15,6 +16,11 @@ import {
 const submissionFileSchema = new mongoose.Schema(
   {
     url: { type: String, required: true, trim: true, set: toStoredFile },
+    // For a file uploaded here: its storage key and unsigned Pull Zone address, for reference only
+    // (docs/STORAGE.md). Filled from `url` on save (files are copied between drafts and versions);
+    // empty for a Google Drive / Docs link.
+    storageKey: { type: String, default: null, set: toStoredFile },
+    cdnUrl: { type: String, default: null },
     size: { type: Number, default: 0 },
     duration: { type: Number, default: 0 },
     width: { type: Number, default: 0 },
@@ -24,6 +30,14 @@ const submissionFileSchema = new mongoose.Schema(
   },
   { _id: true }
 );
+
+// The key fields follow `url` whenever a file entry is saved (new, copied or edited).
+submissionFileSchema.pre('validate', function syncFileRef() {
+  if (!this.isNew && !this.isModified('url') && this.storageKey) return;
+  const ref = fileRefOf(this.url);
+  this.storageKey = ref.storageKey;
+  this.cdnUrl = ref.cdnUrl;
+});
 
 const submissionSchema = new mongoose.Schema(
   {

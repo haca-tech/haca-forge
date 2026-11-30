@@ -55,6 +55,16 @@ export function fileUrl(value, { ttlSeconds = URL_TTL_SECONDS.file } = {}) {
   return driver.url(key, { ttlSeconds });
 }
 
+/**
+ * The plain Pull Zone address of a key (BUNNY_CDN_URL + "/" + key), stored as a reference only.
+ * Unsigned, so the Pull Zone refuses it; files are always served through fileUrl. Null with the
+ * local driver (the file is not on Bunny).
+ */
+export function cdnUrlOf(value) {
+  const key = storageKeyOf(value);
+  return key && typeof driver.cdnUrl === 'function' ? driver.cdnUrl(key) : null;
+}
+
 export const putFile = (key, sourcePath, opts) => driver.put(key, sourcePath, opts);
 export const removeFile = (key) => driver.remove(key);
 export const statFile = (key) => driver.stat(key);

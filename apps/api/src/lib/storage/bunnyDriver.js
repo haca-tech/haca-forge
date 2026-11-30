@@ -55,6 +55,10 @@ export function createBunnyDriver({ storageZone, storageHost, storageKey, cdnUrl
       const hit = (Array.isArray(list) ? list : []).find((o) => !o.IsDirectory && o.ObjectName === name);
       return hit ? { size: Number(hit.Length) || 0 } : null;
     },
+    /** Reference only: the unsigned Pull Zone address (refused by token authentication). */
+    cdnUrl(key) {
+      return `${String(cdnUrl).replace(/\/+$/, '')}/${String(key).replace(/^\/+/, '')}`;
+    },
     url(key, { ttlSeconds = 600, now = Date.now() } = {}) {
       const expires = Math.floor(now / 1000) + ttlSeconds;
       return signBunnyUrl({ cdnUrl, tokenKey, key, expires });

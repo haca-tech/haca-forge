@@ -1,4 +1,5 @@
 import { eligiblePreferencesForUpdate } from '../people/eligibility.js';
+import { avatarKeyOf } from '../../lib/storage/fileRefs.js';
 import { afterOwnerChange } from '../workItems/pause.service.js';
 import { calendarQueryFor } from '../workItems/deciders.js';
 import mongoose from 'mongoose';
@@ -136,7 +137,7 @@ export async function getTeamDirectory(query = {}, actor) {
         _id: person._id,
         name: person.name,
         preferredName: person.preferredName || '',
-        avatarUrl: person.avatarUrl || null,
+        avatarUrl: avatarKeyOf(person),
         role: person.role,
         jobRole: person.jobRole || '',
         department: person.departmentId || null,
@@ -260,7 +261,7 @@ export async function getPersonBaseProfile(targetPersonId, actor) {
     _id: person._id,
     name: person.name,
     preferredName: person.preferredName || '',
-    avatarUrl: person.avatarUrl || null,
+    avatarUrl: avatarKeyOf(person),
     role: person.role,
     jobRole: person.jobRole || '',
     department: person.departmentId || null,

@@ -6,6 +6,7 @@ import bcrypt from 'bcryptjs';
 import path from 'path';
 import fs from 'fs';
 import { app } from '../src/server.js';
+import { localPathOf } from '../src/lib/storage/localDriver.js';
 import { env } from '../src/config/env.js';
 import { Person } from '../src/modules/people/model.js';
 import { Department } from '../src/modules/departments/model.js';
@@ -387,7 +388,12 @@ describe('Profile and Settings Comprehensive Suite', () => {
 
       const updatedUser1 = await Person.findById(workerA._id);
       expect(updatedUser1.avatarUrl).toBeDefined();
-      const firstStorageId = updatedUser1.avatarStorageId;
+      // One key field (docs/STORAGE.md); avatarUrl keeps the same key until the cleanup; the old
+      // avatarStorageId duplicate is no longer written.
+      const firstKey = updatedUser1.avatarStorageKey;
+      expect(firstKey).toMatch(/^uploads\/avatars\/avatar-[0-9a-f-]{36}\.png$/);
+      expect(updatedUser1.avatarUrl).toBe(firstKey);
+      expect(updatedUser1.avatarStorageId).toBeNull();
 
       // Upload avatar 2 to replace
       const res2 = await request(app)
@@ -397,13 +403,11 @@ describe('Profile and Settings Comprehensive Suite', () => {
 
       expect(res2.status).toBe(200);
       const updatedUser2 = await Person.findById(workerA._id);
-      expect(updatedUser2.avatarStorageId).not.toBe(firstStorageId);
+      expect(updatedUser2.avatarStorageKey).not.toBe(firstKey);
 
-      // Verify old file is removed if on disk
-      if (firstStorageId) {
-        const oldPath = path.resolve(process.cwd(), 'uploads', firstStorageId);
-        expect(fs.existsSync(oldPath)).toBe(false);
-      }
+      // The replaced photo is deleted from storage (the local driver in tests).
+      expect(fs.existsSync(localPathOf(firstKey))).toBe(false);
+      expect(fs.existsSync(localPathOf(updatedUser2.avatarStorageKey))).toBe(true);
     });
 
     it('DELETE /api/me/avatar removes photo and cleans storage', async () => {
@@ -416,6 +420,8 @@ describe('Profile and Settings Comprehensive Suite', () => {
 
       const refreshed = await Person.findById(workerA._id);
       expect(refreshed.avatarUrl).toBeNull();
+      expect(refreshed.avatarStorageKey).toBeNull();
+      expect(refreshed.avatarCdnUrl).toBeNull();
       expect(refreshed.avatarStorageId).toBeNull();
     });
   });

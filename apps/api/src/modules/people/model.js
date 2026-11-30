@@ -98,6 +98,20 @@ const personSchema = new mongoose.Schema(
       trim: true,
       set: toStoredFile,
     },
+    // Profile photo (docs/STORAGE.md): the storage key (the Bunny path) and, for reference only,
+    // its unsigned Pull Zone address. Responses still give a fresh signed URL in avatarUrl.
+    avatarStorageKey: {
+      type: String,
+      default: null,
+      trim: true,
+      set: toStoredFile,
+    },
+    avatarCdnUrl: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    // Older duplicate of the key; no longer written, kept on old records until the cleanup.
     avatarStorageId: {
       type: String,
       default: null,

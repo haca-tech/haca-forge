@@ -27,6 +27,7 @@ import { disconnectUserSockets } from '../../lib/socketHub.js';
 import { isSuperuser, rolesWith } from '../../lib/roleAccess.js';
 import { hasPermission, isOwnScope, isReadOnly } from '../../lib/roleAccess.js';
 import { storageKeyOf } from '@mmp/shared';
+import { avatarKeyOf, setAvatarFields } from '../../lib/storage/fileRefs.js';
 import { newAvatarKey, putFile, removeFile } from '../../lib/storage/index.js';
 
 export function stripHtml(str) {
@@ -116,8 +117,7 @@ export async function getProfile(userId) {
     department: deptName || 'General',
     departmentId: user.departmentId?._id?.toString() || null,
     status: user.status || 'active',
-    avatarUrl: user.avatarUrl || null,
-    avatarStorageId: user.avatarStorageId || null,
+    avatarUrl: avatarKeyOf(user),
     phone: user.phone || '',
     phoneVerified: Boolean(user.phoneVerified || user.phoneVerifiedAt || user.phone),
     phoneVerifiedAt: user.phoneVerifiedAt || null,
@@ -492,9 +492,8 @@ export async function processAvatarUpload(userId, file) {
       try { fs.unlinkSync(file.path); } catch {}
     }
   }
-  const previous = user.avatarStorageId || user.avatarUrl;
-  user.avatarUrl = key;
-  user.avatarStorageId = key;
+  const previous = avatarKeyOf(user);
+  setAvatarFields(user, key);
   await user.save();
   // The replaced photo is deleted once the new one is saved.
   if (previous && storageKeyOf(previous) !== key) await deleteAvatarFile(previous);
@@ -506,16 +505,14 @@ export async function processAvatarUpload(userId, file) {
       actorId: user._id,
       actingAs: user.role,
       action: 'avatar.updated',
-      metadata: { changedFields: ['avatarUrl', 'avatarStorageId'] },
+      metadata: { changedFields: ['avatarStorageKey'] },
     });
   } catch (e) {
     logger.warn({ err: e.message }, 'Failed to record ActivityEvent for avatar update');
   }
 
-  return {
-    avatarUrl: user.avatarUrl,
-    avatarStorageId: user.avatarStorageId,
-  };
+  // A key; responses turn avatarUrl into a fresh signed URL (signFileUrls).
+  return { avatarUrl: user.avatarStorageKey };
 }
 
 /**
@@ -544,9 +541,8 @@ export async function removeAvatar(userId, actor = null) {
     throw error;
   }
 
-  const previous = user.avatarStorageId || user.avatarUrl;
-  user.avatarUrl = null;
-  user.avatarStorageId = null;
+  const previous = avatarKeyOf(user);
+  setAvatarFields(user, null);
   await user.save();
   await deleteAvatarFile(previous);
 
@@ -559,7 +555,7 @@ export async function removeAvatar(userId, actor = null) {
       actorId,
       actingAs: actorRole,
       action: 'avatar.removed',
-      metadata: { changedFields: ['avatarUrl', 'avatarStorageId'] },
+      metadata: { changedFields: ['avatarStorageKey'] },
     });
   } catch (e) {
     logger.warn({ err: e.message }, 'Failed to record ActivityEvent for avatar removal');

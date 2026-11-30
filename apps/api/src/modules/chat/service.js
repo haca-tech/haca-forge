@@ -26,6 +26,7 @@ import { hasPermission, isReadOnly } from '../../lib/roleAccess.js';
 import { removeFile } from '../../lib/storage/index.js';
 import { fileRefFilter } from '../../lib/storage/keys.js';
 import { storageKeyOf } from '@mmp/shared';
+import { keyOf } from '../../lib/storage/fileRefs.js';
 
 // Helper to strip executable HTML tags (XSS guard)
 export function sanitizeChatContent(content = '') {
@@ -793,7 +794,7 @@ export async function deleteMessage(channelId, messageId, user) {
     throw error;
   }
 
-  const removedFiles = (message.attachments || []).map((a) => a.storageUrl);
+  const removedFiles = (message.attachments || []).map((a) => keyOf(a, 'storageUrl'));
   message.isDeleted = true;
   message.deletedAt = new Date();
   message.deletedById = user.userId;
@@ -803,7 +804,7 @@ export async function deleteMessage(channelId, messageId, user) {
   // The deleted message's files go too, unless another message still shows the same file.
   for (const value of removedFiles) {
     const key = storageKeyOf(value);
-    if (!key || (await ChatMessage.exists({ 'attachments.storageUrl': fileRefFilter(key) }))) continue;
+    if (!key || (await ChatMessage.exists({ $or: [{ 'attachments.storageKey': key }, { 'attachments.storageUrl': fileRefFilter(key) }] }))) continue;
     try {
       await removeFile(key);
     } catch (err) {

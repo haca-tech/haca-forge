@@ -1,6 +1,7 @@
 import path from 'path';
 import mongoose from 'mongoose';
 import { CHAT_ATTACHMENT_CONFIG, storageKeyOf } from '@mmp/shared';
+import { fileRefOf } from '../../lib/storage/fileRefs.js';
 import { statFile } from '../../lib/storage/index.js';
 import { Channel } from './channel.model.js';
 import { ChannelMember } from './channelMember.model.js';
@@ -86,6 +87,7 @@ export async function buildChatAttachments(channelId, attachments = []) {
       fileSize: stat.size,
       mimeType: MIME_BY_EXT[ext],
       storageUrl: key,
+      ...fileRefOf(key),
     });
   }
   return built;

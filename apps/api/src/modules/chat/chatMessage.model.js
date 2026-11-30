@@ -7,6 +7,10 @@ const attachmentSchema = new mongoose.Schema(
     fileSize: { type: Number, required: true },
     mimeType: { type: String, required: true },
     storageUrl: { type: String, required: true, set: toStoredFile },
+    // The file's storage key and its unsigned Pull Zone address, for reference only
+    // (docs/STORAGE.md). storageUrl keeps the same key until the cleanup.
+    storageKey: { type: String, set: toStoredFile },
+    cdnUrl: { type: String },
     thumbnailUrl: { type: String, set: toStoredFile },
     width: { type: Number },
     height: { type: Number },

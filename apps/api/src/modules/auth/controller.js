@@ -1,4 +1,5 @@
 import { env } from "../../config/env.js";
+import { avatarKeyOf } from '../../lib/storage/fileRefs.js';
 import * as authService from "./service.js";
 import { User } from "../people/model.js";
 import { ROLE_PERMISSIONS, normalizeRole } from "@mmp/shared";
@@ -109,8 +110,7 @@ export async function me(req, res, next) {
           req.user.weeklyCapacityHours || req.user.capacity || 40,
         status: req.user.status,
         workPreferences: req.user.workPreferences || [],
-        avatarUrl: req.user.avatarUrl || null,
-        avatarStorageId: req.user.avatarStorageId || null,
+        avatarUrl: avatarKeyOf(req.user),
         preferredName: req.user.preferredName || '',
         phone: req.user.phone || '',
         whatsappNumber: req.user.whatsappNumber || '',
