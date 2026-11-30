@@ -231,3 +231,47 @@ describe('Working copy: save ready rows', () => {
     expect(await screen.findByDisplayValue('Broken one')).toBeInTheDocument();
   });
 });
+
+describe('Quick fixes in the grid', () => {
+  it('per row: move a past date, use a shorter workflow, remove', async () => {
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\r\n28 Oct, 2031\tPast row\tStory\r\n2 Nov, 2031\tTomorrow reel\tReel\r\n20 Nov, 2031\tUnwanted\tStory');
+    expect(summary()).toBe('2 ready · 1 needs fixes · 1 warning');
+    fireEvent.click(within(screen.getByRole('group', { name: 'Quick fixes for row Past row' })).getByRole('button', { name: 'Move to 3 Nov 2031' }));
+    await waitFor(() => expect(summary()).toBe('3 ready · 0 need fixes · 1 warning'));
+    fireEvent.click(within(screen.getByRole('group', { name: 'Quick fixes for row Tomorrow reel' })).getByRole('button', { name: 'Use Edit only' }));
+    // Edit only needs a source link: the fix is applied, the row now asks for the link.
+    await waitFor(() => expect(screen.getAllByText(/Edit only needs a source video link/).length).toBeGreaterThan(0));
+    expect(screen.getByDisplayValue('Unwanted')).toBeInTheDocument();
+  });
+
+  it('in bulk: select the rows with date problems, move them, or remove them', async () => {
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\r\n27 Oct, 2031\tOld one\tStory\r\n29 Oct, 2031\tOld two\tStory\r\n20 Nov, 2031\tFine\tStory');
+    fireEvent.click(screen.getByRole('button', { name: 'Select rows with date problems' }));
+    expect(screen.getByText('2 selected')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Move selected to earliest valid dates' }));
+    await waitFor(() => expect(summary()).toBe('3 ready · 0 need fixes · 0 warnings'));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Fine' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove selected' }));
+    await waitFor(() => expect(screen.queryByDisplayValue('Fine')).not.toBeInTheDocument());
+    expect(screen.getByDisplayValue('Old one')).toBeInTheDocument();
+  });
+
+  it('before Submit: draft rows whose dates have passed are counted, and fixed in one click', async () => {
+    const draft = (rowId: string, postingDate: string, topic: string) => ({
+      rowId, rowStatus: 'draft', editable: true, postingDate, topic, type: 'Story', scriptStatus: 'N/A', scriptDoneDate: '', scriptOwner: '', shootStatus: 'N/A', shootDoneDate: '',
+      shootOwner: '', editStatus: 'N/A', editDoneDate: '', editOwner: '', approvalStatus: '', approvalDate: '', publishedDate: '', postingOwner: 'Sana SM', turnaroundDays: null,
+      remarks: '', brief: 'b', publishTime: '18:00', contentLink: '', reviewFeedback: '', stepDeadlines: { Content: postingDate, Design: postingDate, Post: postingDate },
+      ownerSources: {}, ownerIds: { Content: 'p-writer', Design: 'p-designer', Post: 'p-sm' }, contentOwner: '', designOwner: '', contentStatus: '', designStatus: '',
+      needsScript: false, needsShoot: false, needsContent: true, programOrEvent: '', referenceLink: '', priority: 'Normal', sourceVideoLink: '', pipeline: 'design', stages: ['Content', 'Design', 'Post'],
+    });
+    gridResponse = grid({ rows: [draft('r1', '2031-10-30', 'Saved last week') as any, draft('r2', '2031-11-25', 'Still fine') as any] });
+    await renderGrid();
+    expect(await screen.findByTestId('stale-dates')).toHaveTextContent('1 row now has dates in the past.');
+    fireEvent.click(screen.getByRole('button', { name: 'Fix all: move to the earliest valid dates' }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/calendar-plans/grid/rows')).toBe(true));
+    const sent = calls.find((c) => c.url === '/api/calendar-plans/grid/rows')!.body.rows[0];
+    expect(sent).toMatchObject({ rowId: 'r1', cells: { postingDate: '2031-11-03' } });
+  });
+});

@@ -30,6 +30,8 @@ import { PlanGridReview } from './PlanGridReview';
 import { useMediaQuery } from './useMediaQuery';
 import { useWorkingCopy } from './useWorkingCopy';
 import { checkWorkingRows, type LiveResult } from './liveCheck';
+import { quickFixesFor, dateProblemOf, type QuickFix, type RowDates } from './quickFixes';
+import { todayKey } from '@mmp/shared';
 import { useAuth } from '../../../context/AuthContext';
 import { BAND_DOT, ownerOptionLabel, useTeamWorkload } from '../../../lib/workload';
 import { OWNER_FIELD_BY_STAGE, PLANNING_COLUMNS, PROGRESS_COLUMNS, SIMPLE_COLUMNS, STAGE_LABEL, stageForColumn, type PlanCol, type PlanColGroup } from './columns';
@@ -330,6 +332,95 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     if (st === 'ready') return { label: 'Ready', tone: 'status-approved' };
     return { label: 'Unsaved', tone: 'status-changes' };
   };
+  // ── Quick fixes for past / too-close dates (working copy rows and the plan's draft rows) ──
+  const today = data?.ruleContext?.today || todayKey();
+  const [wcSelected, setWcSelected] = useState<Set<string>>(new Set());
+  /** A line's dates as the quick fixes read them; null when it has no date or type yet, or is not editable. */
+  const datesOf = (l: GridLine): RowDates | null => {
+    if (l.saved) {
+      const r = l.saved;
+      if (!r.editable || r.planKind === 'individual' || !(r.rowStatus === 'draft' || r.rowStatus === 'changes_requested')) return null;
+      const manual = Object.fromEntries((r.stages || []).filter((s) => r.ownerSources?.[s]?.deadline === 'manual' && r.stepDeadlines?.[s]).map((s) => [s, r.stepDeadlines[s] as string]));
+      return { type: r.type, postingDate: r.postingDate, needsScript: r.needsScript, needsShoot: r.needsShoot, needsContent: r.needsContent !== false, manualDeadlines: manual };
+    }
+    const pv = live[l.key]?.preview;
+    if (!pv) return null;
+    const st = pv.stages;
+    const manual = Object.fromEntries(Object.entries(pv.deadlineSource).filter(([, src]) => src === 'manual').map(([s]) => [s, pv.deadlines[s]]));
+    return { type: pv.type, postingDate: pv.postingDate, needsScript: st.includes('Script'), needsShoot: st.includes('Shoot'), needsContent: st.includes('Content') || !st.includes('Design'), manualDeadlines: manual };
+  };
+  const fixesFor = (l: GridLine): QuickFix[] => {
+    const d = datesOf(l);
+    return d ? quickFixesFor(d, today) : [];
+  };
+  const removeLine = (l: GridLine) => {
+    if (l.saved) setConfirm({ kind: 'deleteRow', key: l.key });
+    else setLines((prev) => withTrailingBlank(prev.filter((x) => x.key !== l.key)));
+  };
+  const applyFix = async (l: GridLine, fix: QuickFix) => {
+    if (fix.kind === 'remove') return removeLine(l);
+    await commit(l, fix.cells as GridCellInput);
+  };
+  /** Draft plan rows whose dates have passed since they were saved (shown before Submit). */
+  const staleSaved = lines.filter((l) => {
+    const d = l.saved ? datesOf(l) : null;
+    const pr = d ? dateProblemOf(d, today) : null;
+    return pr === 'past' || pr === 'manual-past';
+  });
+  const fixAllStale = async () => {
+    for (const l of staleSaved) {
+      const fix = fixesFor(l).find((f) => f.kind !== 'remove');
+      if (fix) await applyFix(l, fix);
+    }
+  };
+  const bulkMove = () => {
+    setLines((prev) =>
+      prev.map((l) => {
+        if (!wcSelected.has(l.key) || l.saved) return l;
+        const fix = fixesFor(l).find((f) => f.kind === 'move' || f.kind === 'clearDeadlines');
+        if (!fix) return l;
+        const cells = fix.cells as GridCellInput;
+        return { ...l, draft: { ...l.draft, ...cells, ...(cells.deadlines ? { deadlines: { ...(l.draft.deadlines || {}), ...cells.deadlines } } : {}) } };
+      })
+    );
+    setWcSelected(new Set());
+  };
+  const bulkRemove = () => {
+    setLines((prev) => withTrailingBlank(prev.filter((l) => l.saved || !wcSelected.has(l.key))));
+    setWcSelected(new Set());
+  };
+  const selectDateProblems = () => setWcSelected(new Set(unsavedLines.filter((l) => fixesFor(l).some((f) => f.kind === 'move')).map((l) => l.key)));
+  const fixButtons = (l: GridLine) => {
+    const fixes = canEdit ? fixesFor(l) : [];
+    if (!fixes.length) return null;
+    return (
+      <div className="mt-1 flex flex-wrap gap-1 px-1" role="group" aria-label={`Quick fixes for row ${l.saved?.topic || String(l.draft.topic || '')}`}>
+        {fixes.map((f) => (
+          <button key={f.label} type="button" className={`text-[11px] underline ${f.kind === 'remove' ? 'text-ui-muted' : 'text-ui-ink'} hover:text-ui-text`} onClick={() => void applyFix(l, f)}>
+            {f.label}
+          </button>
+        ))}
+      </div>
+    );
+  };
+  const selectBox = (l: GridLine) =>
+    canEdit && !l.saved && !isBlank(l) ? (
+      <input
+        type="checkbox"
+        className="w-4 h-4 accent-ui-ink"
+        aria-label={`Select ${String(l.draft.topic || 'row')}`}
+        checked={wcSelected.has(l.key)}
+        onChange={(e) =>
+          setWcSelected((cur) => {
+            const n = new Set(cur);
+            if (e.target.checked) n.add(l.key);
+            else n.delete(l.key);
+            return n;
+          })
+        }
+      />
+    ) : null;
+
   const hiddenByFilter = (l: GridLine) => {
     if (wcFilter === 'all') return false;
     if (l.saved || isBlank(l)) return true;
@@ -1003,6 +1094,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         <>
           <DateCell id={id} value={iso} label={label} line={idx} col={key} excelCol={col.excelKey} invalid={err} describedBy={err ? `${id}-err` : undefined} onCommit={(v) => commit(line, { postingDate: v })} onEnter={() => focusCell(idx + 1, key)} />
           {errNode}
+          {fixButtons(line)}
         </>
       );
     }
@@ -1556,6 +1648,40 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             </div>
           </div>
         )}
+        {canEdit && unsavedLines.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2 px-1 text-sm" role="group" aria-label="Selected rows">
+            <button type="button" className="ui-btn ui-btn-secondary h-9 min-h-0 px-3" onClick={selectDateProblems} disabled={!unsavedLines.some((l) => fixesFor(l).some((f) => f.kind === 'move'))}>
+              Select rows with date problems
+            </button>
+            {wcSelected.size > 0 && (
+              <>
+                <span className="text-ui-muted">{wcSelected.size} selected</span>
+                <button type="button" className="ui-btn ui-btn-secondary h-9 min-h-0 px-3" onClick={bulkMove}>
+                  Move selected to earliest valid dates
+                </button>
+                <button type="button" className="ui-btn ui-btn-secondary h-9 min-h-0 px-3" onClick={bulkRemove}>
+                  Remove selected
+                </button>
+                <button type="button" className="text-xs underline text-ui-muted" onClick={() => setWcSelected(new Set())}>
+                  Clear selection
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        {canEdit && staleSaved.length > 0 && (
+          <div className="status-tint status-waiting rounded-ui-control px-3 py-2 text-sm flex flex-wrap items-center gap-2" role="status" data-testid="stale-dates">
+            <span>
+              <span className="font-semibold">
+                {staleSaved.length} {staleSaved.length === 1 ? 'row now has' : 'rows now have'} dates in the past.
+              </span>{' '}
+              Fix {staleSaved.length === 1 ? 'it' : 'them'} before submitting; each row shows its fixes.
+            </span>
+            <button type="button" className="ui-btn ui-btn-secondary h-9 min-h-0 px-3" onClick={() => void fixAllStale()}>
+              Fix all: move to the earliest valid dates
+            </button>
+          </div>
+        )}
         {wc.state === 'offline' && unsavedLines.length > 0 && (
           <p role="status" className="status-tint status-waiting rounded-ui-control px-3 py-2 text-sm">
             You are offline or the server cannot be reached. Your working copy is kept on this device and will be saved when the connection returns.
@@ -1656,6 +1782,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                     ))}
                   </ul>
                 )}
+                {fixButtons(line)}
                 <button
                   type="button"
                   className="ui-btn ui-btn-secondary h-11 w-full"
@@ -1777,6 +1904,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                                 />
                               </label>
                             )}
+                            {selectBox(line)}
                             <span className="text-xs text-ui-muted tabular-nums pr-1" aria-hidden="true">{blank ? '+' : idx + 1}</span>
                             <span className="sr-only">
                               {blank ? 'New row' : `Row ${idx + 1}: ${line.saved?.topic || String(line.draft.topic || 'unsaved row')}`}
@@ -1787,6 +1915,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                           </div>
                         ) : (
                         <div className="flex items-center gap-1">
+                          {selectBox(line)}
                           <span className="text-xs text-ui-muted w-6 text-right" aria-hidden="true">{blank ? '+' : idx + 1}</span>
                           <span className="sr-only">{blank ? 'New row' : `Row ${idx + 1}: ${line.saved?.topic || String(line.draft.topic || 'unsaved row')}`}</span>
                           {status ? (
