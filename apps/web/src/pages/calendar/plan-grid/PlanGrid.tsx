@@ -487,7 +487,12 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   }, [calendar, month, planId]);
 
   const load = useCallback(
-    async (keepLocal: GridLine[] = []) => {
+    async (keepLocalIn?: GridLine[]) => {
+      // Rows not yet in the plan (the working copy) survive a reload of the same calendar and month;
+      // dropping them would let autosave empty the working copy. Read when the response arrives,
+      // not when the request starts: the working copy may have joined the grid in between.
+      const keepNow = () =>
+        keepLocalIn ?? (mergedFor.current === `${calendar}|${month}` || wcRowsRef.current.length ? linesRef.current.filter((l) => !l.saved && !isBlank(l)) : []);
       setLoading(true);
       setLoadError(null);
       try {
@@ -496,7 +501,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         const res = await apiFetch<{ data: GridData }>(`/api/calendar-plans/grid?${q.toString()}`);
         setData(res.data);
         if (res.data.plan && res.data.plan._id !== planId) adoptPlan(res.data.plan._id);
-        setLines(withTrailingBlank([...res.data.rows.map(savedLine), ...keepLocal]));
+        setLines(withTrailingBlank([...res.data.rows.map(savedLine), ...keepNow()]));
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : 'Could not load the plan grid.');
         setData(null);
@@ -507,6 +512,16 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     },
     [calendar, month, planId]
   );
+
+  // Another calendar or month: its own working copy. Unsaved lines of the previous one leave the
+  // grid at once (they stay in that month's working copy), so they can never be saved into this one.
+  const shownIdentity = useRef(identity);
+  useEffect(() => {
+    if (shownIdentity.current === identity) return;
+    shownIdentity.current = identity;
+    mergedFor.current = '';
+    setLines((prev) => withTrailingBlank(prev.filter((l) => l.saved)));
+  }, [identity]);
 
   useEffect(() => {
     if (planId && planId === adoptedPlanRef.current) {
@@ -1193,7 +1208,10 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       const value = draftId !== undefined ? String(draftId) : line.saved ? savedId || '' : pv?.ownerIds[stage] || '';
       const source = line.saved ? line.saved.ownerSources[stage]?.owner : pv?.ownerSource[stage];
       const why = line.saved ? line.saved.ownerSources[stage]?.reason || '' : pv?.ownerReason[stage] || '';
-      const hints = !line.saved ? live[line.key]?.hints?.[field] || [] : [];
+      // Close names for a name that matched nobody: kept under the column it was typed in (the
+      // Script / Content column sets the Content owner on design rows), so look under both.
+      const liveHints = !line.saved ? live[line.key]?.hints || {} : {};
+      const hints = [...(liveHints[field] || []), ...(String(col.key) !== field ? liveHints[String(col.key)] || [] : [])].filter((p, i, all) => all.findIndex((x) => x._id === p._id) === i);
       const overLimit = line.saved?.ownerSources[stage]?.warning || '';
       // Same rule as the Add Row form: owners hold the step in their work preferences.
       const options = people.filter((p) => p.workPreferences.includes(stage) || p._id === value);

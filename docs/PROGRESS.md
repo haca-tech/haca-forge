@@ -4287,3 +4287,44 @@ The system delivers a unified, high-throughput Review Studio cockpit at `/feedba
 
 
 
+
+## Feature: Calendar Upload Workspace (Status: COMPLETE, 2026-11-30)
+
+Uploading a preset calendar no longer loses work, checks rows as they are typed, and fixes date problems in one click. Rules and messages: `docs/CALENDAR_PREPARATION.md` (rewritten to match). Work on `develop`, one commit per step, full gate before each push.
+
+| Step | Commit | What |
+|---|---|---|
+| 1 | `0584eb9` | One shared plan-row validator (`@mmp/shared` `planRows.ts`: cell parsing, deadlines, owner rule, owner suggestions, validation) used live by the browser and authoritatively by the API. "Today" is the IST day everywhere; dates compared as IST `YYYY-MM-DD` (fixes the off-by-one in messages, the plan-period check and the overdue lists). Automatic deadlines never before today (spread evenly from today when the usual offsets would be past; hand-set ones never moved; drafts re-spread at submit). One error for a past posting date. New `TIGHT_SCHEDULE` warning (one day per production step). Auto owners re-picked only on date / type / workflow changes. Close-name suggestions for unknown owners. "Including rows in this upload" on over-limit warnings. |
+| 3 | `d34b711` | Working copy (`ImportDraft`, one per user per calendar and month): uploads, pastes and unsaved typed rows, autosaved (~800 ms) with Saving… / Saved, kept on the device and retried offline, resumed after reload or navigation, version check against a second tab. Live checks with Ready / Needs fixes / Warning, summary bar, filters, Next error, "Save N ready rows to plan" (from the stored copy, never the file again; rows with errors stay), "Discard upload". |
+| 4 | `aabff32` | Quick fixes, per row and in bulk: move to the earliest valid date, use a shorter workflow (only when it fits), use automatic deadlines, remove. Pre-submit "N rows now have dates in the past" with Fix all. |
+| 5 | `c74a3c2` | Gaps 3–6: "Print Poster" (stored value unchanged); optional template columns Brief, Publish Time, Priority, Program / Event (older templates still upload); Workflow choice on individual work (API keeps `needsContent`); job-role warnings on approve / invite and "Can't own steps" in Team Directory. Removed the dead Plans-tab upload dialog and `POST /calendar-plans/preview`, `/commit`. |
+| — | (this commit) | Found by the browser check: the close-name button on design rows (hint filed under the Script / Content column); a grid load answering after the working copy joined dropped its rows and autosave then emptied the copy (now kept; month switches clear the previous month's lines at once; a failed working-copy load never deletes the device copy). Regression tests for both. |
+| 6 | (this commit) | `docs/CALENDAR_PREPARATION.md` and this entry. |
+
+### Gate (last full run)
+- Typecheck clean, web build clean.
+- Web: 77 files, 607 tests passed. API: 126 files, 1982 tests passed (the dead `/preview` and `/commit` tests were removed or moved to the grid parser and working-copy upload).
+
+### Browser check
+Disposable `marketing_portal_uicheck`, test API on :8095 and web on :5199 (test-only Vite config outside the repo, no `.env` loaded, requests to :8080 aborted). A messy 40-row Excel built from the app's own template:
+- 5 past posting dates and 5 too-close full reels;
+- 3 number-only dates (2 ambiguous, 1 month-first only);
+- 4 unknown owner names;
+- 3 "Poster" rows and 1 "Print Poster" with the new columns;
+- 3 Edit-only reels without links;
+- 16 good rows.
+
+The flow:
+1. Upload.
+2. Edit a cell, reload mid-way, and check the working copy resumed with the edit kept.
+3. Bulk-move the past dates, and apply the suggested names.
+4. Save 35 ready rows (5 stay in the working copy).
+5. Fix the rest by edits, then save: all 40 rows are in the plan.
+6. Submit, and approve as the Creative Manager: the plan is Approved.
+
+Also checked:
+- Automatic deadlines are never before today.
+- Print Poster is stored as the print type with its details, and "Poster" rows as Static Post.
+- No sideways scroll, and no page errors.
+
+**21/21 at 1366 px and 21/21 at 390 px.** Phone edits go through the row panel.

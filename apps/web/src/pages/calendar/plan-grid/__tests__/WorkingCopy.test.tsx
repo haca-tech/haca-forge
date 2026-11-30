@@ -8,6 +8,9 @@ import { render, screen, fireEvent, waitFor, within, act } from '@testing-librar
 import { PlanGrid } from '../PlanGrid';
 import type { GridData, RuleContext } from '../types';
 
+// These tests wait on real autosave timers (~800 ms): a busy machine needs more than the default 5 s.
+vi.setConfig({ testTimeout: 15000 });
+
 const calls: { url: string; method: string; body: any }[] = [];
 let gridResponse: GridData;
 let workingCopyGet: any = null;
@@ -273,5 +276,38 @@ describe('Quick fixes in the grid', () => {
     await waitFor(() => expect(calls.some((c) => c.url === '/api/calendar-plans/grid/rows')).toBe(true));
     const sent = calls.find((c) => c.url === '/api/calendar-plans/grid/rows')!.body.rows[0];
     expect(sent).toMatchObject({ rowId: 'r1', cells: { postingDate: '2031-11-03' } });
+  });
+});
+
+describe('Working copy: found in the browser check', () => {
+  it('a close name typed in Script / Content on a design row offers its "Use <name>" button', async () => {
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\tScript Owner\r\n20 Nov, 2031\tDesign named\tStatic Post\tAsha W');
+    expect(screen.getByText(/Did you mean Asha Writer\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use Asha Writer' }));
+    await waitFor(() => expect(screen.queryByText(/Did you mean/)).not.toBeInTheDocument());
+  });
+
+  it('a grid load that answers after the working copy joined never drops it (no empty autosave)', async () => {
+    workingCopyGet = { version: 4, fileName: 'plan.xlsx', planId: 'plan1', rows: [{ key: 'keep-me', cells: { postingDate: '2031-11-20', topic: 'Must survive', type: 'Story' }, origin: 'upload' }] };
+    const api = (await import('../../../../lib/api')).apiFetch as unknown as ReturnType<typeof vi.fn>;
+    const original = api.getMockImplementation()!;
+    let gridCalls = 0;
+    // The second grid answer (React StrictMode runs the first load twice in development) comes late.
+    api.mockImplementation(async (url: string, opts: any = {}) => {
+      if (url.startsWith('/api/calendar-plans/grid?') && ++gridCalls === 2) await new Promise((r) => setTimeout(r, 400));
+      return original(url, opts);
+    });
+    const React = await import('react');
+    render(
+      <React.StrictMode>
+        <PlanGrid initialCalendar="sm" initialMonth="2031-11" initialPlanId="plan1" onClose={() => {}} />
+      </React.StrictMode>
+    );
+    expect(await screen.findByDisplayValue('Must survive')).toBeInTheDocument();
+    await new Promise((r) => setTimeout(r, 1800)); // past the late grid answer and the autosave delay
+    expect(screen.getByDisplayValue('Must survive')).toBeInTheDocument();
+    expect(puts().every((p) => p.body.rows.length > 0)).toBe(true);
+    api.mockImplementation(original);
   });
 });

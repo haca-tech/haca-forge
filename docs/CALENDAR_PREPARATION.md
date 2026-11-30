@@ -7,25 +7,34 @@ How a content calendar is prepared, checked, submitted and approved in HACA Mark
 
 Every rule here is taken from the code, so error messages are quoted word for word. To find out what an error means, search this page for its text.
 
+**One rule set.** All row checks, date parsing, deadlines, owner rules and auto-assign live in one place (`@mmp/shared`, `planRows.ts`):
+
+- The browser runs it live as you type.
+- The API runs it again, as the authority, when rows are saved and submitted.
+
+So the messages on screen are the messages the API gives.
+
 **Contents**
 
 1. [Who does what](#1-who-does-what)
 2. [Calendars and who approves them](#2-calendars-and-who-approves-them)
 3. [Plans: monthly and individual](#3-plans-monthly-and-individual)
 4. [The preparation flow, step by step](#4-the-preparation-flow-step-by-step)
-5. [Row fields](#5-row-fields)
-6. [Deliverable types](#6-deliverable-types)
-7. [Workflows, steps and deadlines](#7-workflows-steps-and-deadlines)
-8. [Owners: who can be assigned, and auto-assign](#8-owners-who-can-be-assigned-and-auto-assign)
-9. [Dates](#9-dates)
-10. [The Excel template and uploading](#10-the-excel-template-and-uploading)
-11. [Validation reference: errors and warnings](#11-validation-reference-errors-and-warnings)
-12. [Statuses](#12-statuses)
-13. [Submitting and reviewing](#13-submitting-and-reviewing)
-14. [After approval](#14-after-approval)
-15. [Individual work](#15-individual-work)
-16. [Troubleshooting: common problems](#16-troubleshooting-common-problems)
-17. [Known gaps in the app](#17-known-gaps-in-the-app)
+5. [The working copy: nothing is lost](#5-the-working-copy-nothing-is-lost)
+6. [Row fields](#6-row-fields)
+7. [Deliverable types](#7-deliverable-types)
+8. [Workflows, steps and deadlines](#8-workflows-steps-and-deadlines)
+9. [Owners: who can be assigned, and auto-assign](#9-owners-who-can-be-assigned-and-auto-assign)
+10. [Dates](#10-dates)
+11. [Quick fixes for dates](#11-quick-fixes-for-dates)
+12. [The Excel template and uploading](#12-the-excel-template-and-uploading)
+13. [Validation reference: errors and warnings](#13-validation-reference-errors-and-warnings)
+14. [Statuses](#14-statuses)
+15. [Submitting and reviewing](#15-submitting-and-reviewing)
+16. [After approval](#16-after-approval)
+17. [Individual work](#17-individual-work)
+18. [Troubleshooting: common problems](#18-troubleshooting-common-problems)
+19. [What changed](#19-what-changed)
 
 ---
 
@@ -70,13 +79,13 @@ Admin can approve on every calendar. Admins can change who reviews, approves and
 | Purpose | The month's content calendar | One-off piece outside the monthly plan |
 | Rows | Any number (up to 500 per paste or upload) | **Exactly one** (`INDIVIDUAL_PLAN_ROW_LIMIT`) |
 | Period | A whole month (`YYYY-MM`) | The posting date |
-| Created from | The plan grid (first saved row creates it) or *New plan* | *Add individual work* on the Calendar header, or *+ New Deliverable* on the dashboard |
+| Created from | The plan grid (the first row saved into the plan creates it) or *New plan* | *Add individual work* on the Calendar header, or *+ New Deliverable* on the dashboard |
 
 - **Plan code:** `PLAN-YYYY-MM-001`, numbered in order within the month.
 - **Default title:** `<Calendar name> <Month> <Year>`, e.g. *SM Calendar December 2026*.
-- **One monthly plan per calendar per month.** Creating a second plan for the exact same period is blocked (`EXACT_DUPLICATE_PERIOD`: "An active monthly plan already exists for this exact period…"). A period that only overlaps another plan gives a warning (`OVERLAPPING_PERIOD`).
-- **If a month already has more than one plan** (created before this rule), the grid asks you to choose one first (`PLAN_SELECTION_REQUIRED`: "This month has more than one plan. Choose one first.").
-- **Approved plans keep their dates.** You cannot change an approved plan's dates (`INVALID_PLAN_STATUS`).
+- **One monthly plan per calendar per month.** Creating a second plan for the exact same period is blocked (`EXACT_DUPLICATE_PERIOD`). A period that only overlaps another plan gives a warning (`OVERLAPPING_PERIOD`).
+- **If a month already has more than one plan** (created before this rule), the grid asks you to choose one first (`PLAN_SELECTION_REQUIRED`).
+- **Approved plans keep their dates** (`INVALID_PLAN_STATUS`).
 
 ---
 
@@ -84,46 +93,64 @@ Admin can approve on every calendar. Admins can change who reviews, approves and
 
 ```text
  Plan grid (calendar + month)
-   │  1. Add rows: type in the grid, paste from Excel, or upload the Excel template
-   │  2. Save: every row is checked; valid rows are saved as Draft, invalid ones show red cells
-   │     The first valid row creates the month's Draft plan
+   │  1. Add rows: upload the Excel template, paste from Excel, or type in the grid
+   │     → rows land in your working copy, checked live (Ready / Needs fixes / Warning)
+   │  2. Fix: edit cells, use the quick fixes, pick owners; everything autosaves
+   │  3. "Save N ready rows to plan": ready rows become Draft rows; the rest stay in the working copy
    ▼
- Draft rows ──► 3. Submit plan ──► Submitted rows ──► 4. Approver reviews
-                                                     ├─ Approve (all or selected) ──► Approved: steps are created and assigned
-                                                     └─ Request changes (one row, several, or all) ──► Changes requested
-                                                                                         │
-                                         5. SM Manager fixes the rows and resubmits ◄────┘
+ Draft rows ──► 4. Submit ──► Submitted rows ──► 5. Approver reviews
+                                                ├─ Approve (all or selected) ──► Approved: steps are created and assigned
+                                                └─ Request changes (one row, several, or all) ──► Changes requested
+                                                                                      │
+                                      6. SM Manager fixes the rows and resubmits ◄────┘
 ```
 
 1. **Open the plan grid.** Go to *Calendar → Plans*, pick the calendar and month.
 2. **Add rows** in one of three ways:
-   - Type them into the grid.
-   - Paste up to 500 rows from Excel or Google Sheets.
-   - **Upload** the Excel template (see [section 10](#10-the-excel-template-and-uploading)).
-
-   Upload and paste first show a **preview**. Nothing is saved until you confirm.
-3. **Fix the red cells.** Each cell error says what is wrong. Rows with errors are not saved; valid rows in the same batch are.
-4. **Check owners and deadlines.**
-   - Blank owners are filled in automatically, marked *auto*.
-   - Blank deadlines are counted back from the posting date (see [section 7](#7-workflows-steps-and-deadlines)).
-   - You can override either.
-5. **Submit the plan.** Every draft and *changes requested* row is sent for review at once. The approver for that calendar gets a notification ("Calendar Plan Submitted for Review").
-6. **Approver decides.** They can:
-   - Approve all rows, or only selected ones.
-   - Request changes on single rows, with a message and optional suggested values.
-   - Send every submitted row back with one message.
-7. **Fix and resubmit** any rows sent back. Approved rows are not affected.
-8. **On approval**, the row's steps are created as work, assigned to their owners, and appear in each owner's My Work.
+   - **Upload** the Excel template. The file is read once into your working copy.
+   - **Paste** rows from Excel or Google Sheets (*Paste from Excel*).
+   - **Type** them into the grid's blank row. A typed row saves straight into the plan once it is complete and valid; until then it stays in your working copy.
+3. **Fix what is marked.**
+   - **Live checks.** Every row is checked as you type: cell errors appear and clear at once, and each row shows **Ready**, **Needs fixes** or **Warning**.
+   - **Summary bar.** It shows "N ready · N need fixes · N warnings", with *All / Needs fixes / Ready* filters and **Next error**.
+   - **Quick fixes.** One-click fixes repair past and too-close dates ([section 11](#11-quick-fixes-for-dates)).
+4. **Check owners and deadlines.** Blank owners are picked for you and blank deadlines are worked out; both are marked **Auto**. Change either and yours is kept.
+5. **Save the ready rows.**
+   - **"Save N ready rows to plan."** The API checks them again; rows that pass become Draft rows in the plan, and the first ever row creates the month's Draft plan.
+   - **Rows with errors** stay in the working copy.
+   - **"Discard upload"** removes the working copy, after asking. Rows already in the plan are not touched.
+6. **Submit the plan.** Every Draft and *changes requested* row is sent for review at once. The approver for that calendar gets a notification. Rows still in your working copy are not part of the plan and are not sent.
+7. **The approver decides:** approve all or selected rows, request changes on single rows (with a message and optional suggested values), or send every submitted row back with one message.
+8. **Fix and resubmit** any rows sent back.
+9. **On approval**, the row's steps are created as work, assigned to their owners, and appear in each owner's My Work.
 
 ---
 
-## 5. Row fields
+## 5. The working copy: nothing is lost
+
+Rows not yet in the plan are your **working copy**: uploaded rows, pasted rows, and typed rows that cannot be saved yet. Each SM Manager has one per calendar and month.
+
+| What happens | What you see |
+|---|---|
+| Any change | Kept in this browser at once, and saved to the server about 0.8 s after you stop typing ("Saving… / Saved"). |
+| Reload, close the tab, or open another page | The working copy is there when you come back. |
+| No connection, or the server cannot be reached | "Offline: kept on this device, will retry", with a banner. It is sent when the connection returns. |
+| Two tabs open on the same month | A save from an older tab is refused, and that tab takes the newer copy (any unsent rows are added on top). |
+| Leaving with changes not yet on the server | The browser asks first. Changes are also kept on this device. |
+| "Save N ready rows to plan" | Uses the copy stored on the server (the file is never uploaded again). |
+| "Discard upload" | Removes the working copy after a confirm. |
+
+The working copy is checked with the same rules as the plan. Duplicates and workload also count the rows already in the plan.
+
+---
+
+## 6. Row fields
 
 | Field | Required | Format / values | Notes |
 |---|---|---|---|
-| **Posting Date** (F) | Yes | A date (see [section 9](#9-dates)). Not in the past. | Every step deadline is counted back from this date. |
+| **Posting Date** (F) | Yes | A date ([section 10](#10-dates)). Not in the past. | Every step deadline is worked out from this date. |
 | **Topic** | Yes | At least 2 characters | Together with posting date and type, it must be unique in the plan. |
-| **Type** | Yes | One of the 15 types ([section 6](#6-deliverable-types)) | Decides which steps the row has. |
+| **Type** | Yes | One of the 15 types ([section 7](#7-deliverable-types)) | Decides which steps the row has. |
 | **Workflow** | No | Reel: *Full*, *Shoot + Edit*, *Edit only*. Static / Carousel Post: *With content*, *Design only*. | Blank = *Full* for reels, *With content* for Static and Carousel posts. Other types have fixed steps; leave it blank. |
 | **Script Owner** | No | The person's exact name | On reels this is the Script owner. On design rows it sets the **Content** owner. |
 | **Content Owner** | No | Exact name | Older column, still read. When both are given, it wins over Script Owner. |
@@ -132,17 +159,17 @@ Admin can approve on every calendar. Admins can change who reviews, approves and
 | **Posting Owner** | Required for postable types | Exact name of a **poster** on this calendar | Blank = the calendar's first active poster. |
 | **Source Video Link** | Required for **Edit only** reels | A file uploaded in the app, or an `https://drive.google.com/…` or `https://docs.google.com/…` link | Other link sites are rejected. |
 | **Remarks** | No | Free text | |
-| **Brief** | Yes, at submit | Free text | **Not in the Excel template.** If left blank it becomes "Brief for *topic*". Edit it in the row panel. |
-| **Publish time** | No | 24-hour `HH:MM`, e.g. `18:00` | Default 18:00. Not in the template. |
-| **Priority** | No | `Normal` or `Urgent` | Default Normal. Older values (Low, Medium, High) are no longer accepted. |
-| **Program / Event, Reference link** | No | Free text / link | Set in the row panel. |
+| **Brief** | Yes, at submit | Free text | Blank = "Brief for *topic*". Template column, or the row panel. |
+| **Publish Time** | No | 24-hour `HH:MM`, e.g. `18:00` | Blank = 18:00. Template column, or the row panel. |
+| **Priority** | No | `Normal` or `Urgent` | Blank = Normal. Older values (Low, Medium, High) are not accepted. |
+| **Program / Event** | No | Free text | Template column, or the row panel. Reference link: the row panel. |
 | **Step deadlines** | No | Dates | Blank = automatic. A deadline you set stays fixed until you clear it. |
 
 **Grey columns** in the grid and template are filled by the app and ignored on upload: Script/Shoot/Edit Status, Done Dates, Approval Status/Date, Published Date and Turnaround (Days).
 
 ---
 
-## 6. Deliverable types
+## 7. Deliverable types
 
 There are 15 types. **Postable** types have a **Post** step and need a posting owner.
 
@@ -152,7 +179,7 @@ There are 15 types. **Postable** types have a **Post** step and need a posting o
 | Static Post | Yes | With content / Design only |
 | Carousel Post | Yes | With content / Design only |
 | Story | Yes | Fixed |
-| Poster, Brochure, Flyer, Banner, Standee, Certificate, ID Card, Presentation, Newsletter, Merchandise, Other | No | Fixed |
+| **Print Poster**, Brochure, Flyer, Banner, Standee, Certificate, ID Card, Presentation, Newsletter, Merchandise, Other | No | Fixed |
 
 **Words accepted when typed, pasted or uploaded:**
 
@@ -162,47 +189,51 @@ There are 15 types. **Postable** types have a **Post** step and need a posting o
 | `Carousel`, `Carousal` | Carousel Post |
 | `Story` | Story |
 | **`Poster`** | **Static Post** (the Excel word for a social post) |
+| **`Print Poster`** | Print Poster (no Post step) |
 | Any exact type name, case-insensitive | That type |
 
-> ⚠️ **"Poster" has two meanings.** Typed, pasted or uploaded, `Poster` means **Static Post** (with a Post step). Only **picking "Poster" from the type list in the grid** gives the print *Poster* type (no Post step). See [section 17](#17-known-gaps-in-the-app).
-
-Anything else is rejected: "Unknown type "…". Use Reel, Poster, Carousal, Static Post, Carousel Post, Story or pick from the list."
+The type list and the template's Type dropdown name the print type **Print Poster**. Records saved earlier as the print "Poster" keep working and are shown as Print Poster. Anything else is rejected: "Unknown type "…". Use Reel, Static Post (or Poster), Carousel Post (or Carousal), Story, Print Poster, or pick from the list."
 
 ---
 
-## 7. Workflows, steps and deadlines
+## 8. Workflows, steps and deadlines
 
-The type and workflow decide the steps. Automatic deadlines are counted back from the posting date **F**, in calendar days (weekends included).
+The type and workflow decide the steps. The **usual** deadlines are counted back from the posting date **F**, in calendar days (weekends included):
 
-| Type · Workflow | Steps, with automatic deadline | Minimum lead time* |
+| Type · Workflow | Steps, with usual deadline | Minimum lead time* |
 |---|---|---|
-| Reel · **Full** (default) | Script F−8 → Shoot F−5 → Edit F−2 → Post F | **8 days** |
-| Reel · **Shoot + Edit** | Shoot F−5 → Edit F−2 → Post F | 5 days |
-| Reel · **Edit only** | Edit F−2 → Post F (needs a Source Video Link) | 2 days |
-| Static / Carousel Post · **With content** (default) | Content F−5 → Design F−2 → Post F | 5 days |
-| Static / Carousel Post · **Design only** | Design F−2 → Post F | 2 days |
-| Story | Content F−5 → Design F−2 → Post F | 5 days |
-| Non-postable types (Poster, Brochure, …) | Content F−5 → Design F−2 | 5 days |
+| Reel · **Full** (default) | Script F−8 → Shoot F−5 → Edit F−2 → Post F | 3 days |
+| Reel · **Shoot + Edit** | Shoot F−5 → Edit F−2 → Post F | 2 days |
+| Reel · **Edit only** | Edit F−2 → Post F (needs a Source Video Link) | 1 day |
+| Static / Carousel Post · **With content** (default) | Content F−5 → Design F−2 → Post F | 2 days |
+| Static / Carousel Post · **Design only** | Design F−2 → Post F | 1 day |
+| Story | Content F−5 → Design F−2 → Post F | 2 days |
+| Non-postable types (Print Poster, Brochure, …) | Content F−5 → Design F−2 | 2 days |
 
-\* **Minimum lead time.** The first step's automatic deadline must not be in the past, so the posting date must be at least this many days after today. Otherwise the save fails with "*Script* deadline … is in the past." To plan closer than this:
+\* **Minimum lead time** is one day per production step. A posting date sooner than that (but not in the past) is a **Tight schedule** warning, not an error. The row can still be saved and submitted.
 
-- set the early deadlines by hand (today or later, in order); or
-- choose a shorter workflow, e.g. *Shoot + Edit* or *Edit only*.
+**Automatic deadlines never fall before today.**
+- When the usual offsets would put a step in the past, the steps are **spread evenly from today to the posting date, in step order**. Several steps may share a day when there are fewer days than steps.
+- Post is always the posting date.
+- Automatic deadlines show an **Auto** chip.
+- A deadline you set by hand is **never changed automatically**. It is checked, and kept when the posting date, type or workflow changes.
 
-**Example (Reel · Full, posting 20 Dec 2026):** Script 12 Dec, Shoot 15 Dec, Edit 18 Dec, Post 20 Dec.
+**Example (Reel · Full, posting 20 Dec):** Script 12 Dec, Shoot 15 Dec, Edit 18 Dec, Post 20 Dec. **The same reel posting 4 Dec, on 30 Nov:** Script 30 Nov, Shoot 1 Dec, Edit 2 Dec, Post 4 Dec.
+
+**Changing the posting date, type or workflow** recalculates the row's automatic deadlines and auto-picked owners at once, in the browser.
 
 **Deadline rules**, checked on every save:
 
 - No deadline in the past.
 - No deadline after the posting date ("… deadline is scheduled after posting date F.").
-- Each deadline is on or after the previous step's ("… deadline must be later than or equal to preceding stage deadline.").
+- Each deadline is on or after the previous step's ("… deadline must be later than or equal to preceding stage deadline."). Equal is fine.
 - If the last production step is due less than one day before posting, you get a warning: "Tight buffer: …".
 
-**Owner names on steps the row doesn't have.** An owner name on a step the row lacks is an error, not ignored. Example: "Reel · Edit only has no Shoot step. Change Workflow, or clear the name."
+**Owner names on steps the row doesn't have** are an error, not ignored: "Reel · Edit only has no Shoot step. Change Workflow, or clear the name."
 
 ---
 
-## 8. Owners: who can be assigned, and auto-assign
+## 9. Owners: who can be assigned, and auto-assign
 
 ### Who can own each step
 
@@ -214,9 +245,11 @@ The type and workflow decide the steps. Automatic deadlines are counted back fro
 | Edit | **Video Editor** or **All Rounder** |
 | Post | A **poster** on the row's calendar (by default every SM Manager, within their calendar limit) |
 
-The person must also be **active**, not suspended. These rules are the same in the grid dropdown, auto-assign, the Excel upload and the final save check.
+The person must also be **active**. These rules are the same in the grid dropdown, auto-assign, the Excel upload and the final save check.
 
-**Job role is required.** An executive with no job role, or any other title, cannot own any production step and never appears in the dropdowns. Set it in **Team Directory → profile**.
+**Job role is required.** An Executive with no job role, or a leadership title such as "Creative Manager (TL)", can own no production step and never appears in the dropdowns:
+- **When approving or inviting such a person,** the admin sees a warning and must tick "Approve anyway" or "Invite anyway".
+- **Team Directory** marks them **Can't own steps**.
 
 ### Work preferences
 
@@ -226,20 +259,19 @@ The person must also be **active**, not suspended. These rules are the same in t
 
 ### Auto-assign
 
-For every blank owner cell, the app suggests someone from the eligible people:
-
+For every blank owner cell, the app picks someone from the eligible people:
 - It prefers people who chose that step in their preferences.
-- It balances workload, counting steps already planned in this plan.
-- It marks the cell **auto** and shows why that person was picked.
+- It balances workload, counting steps already planned in this plan and in your working copy.
+- It marks the cell **Auto** and shows why that person was picked.
+- **Picks are stable.** Auto owners are picked again only when the posting date, type or workflow changes, or a step has no owner. Editing the topic or a remark never reshuffles them.
 
-Each person has an **active step limit** (default **4**, adjustable from 1 to 20 per person). Going over it is only a **warning** (`WORKLOAD_SATURATION`), not an error.
-
-Your own owner choice is kept until you clear it. Changing the type resets the auto picks.
+Each person has an **active step limit** (default **4**). Going over it is only a **warning** (`WORKLOAD_SATURATION`). In an upload or working copy it says "…, including rows in this upload."
 
 ### Typing owner names (grid, paste, Excel)
 
-- Names must match **exactly**, as the name appears in the app (spaces at either end are ignored). Otherwise: "No active person is named exactly "…"."
-- If two active people share a name, pick from the dropdown instead ("More than one active person is named "…". Pick the owner from the list.").
+- Names must match **exactly**, as the name appears in the app.
+- **Close names.** When a name matches nobody, up to 3 close active names are suggested: "No active person is named exactly "Riya K". Did you mean Riya Krishnan?". Click **Use Riya Krishnan** to apply it.
+- **Shared names.** If two active people share a name, pick from the dropdown instead.
 - Older 23-column files that use owner **emails** still work.
 
 ### Posting owner
@@ -247,11 +279,13 @@ Your own owner choice is kept until you clear it. Changing the type resets the a
 - **Postable rows need a posting owner who is a poster on this calendar.** Otherwise:
   - "Posting owner is required for postable type "…"" (`MISSING_POSTING_OWNER`), or
   - "*Name* is not a poster on *Calendar*, so they cannot own its Post step."
-- **If a calendar has no active poster at all,** the row still saves with a warning: "Nobody can post on this calendar yet. The Post step will wait for an owner." The Post step then waits without an owner.
+- **If a calendar has no active poster at all,** the row still saves with a warning: "Nobody can post on this calendar yet. The Post step will wait for an owner."
 
 ---
 
-## 9. Dates
+## 10. Dates
+
+**"Today" is the IST calendar day** (Asia/Kolkata), on the server and in the browser, whatever the machine's own time zone. Dates are compared as IST days, so a date never shifts by one in a message or a check.
 
 **Accepted formats** (posting dates and deadlines):
 
@@ -273,15 +307,35 @@ Your own owner choice is kept until you clear it. Changing the type resets the a
 
 **Other date rules:**
 
-- The posting date and every step deadline must be **today or later**. This is checked on every save **and again at submit**, so a draft saved last week can fail at submit once a date has passed.
-- A posting date outside the plan's month is only a **warning** (`MONTH_MISMATCH`).
-- Dates are calendar days in India time; a step due on a day counts as on time until 11:59 PM IST.
+- **A posting date in the past is the row's one date error:** "Posting date 27 Nov 2026 is in the past." Its deadlines are not reported separately.
+- **Hand-set deadlines** must be today or later.
+- **Automatic deadlines** can't be in the past ([section 8](#8-workflows-steps-and-deadlines)), including on Draft rows saved earlier: they are spread again from today when you save or submit.
+- **A posting date outside the plan's month** is only a **warning** (`MONTH_MISMATCH`).
+- **On time** means by 11:59 PM IST on the due day.
 
 ---
 
-## 10. The Excel template and uploading
+## 11. Quick fixes for dates
 
-**Download:** the plan grid's *Download template* button gives `haca-calendar-plan-template.xlsx`.
+Rows with date problems show one-click fixes under their posting date (grid) or problem list (phone):
+
+| Problem | Fixes offered |
+|---|---|
+| Posting date in the past | **Move to *date*** (today + one day per production step), **Remove row** |
+| Tight schedule (sooner than the minimum lead time) | **Move to *date***, **Use *shorter workflow*** (only those that make the date fit, e.g. *Use Shoot + Edit*, *Use Edit only*, *Use Design only*), **Remove row** |
+| A hand-set deadline has passed | **Use automatic deadlines**, **Remove row** |
+
+**In bulk** (working copy):
+1. Click **Select rows with date problems**, or tick rows by hand.
+2. Then **Move selected to earliest valid dates** or **Remove selected**.
+
+**Before Submit,** the grid shows "**N rows now have dates in the past**" for the plan's Draft rows, with **Fix all: move to the earliest valid dates**. Each row also shows its own fixes.
+
+---
+
+## 12. The Excel template and uploading
+
+**Download:** the plan grid's *Template* button gives `haca-calendar-plan-template.xlsx`.
 
 **Sheet "Calendar Plan", in column order** (black header = fill in; grey = filled by the app, leave blank):
 
@@ -289,7 +343,7 @@ Your own owner choice is kept until you clear it. Changing the type resets the a
 |---|---|---|
 | 1 | Posting Date | ✅ |
 | 2 | Topic | ✅ |
-| 3 | Type (dropdown of the 15 types) | ✅ |
+| 3 | Type (dropdown of the 15 types; the print type is "Print Poster") | ✅ |
 | 4–5 | Script Status, Script Done Date | grey |
 | 6 | Script Owner | ✅ (Script on reels, Content on design rows) |
 | 7–8 | Shoot Status, Shoot Done Date | grey |
@@ -304,53 +358,51 @@ Your own owner choice is kept until you clear it. Changing the type resets the a
 | 20 | Design Owner (optional) | ✅ design rows |
 | 21 | Workflow (optional, dropdown) | ✅ |
 | 22 | Source Video Link (optional) | ✅ Edit-only reels |
+| 23 | Brief (optional) | ✅ |
+| 24 | Publish Time (optional) | ✅ |
+| 25 | Priority (optional) | ✅ |
+| 26 | Program / Event (optional) | ✅ |
 
 The second sheet, **"How to fill"**, repeats the main rules.
 
 **Upload rules:**
 
-- **File types:** Excel (`.xlsx`) or CSV. The first row must be the header row.
-- **Header detection:** the file is recognised when at least two headers match the template's names. Matching ignores letter case and extra spaces. Unknown columns are listed and ignored.
-- **Size:** at most **500 rows** per upload or paste (`TOO_MANY_ROWS`). Empty rows are skipped.
-- **Preview:**
-  - The upload shows every row as valid or with cell errors before saving.
-  - Only valid rows are saved; you can fix the others in the preview.
-- **Which plan it goes into:**
-  - Rows go into the plan for the calendar and month open in the grid.
-  - If that month has no plan yet, the first valid row creates the Draft plan.
+- **File types.** Excel (`.xlsx`) or CSV, with the header in row 1.
+- **Older templates still upload.** That includes the 22-column template without columns 23–26, and the 23-column template with owner emails.
+- **Header detection.** The file is recognised when at least two headers match the template's names (letter case and extra spaces are ignored). Unknown columns are ignored.
+- **Size.** At most **500 rows** per upload or paste (`TOO_MANY_ROWS`).
+- **Where rows go.** They land in your **working copy**, are checked live, and are saved into the plan only with "Save N ready rows to plan".
 - **Approved rows cannot be changed by an upload** ("Approved rows cannot be edited.").
-- **Not in the template:** Brief, publish time, priority, program/event and reference link. Set them in the row panel after uploading.
 
 **Filling the template from a source calendar** (by hand or with an AI tool):
-
-- Don't rename, reorder, add or remove columns.
-- Keep Type to the dropdown values.
-- Write dates as real Excel dates or as `2 Dec 2026`.
-- Use people's exact app names.
-- Leave the grey columns empty.
+- **Keep the layout.** Don't rename, reorder, add or remove columns.
+- **Type:** keep to the dropdown values.
+- **Dates:** write real Excel dates, or the month as a word (`2 Dec 2026`).
+- **Owners:** use people's exact app names.
+- **Grey columns:** leave them empty.
 
 ---
 
-## 11. Validation reference: errors and warnings
+## 13. Validation reference: errors and warnings
 
-**Errors** stop a row from saving, or stop the plan from submitting. **Warnings** are shown, but the row still saves.
+**Errors** stop a row from saving, or stop the plan from submitting. **Warnings** are shown, but the row still saves. Dates in messages are written like *27 Nov 2026*.
 
-### Row errors (checked on save and at submit)
+### Row errors (checked live, on save and at submit)
 
 | Code | Message (as shown) | Cause → fix |
 |---|---|---|
 | `MISSING_REQUIRED_FIELDS` | "Posting Date (F) is required." / "Topic is required." / "Deliverable type is required." | Fill the field. Topic needs at least 2 characters. |
 | `MISSING_REQUIRED_FIELDS` (submit only) | "Brief is required before submitting for review." | Rare: blank briefs are filled automatically. Add a brief. |
-| `UNKNOWN_TYPE` | "Type "…" is not one of the 15 supported deliverable types." | Use a listed type ([section 6](#6-deliverable-types)). |
-| `PAST_DATE` | "Posting date YYYY-MM-DD is in the past." | Move the posting date to today or later. |
-| `PAST_DATE` | "*Step* deadline YYYY-MM-DD is in the past." | The posting date is too close for the workflow (see minimum lead time in [section 7](#7-workflows-steps-and-deadlines)). Set that deadline by hand, use a shorter workflow, or move the posting date later. |
+| `UNKNOWN_TYPE` | "Type "…" is not one of the 15 supported deliverable types." | Use a listed type ([section 7](#7-deliverable-types)). |
+| `PAST_DATE` | "Posting date 27 Nov 2026 is in the past." | **Move to *date*** or **Remove row** ([section 11](#11-quick-fixes-for-dates)). |
+| `PAST_DATE` | "*Step* deadline 29 Nov 2026 is in the past." | A deadline you set by hand has passed: **Use automatic deadlines**, or set a new one. |
 | `DEADLINE_AFTER_POSTING` | "*Step* deadline is scheduled after posting date F." | Set the deadline on or before the posting date. |
 | `OUT_OF_ORDER_DEADLINES` | "*Step* deadline must be later than or equal to preceding stage deadline." | Keep deadlines in step order. |
-| `DUPLICATE_ROW` | "Duplicate row with same posting date, topic, and type as Row N." | Change the topic, or delete the duplicate. |
+| `DUPLICATE_ROW` | "Duplicate row with same posting date, topic, and type as Row N." | Change the topic, or remove the duplicate. |
 | `MISSING_SOURCE_VIDEO` | "Edit only needs a source video link: a file uploaded here, or a Google Drive / Docs link." / "Source video link: Use a file uploaded here, or an https link on drive.google.com or docs.google.com." | Add the footage link, or change Workflow to *Shoot + Edit*. |
 | `MISSING_POSTING_OWNER` | "Posting owner is required for postable type "…"." | Choose a poster for this calendar. |
 | `INVALID_STAGE_OWNER` | "Assigned owner for *Step* is not an active team member." | The person is suspended or gone. Choose someone else. |
-| `INVALID_STAGE_OWNER` | "*Name* cannot own *Step* steps (job role: …)." | Wrong job role for that step ([section 8](#8-owners-who-can-be-assigned-and-auto-assign)). Choose someone else, or fix their job role. |
+| `INVALID_STAGE_OWNER` | "*Name* cannot own *Step* steps (job role: …)." | Wrong job role for that step ([section 9](#9-owners-who-can-be-assigned-and-auto-assign)). |
 | `INVALID_STAGE_OWNER` | "*Name* is not a poster on *Calendar*, so they cannot own its Post step." | Choose a poster for that calendar, or adjust posters in Access & Approvals. |
 | `INVALID_STAGE_OWNER` | "*Name* is suspended, so they cannot own steps." | Choose an active person. |
 
@@ -358,10 +410,10 @@ The second sheet, **"How to fill"**, repeats the main rules.
 
 | Cell | Message | Fix |
 |---|---|---|
-| Date | "Date is required." / ""…" is not a real date." / ""…" is not a recognised date. Use 2 Nov, 2026 or 16/11/2026." / ambiguous-date message | See [section 9](#9-dates). |
+| Date | "Date is required." / ""…" is not a real date." / ""…" is not a recognised date. Use 2 Nov, 2026 or 16/11/2026." / ambiguous-date message | See [section 10](#10-dates). |
 | Type | "Type is required." / "Unknown type "…"…" | Use a listed type. |
 | Workflow | "Unknown workflow "…". Use …" / "*Type* has no workflow choice. Leave Workflow blank." / "*Type* can't use "…". Use …" | Use a workflow the type has, or leave it blank. |
-| Owner | "No active person is named exactly "…"." / "More than one active person is named "…". Pick the owner from the list." / "That person is not an active team member." | Use the exact app name, or pick from the list. |
+| Owner | "No active person is named exactly "…". Did you mean …?" / "More than one active person is named "…". Pick the owner from the list." / "That person is not an active team member." | Click a suggested name, use the exact app name, or pick from the list. |
 | Owner on a missing step | "*Type* · *Workflow* has no *Step* step. Change Workflow, or clear the name." | Clear the name, or change the workflow. |
 | Deadline on a missing step | "This row has no *Step* step." | Clear it. |
 | Publish time | "Use 24-hour time, e.g. 18:00." | `HH:MM`. |
@@ -373,9 +425,10 @@ The second sheet, **"How to fill"**, repeats the main rules.
 
 | Code | Message | Meaning |
 |---|---|---|
+| `TIGHT_SCHEDULE` | "Tight schedule: Reel · Full usually needs 3 days; this posts in 2 days." | Sooner than one day per production step. Quick fixes: move the date, or a shorter workflow. |
 | `MONTH_MISMATCH` | "Posting date is outside the plan period (YYYY-MM)." | The row posts in another month. |
 | `TIGHT_CREATION_BUFFER` | "Tight buffer: final creation stage is due on or after F-1 …" | The last production step is due less than a day before posting. |
-| `WORKLOAD_SATURATION` | (names the person and the week) | That person is over their active step limit that week. |
+| `WORKLOAD_SATURATION` | "Over limit: *Name* has N due this week." (in an upload: "…, including rows in this upload.") | That person is over their active step limit that week. |
 | `NO_ACTIVE_POSTER` | "Nobody can post on this calendar yet. The Post step will wait for an owner." | Add a poster in Access & Approvals. |
 | `OVERLAPPING_PERIOD` | "Plan period (…) overlaps with …" | Another monthly plan overlaps these dates. |
 
@@ -394,8 +447,11 @@ The second sheet, **"How to fill"**, repeats the main rules.
 | `ROW_ALREADY_APPROVED` | "Approved rows cannot be edited directly." | Approved rows are locked. |
 | `ROW_CALENDAR_CHANGE` | "Move the whole plan to change calendar" | Move the plan, not the row. |
 | `ROW_HAS_STARTED_WORK` / `PLAN_HAS_STARTED_WORK` | "This post has started work and can't be deleted." | Work has begun on it; it can't be deleted. |
-| `TOO_MANY_ROWS` | "Paste at most 500 rows at a time." | Split the paste or upload. |
+| `TOO_MANY_ROWS` | "Paste at most 500 rows at a time." / "A working copy holds at most 500 rows." | Split the paste or upload. |
 | `NO_ROWS` / `FILE_REQUIRED` | "The file has no plan rows under the header row." / "Choose an Excel or CSV file." | Check the file. |
+| `UNREADABLE_FILE` | (the file could not be read) | Save it again as `.xlsx` from Excel or Google Sheets. |
+| `VERSION_CONFLICT` | "This working copy was changed in another tab." | Handled for you: the newer copy is taken and your unsent rows are added. |
+| `NOTHING_TO_SAVE` | "There is nothing in the working copy to save." | Add rows first. |
 | `FORBIDDEN_ROLE` | "Only SM Manager and Admin can create or edit plans." | Planning permission needed. |
 
 ### Review errors (approver side)
@@ -409,18 +465,11 @@ The second sheet, **"How to fill"**, repeats the main rules.
 
 ---
 
-## 12. Statuses
+## 14. Statuses
 
-**Row status:**
+**Row status:** `draft` (saved, not submitted) → `submitted` → `changes_requested` (sent back with a message, maybe suggested values) or `approved` (locked; its steps are created). Rows in your working copy have no status yet; they show **Ready / Needs fixes / Warning**.
 
-| Status | Meaning |
-|---|---|
-| `draft` | Saved, not yet submitted |
-| `submitted` | Waiting for the approver |
-| `changes_requested` | Sent back with a message (and maybe suggested values) |
-| `approved` | Locked; its steps have been created |
-
-**The plan's status is worked out from its rows:**
+**Plan status** (from its rows):
 
 | Plan status | When |
 |---|---|
@@ -432,16 +481,17 @@ The second sheet, **"How to fill"**, repeats the main rules.
 
 ---
 
-## 13. Submitting and reviewing
+## 15. Submitting and reviewing
 
 **What Submit fixes automatically before checking:**
 
 - Normalises type names, e.g. "Carousel" becomes Carousel Post.
-- **Reel with no shoot and no source video:** switched to **Full** (Script + Shoot + Edit). An edit-only reel without footage becomes a full reel.
+- **Automatic deadlines that have passed** since the row was saved are spread again from today. Hand-set ones are not touched.
+- **Reel with no shoot and no source video:** switched to **Full** (Script + Shoot + Edit).
 - **Blank brief:** filled from Remarks, the content link, or "Brief for *topic*".
 - **Postable row with no posting owner:** gets the calendar's first active poster.
 
-**What is checked at submit** is the same as on save, plus the brief and the row count. Dates are checked against **today**, so rows saved earlier may now fail (`PAST_DATE`).
+**What is checked at submit** is the same as on save, plus the brief and the row count. A posting date that has passed since saving blocks the submit; the grid warns before you click Submit ([section 11](#11-quick-fixes-for-dates)).
 
 On success, every draft and changes-requested row becomes **submitted**, and the approver for that calendar is notified.
 
@@ -458,81 +508,64 @@ If two approvers act at once, the first decision wins; the second is told "alrea
 
 ---
 
-## 14. After approval
+## 16. After approval
 
-- **Each step becomes a work item**, assigned to its planned owner and due on its deadline.
-  - Owners get a notification.
-  - If a planned owner can no longer own the step (suspended, or no longer a poster), the step is created **without an owner** and a "needs an owner" alert is sent.
-- **Approved rows are locked.** They can't be edited from the grid or by upload.
-- **Deleting:**
-  - A row or plan can be deleted only while none of its steps has started.
-  - Steps that haven't started are removed with it.
-  - Once any step has started: "This post has started work and can't be deleted."
+- **Each step becomes a work item**, assigned to its planned owner and due on its deadline. Owners get a notification. If a planned owner can no longer own the step, it is created **without an owner** and a "needs an owner" alert is sent.
+- **Approved rows are locked**: not editable from the grid or by upload.
+- **Deleting:** a row or plan can be deleted only while none of its steps has started. Once any step has started: "This post has started work and can't be deleted."
 - **Turnaround and status columns** fill in as the work progresses.
 
 ---
 
-## 15. Individual work
+## 17. Individual work
 
 For a single piece outside the monthly plan:
 
 1. Use *Add individual work* (Calendar header) or *+ New Deliverable* (dashboard).
-2. Enter topic, type, posting date and brief. It is created as a one-row plan on the chosen calendar.
+2. Pick the calendar, then enter date, type, **workflow**, topic and brief:
+   - Reel: *Full*, *Shoot + Edit*, *Edit only*. *Edit only* asks for the source video link.
+   - Static or Carousel Post: *With content*, *Design only*.
+   It is created as a one-row plan.
 3. Submit it like a monthly plan. The same approver and the same validation apply.
 
-Notes:
-
-- It is listed in that month's plan grid and in the review grid with an **Individual** badge. It is edited from its own plan, not the monthly grid.
-- **A Reel created here always uses the Full workflow** (Script + Shoot + Edit), so it needs at least **8 days** lead time, unless you set the deadlines by hand.
-- **Type defaults to Static Post** if you leave it empty.
+It is listed in that month's plan grid and in the review grid with an **Individual** badge, and is edited from its own plan. **Type defaults to Static Post** if you leave it empty.
 
 ---
 
-## 16. Troubleshooting: common problems
+## 18. Troubleshooting: common problems
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| "*Script* / *Content* / *Shoot* deadline … is in the past" on a new row | Posting date is closer than the workflow's minimum lead time ([section 7](#7-workflows-steps-and-deadlines)) | Set the early deadlines by hand, pick a shorter workflow (e.g. *Shoot + Edit*, *Design only*), or post later. |
-| Plan saved fine last week, **Submit** now fails with past dates | Dates are re-checked against today at submit | Update the dates of the rows listed in the error. |
-| A worker is missing from a step's owner dropdown | Wrong or missing **job role**; suspended; or (before the fix in commit `5e76362`) empty work preferences | Team Directory → set a worker job role; check they're active. |
-| Owner cell shows blank although auto-assign ran | Same as above (dropdown and auto-assign disagreed) | Fixed in `5e76362`; check the job role. |
-| "No active person is named exactly …" on upload | Name in Excel differs from the app (spelling, initials, extra words) | Copy the name exactly from Team Directory, or pick in the preview. |
-| "More than one active person is named …" | Two people with the same name | Pick from the dropdown in the preview or grid. |
-| Uploaded "Poster" rows got a Post step / posting owner | Typed or uploaded `Poster` means **Static Post** | For a print poster, pick *Poster* from the grid's type list after uploading. |
+| "Posting date … is in the past" | The posting date has passed (also for drafts saved earlier) | **Move to *date*** or **Remove row**; in bulk, **Select rows with date problems**. |
+| "Tight schedule: …" warning | Posting sooner than one day per production step | Allowed. To clear it: **Move to *date*** or **Use *shorter workflow***. |
+| "*Step* deadline … is in the past" | A deadline **you set by hand** has passed | **Use automatic deadlines**, or set a new date. (Automatic deadlines are never in the past.) |
+| Rows disappeared after a reload | They shouldn't: the working copy is kept | Reopen the same calendar and month. If you were offline, the copy is on that device. |
+| "Offline: kept on this device" | No connection, or the server is down | Keep working; it saves when the connection returns. |
+| A worker is missing from a step's owner dropdown | No worker job role, or suspended | Team Directory → set a worker job role (they show **Can't own steps**); check they're active. |
+| "No active person is named exactly …" | Name in Excel differs from the app | Click the suggested **Use *name***, or pick from the list. |
+| Uploaded "Poster" rows got a Post step | Typed or uploaded `Poster` means **Static Post** | Use **Print Poster** for the printed poster. |
 | Date read wrongly, or "could be … or …" error | Number-only date like `02/12/2026` | Write `2 Dec 2026`, or use real Excel dates. |
 | "Edit only needs a source video link…" | Reel with Workflow *Edit only* and no footage link | Add a Drive / Docs link or upload, or change Workflow. |
-| "Posting owner is required…" / "… is not a poster on …" | No poster chosen, or the chosen SM Manager is limited to other calendars | Pick a poster for this calendar; check calendar limits in Access & Approvals. |
+| "Posting owner is required…" / "… is not a poster on …" | No poster chosen, or the SM Manager is limited to other calendars | Pick a poster for this calendar; check calendar limits in Access & Approvals. |
 | "This month has more than one plan. Choose one first." | Two monthly plans exist for the month | Choose the plan in the selector, or delete the empty duplicate. |
-| Approver can't approve an **Ads** plan | Ads is decided by the Marketing Growth Manager, not the Creative Manager | Growth Manager (or Admin) approves. |
-| "You added or submitted … Another approver decides …" | Self-decision rule | Another approver, or an Admin who didn't add the rows, decides. |
+| Approver can't approve an **Ads** plan | Ads is decided by the Marketing Growth Manager | Growth Manager (or Admin) approves. |
 | Growth Manager got no **email** for a submitted plan | Plan submissions notify **in the app only** | Check the bell icon / Review Hub → Plans. |
-| Upload says "The file has no plan rows under the header row." | Header row missing, or headers renamed | Use the downloaded template unchanged; row 1 = headers. |
-| Excel download opens as an error | The download failed (fixed in `132ccc0`) | Sign in again and download. |
+| Upload says "The file has no plan rows under the header row." | Header row missing, or headers renamed | Use the downloaded template; row 1 = headers. |
 
 ---
 
-## 17. Known gaps in the app
+## 19. What changed
 
-For whoever maintains the app. Each item is a likely source of preparation problems, with a suggested fix.
+The calendar upload workspace (December 2026) closed every gap this guide used to list:
 
-1. **Automatic deadlines can land in the past.**
-   - Problem: offsets are counted back from F without regard to today (`calculateStageDueDate`, `planGrid.service.js#buildStagePlan`). A Reel · Full posted within 8 days, or a design row within 5, fails with `PAST_DATE` on a deadline the user never typed.
-   - Suggested fix: clamp automatic deadlines to today, keeping the order. Then only deadlines typed by hand can be in the past.
-2. **Drafts go stale before submit.**
-   - Problem: rows saved days earlier fail at submit because dates are re-checked against today.
-   - Suggested fix: show a "dates now in the past" count on the grid before Submit, ideally with a one-click "move automatic deadlines to today".
-3. **"Poster" means two different types.**
-   - Problem: the template's Type dropdown offers *Poster* (print, no Post step), but upload reads the word `Poster` as Static Post.
-   - Suggested fix: either remove the alias for uploads that come from the template dropdown, or rename the print type (e.g. "Print Poster") so the two can't be confused.
-4. **The template has no Brief, Publish time, Priority or Program/Event columns.**
-   - Problem: approvers see "Brief for *topic*" unless the SM Manager edits each row afterwards.
-   - Suggested fix: add optional columns for these, after Remarks.
-5. **Individual Reels are always Full.**
-   - Problem: the individual-work form sets Script + Shoot on every reel.
-   - Suggested fix: add a Workflow choice, as the grid has.
-6. **Workers without a worker job role are silently left out.**
-   - Problem: approval allows leadership titles ("Creative Manager (TL)", "Social Media Manager") for an Executive, and those can own no steps.
-   - Suggested fix: warn the admin at approval, and flag such people in Team Directory.
-7. **Date "today" uses the server clock.**
-   - Problem: the API checks past dates against the server's midnight (UTC on Render). Between 00:00 and 05:30 IST, "today" is still yesterday.
-   - Suggested fix: compare in Asia/Kolkata, as the rest of the app does.
+| Gap | Now |
+|---|---|
+| 1. Automatic deadlines could land in the past | Never: spread evenly from today to the posting date when the usual offsets would be past ([section 8](#8-workflows-steps-and-deadlines)). |
+| 2. Drafts went stale before submit | Passed automatic deadlines are spread again at save and submit; the grid warns "N rows now have dates in the past" with one-click fixes. |
+| 3. "Poster" meant two types | The print type is **Print Poster** in the type list and template; "Poster" typed or uploaded means Static Post. Stored records keep working. |
+| 4. No Brief, Publish Time, Priority, Program / Event in the template | Optional columns 23–26; older templates still upload. |
+| 5. Individual Reels were always Full | The individual-work form has the Workflow choice. |
+| 6. Workers without a worker job role were silently left out | Approve / invite warning to confirm; Team Directory shows **Can't own steps**. |
+| 7. "Today" used the server clock | "Today" and every date comparison use the IST day; messages print the day you typed. |
+
+Also new: the [working copy](#5-the-working-copy-nothing-is-lost) (uploads and unsaved rows autosave and resume), live checks with Ready / Needs fixes / Warning, close-name suggestions for unknown owners, stable auto-assign, a single error for a past posting date, and the **Tight schedule** warning. The old upload dialog on the Plans tab (`/calendar-plans/preview` and `/commit`) was removed: uploads go through the plan grid's working copy.

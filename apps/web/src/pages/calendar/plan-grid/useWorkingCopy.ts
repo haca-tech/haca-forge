@@ -178,9 +178,13 @@ export function useWorkingCopy({ calendar, month, planId, userId, enabled }: { c
       const local = readStored(key);
       let server: ServerCopy | null = null;
       let reachable = true;
+      /** The server answered (a copy, or none). Any failure (offline, signed out, a server error)
+       *  is not "no copy": the copy on this device is kept and offered again. */
+      let answered = false;
       try {
         const q = new URLSearchParams({ calendar, month });
         server = (await apiFetch<{ data: ServerCopy | null }>(`/api/calendar-plans/working-copy?${q.toString()}`)).data;
+        answered = true;
       } catch (err) {
         reachable = !isNetworkError(err);
       }
@@ -195,10 +199,13 @@ export function useWorkingCopy({ calendar, month, planId, userId, enabled }: { c
         void send();
       } else if (server) {
         adopt(server);
-      } else if (!reachable && local) {
+      } else if (!answered && local) {
+        // Could not ask the server: show this device's copy and keep it (it is sent again later).
         rowsRef.current = local.rows;
         setRowsState(local.rows);
-        setState('offline');
+        pendingRef.current = Boolean(local.pending);
+        setState(reachable ? 'error' : 'offline');
+        setArrivals((n) => n + 1);
       } else {
         writeStored(key, null);
         setState('idle');
