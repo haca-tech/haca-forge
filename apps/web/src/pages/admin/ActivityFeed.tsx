@@ -169,7 +169,7 @@ export const ActivityFeed: React.FC<Props> = ({ actor, onClearActor }) => {
               type="button"
               aria-pressed={category === c.key}
               onClick={() => setCategory(c.key)}
-              className={`h-8 [@media(pointer:coarse)]:h-11 px-3 rounded-full text-xs font-semibold border transition-colors ${
+              className={`h-8 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-[44px] px-3 rounded-full text-xs font-semibold border transition-colors ${
                 category === c.key ? 'bg-ui-ink text-white border-transparent' : 'bg-white/60 text-ui-muted border-ui-line hover:text-ui-text'
               }`}
             >

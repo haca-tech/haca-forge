@@ -250,7 +250,7 @@ export const PlanGridReview: React.FC<Props> = ({
                 role="tab"
                 aria-selected={tab === t.key}
                 onClick={() => setTab(t.key)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
+                className={`inline-flex h-9 [@media(pointer:coarse)]:h-11 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
                   tab === t.key ? 'bg-ui-ink text-white' : 'text-ui-muted hover:text-ui-ink'
                 }`}
               >

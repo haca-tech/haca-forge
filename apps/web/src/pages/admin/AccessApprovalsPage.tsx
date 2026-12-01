@@ -221,7 +221,7 @@ const PeopleTab: React.FC = () => {
                 {people.map((p) => (
                   <tr key={p._id} className="border-b border-ui-line last:border-0 hover:bg-ui-card-hover cursor-pointer" onClick={() => setParam('person', p._id)}>
                     <td className="px-4 py-3">
-                      <button type="button" className="font-semibold text-ui-ink text-left hover:underline" onClick={(e) => { e.stopPropagation(); setParam('person', p._id); }}>
+                      <button type="button" className="font-semibold text-ui-ink text-left hover:underline [@media(pointer:coarse)]:py-3" onClick={(e) => { e.stopPropagation(); setParam('person', p._id); }}>
                         {p.name}
                       </button>
                       <div className="text-xs text-ui-muted">{p.email}</div>

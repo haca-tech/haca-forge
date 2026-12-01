@@ -1574,7 +1574,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                     type="button"
                     aria-pressed={reviewLayout === key}
                     onClick={() => chooseReviewLayout(key)}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
+                    className={`inline-flex h-9 [@media(pointer:coarse)]:h-11 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
                       reviewLayout === key ? 'bg-ui-ink text-white' : 'text-ui-muted hover:text-ui-ink'
                     }`}
                   >
@@ -1597,7 +1597,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                     type="button"
                     aria-pressed={view === key}
                     onClick={() => chooseView(key)}
-                    className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
+                    className={`inline-flex h-9 [@media(pointer:coarse)]:h-11 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold transition-colors ${
                       view === key ? 'bg-ui-ink text-white' : 'text-ui-muted hover:text-ui-ink'
                     }`}
                   >

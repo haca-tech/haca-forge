@@ -45,7 +45,7 @@ const Notice: React.FC<{ tone: 'error' | 'warn' | 'success'; title?: string; chi
 };
 
 const linkClass =
-  'font-semibold text-ui-ink underline decoration-ui-coral decoration-2 underline-offset-4 hover:decoration-ui-ink';
+  'font-semibold text-ui-ink underline decoration-ui-coral decoration-2 underline-offset-4 hover:decoration-ui-ink [@media(pointer:coarse)]:py-[13px]';
 const headingClass = 'text-[30px] font-semibold leading-[1.1] tracking-tight text-ui-ink sm:text-[34px]';
 const subheadingClass = 'mt-2 text-[14px] text-ui-muted';
 
@@ -333,7 +333,7 @@ export const LoginPage: React.FC = () => {
                   onClick={() => setShowPassword(!showPassword)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   aria-pressed={showPassword}
-                  className="absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-ui-muted hover:text-ui-ink"
+                  className="absolute right-1 top-1/2 flex h-10 w-10 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 -translate-y-1/2 items-center justify-center rounded-full text-ui-muted hover:text-ui-ink"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                 </button>

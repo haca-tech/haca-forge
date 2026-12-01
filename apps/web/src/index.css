@@ -1252,7 +1252,8 @@ header.shell-scope {
 
 @media (max-width: 1023px) {
   /* Long words, emails, links and file names wrap instead of widening the page. */
-  body {
+  body,
+  .break-words {
     overflow-wrap: anywhere;
   }
 }
@@ -1270,7 +1271,8 @@ header.shell-scope {
   /* Minimum readable text on phones and tablets. */
   .text-\[9px\],
   .text-\[10px\],
-  .text-\[11px\] {
+  .text-\[11px\],
+  .cal-individual {
     font-size: 12px !important;
   }
 }
@@ -1334,6 +1336,11 @@ header.shell-scope {
 
 /* Touch screens: icon buttons and tabs are at least 44×44 (a mouse keeps the compact sizes). */
 @media (pointer: coarse) {
+  .ui-btn,
+  .ui-input,
+  .ui-select {
+    min-height: 44px !important;
+  }
   .ui-icon-btn {
     min-width: 44px !important;
     min-height: 44px !important;

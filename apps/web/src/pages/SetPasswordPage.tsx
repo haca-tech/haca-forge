@@ -137,7 +137,7 @@ export const SetPasswordPage: React.FC = () => {
               </p>
               <Link
                 to="/login"
-                className="inline-block mt-2 px-6 py-2.5 bg-[#0d0e12] hover:bg-black text-white text-xs font-bold rounded-full shadow-sm"
+                className="inline-block mt-2 px-6 py-2.5 [@media(pointer:coarse)]:py-3.5 bg-[#0d0e12] hover:bg-black text-white text-xs font-bold rounded-full shadow-sm"
               >
                 Return to Sign In
               </Link>
