@@ -173,11 +173,52 @@ Media controls (workspace player and Review Studio):
 
 ## 7. Mobile standards (down to 360px)
 
-1. 44px touch targets (see 3.1 for the media-marker exception).
-2. Grids collapse to one column below 640px; action rows wrap.
-3. Tab tracks wrap or scroll horizontally inside their own container.
-4. Zero horizontal page overflow; dialogs use `max-h-[92vh]` with an internal scroll.
-5. No presence indicators (no online dots or typing indicators).
+Target widths: phones 360, 390 and 414px; tablet 768px; small laptop 1024px. Desktop (1440px) must not change, so every mobile rule is either inside a `max-width` query, a `(pointer: coarse)` / `(hover: none)` query, a below-`sm`/below-`lg` class, or resolves to the desktop value on desktop (`dvh` equals `vh` there and the safe-area insets are 0). The global rules live at the end of `src/index.css` ("Mobile foundation").
+
+Breakpoints are Tailwind's: `sm` 640, `md` 768, `lg` 1024, `xl` 1280. Use them, not new ones (the one exception is the header chat icon at `min-[390px]`).
+
+1. **Viewport.** `width=device-width, initial-scale=1, viewport-fit=cover`. Never block pinch-zoom (no `maximum-scale` or `user-scalable=no`).
+2. **No zoom on focus.** Inputs, selects and textareas are 16px below 768px (global rule; do not fight it with `!text-xs`).
+3. **Readable text.** Nothing under 12px below 1024px (`text-[9px]`–`text-[11px]` are raised globally). Chart tick labels are the exception.
+4. **Full height.** `h-screen`/`min-h-screen` resolve to `100dvh` where supported. For calc heights write both: `h-[calc(100vh-136px)] supports-[height:100dvh]:h-[calc(100dvh-136px)]`.
+5. **Safe areas.** The header pads `env(safe-area-inset-top/left/right)`, the body pads the bottom inset, and fixed footers, toasts, drawers and sheets add the inset they touch.
+6. **No sideways page scroll.** No fixed widths or `min-w-*` wider than the screen; long words, emails and links wrap below 1024px (`overflow-wrap: anywhere`); a select next to a label is `min-w-0 flex-1 sm:flex-none`. A wide thing (a grid table, a print-size chart) scrolls inside its own `overflow-x-auto` box, never the page.
+7. **Side padding.** 16px on phones (`px-4`), as the shell already does.
+8. **Menu.** Below 1024px the sidebar is a slide-in drawer (`data-testid="mobile-nav-drawer"`): backdrop, close button, Esc, closes on navigation, locks page scroll. It is rendered outside the header (the header is transformed, which would trap a fixed child).
+9. **Header.** Fits 360px. Menu, search, chat and notification buttons are 44px; below 390px chat is reached from the drawer. Popovers anchored in the header open full width under it on phones (`fixed inset-x-3 sm:absolute`).
+10. **Dialogs are sheets on phones.** Any centred dialog on a `.fixed.inset-0.ui-scrim.justify-center` backdrop becomes full screen below 640px with its own scroll; a heading row at the top and the last row of two or more buttons stick in view. Keep that markup shape (backdrop > panel > … > button row) so new dialogs get it for free. Full-screen overlays never take a parent's `space-y-*` margin. Side drawers (`.ui-drawer`) are `w-full max-w-*`, so they fill a phone.
+11. **Tables.** Below 768px a list is a list of cards (the plan grid has its own phone card view). Where a table must stay a table it scrolls inside its own container.
+12. **Tabs and filters.** `[role=tablist]` and `.ui-tabs` scroll sideways inside their bar on phones; tab labels do not wrap.
+13. **Popovers and menus** open within the screen and are large enough to tap.
+14. **Toasts** are full width with 16px side padding above the home bar on phones.
+15. **Touch targets.** 44×44 on touch screens (see 3.1 for the media-marker exception). `.ui-icon-btn`, `.ui-tab` and calendar chips get it globally under `(pointer: coarse)`; for other compact controls add `[@media(pointer:coarse)]:min-h-[44px]` (or `:h-11`) so a mouse keeps the compact size. Grow the padding, not the icon. A row whose link has an `after:absolute after:inset-0` overlay counts as one large target.
+16. **Charts** use `ResponsiveContainer` on screen; legends wrap below. Print layouts keep their fixed size inside a scrolling box.
+17. **Cards and grids.** One column on phones, two on tablets, as many as before on desktop.
+18. **No hover-only actions.** Anything revealed on hover is also visible on touch: add `[@media(hover:none)]:opacity-100` next to `opacity-0 group-hover:opacity-100`, or make the row focusable (`tabIndex={-1}`) so a tap shows `group-focus-within` actions. Do not use `[@media(hover:hover)]:opacity-0`: Tailwind orders media variants after `group-hover`, which hides the action on desktop hover.
+19. **The Calendar** opens on the agenda list on phones; Month is one tap away.
+20. No presence indicators in content (no online dots or typing indicators); the admin Live Status page is the one exception.
+
+### Mobile check (run before shipping layout changes)
+
+`apps/web/scripts/mobile-check.mjs` signs in as each account you give it and visits every route the role can see at 360, 390 and 768px. It fails on sideways page scroll, an element wider than the screen, an input under 16px below 768px, or a console error, and reports touch targets under 44px (add `--strict-taps` to fail on those too). It uses a globally installed Puppeteer (`npm i -g puppeteer`), so nothing is added to `package.json`.
+
+Run it only against a test API and a disposable database, never port 8080:
+
+```bash
+# web on :5199 proxied to a TEST API, both already running
+MOBILE_CHECK_BASE=http://127.0.0.1:5199 \
+MOBILE_CHECK_ACCOUNTS="admin=admin@example.invalid,sm=sm@example.invalid,worker=writer@example.invalid" \
+MOBILE_CHECK_PASSWORD='<test password>' \
+node apps/web/scripts/mobile-check.mjs ./mobile-check-out --widths=360,390,768
+```
+
+Add `--shots=390,1440` to save screenshots, `--only=/my-work,@work` to check a few routes (`@work` is the first work item, `@team` the first person).
+
+### Real-device check (iPhone Safari and Android Chrome)
+
+1. Start the API as usual, then the web dev server on the local network: `cd apps/web && npm run dev -- --host`. Vite prints a Network URL such as `http://192.168.1.20:5173`.
+2. The API checks the page's origin: add that Network URL to the API's `FRONTEND_URL` (comma-separated if your setup allows several) and restart the API. If sign-in fails with a CORS error, this is the cause.
+3. With the phone on the same Wi-Fi, open the Network URL and check: login, My Work, Work Detail, Review Studio, Calendar upload, Chat and Settings. Tap into a field on each (no zoom-in), rotate once, and check nothing sits under the notch or the home bar.
 
 ---
 

@@ -4328,3 +4328,28 @@ Also checked:
 - No sideways scroll, and no page errors.
 
 **21/21 at 1366 px and 21/21 at 390 px.** Phone edits go through the row panel.
+
+---
+
+## Feature: Full Mobile Responsiveness (Status: COMPLETE except the real-device check, 2026-12-01)
+
+Phones (360/390/414), tablet (768) and small laptop (1024) fixed without changing desktop or any business logic, API response or permission. Rules: `docs/UI.md` §7.
+
+### Audit (before)
+All routes × 8 accounts (admin, SM Manager, Creative Manager, writer, two editors, cinematographer/designer, a very long name) × 360/390/414/768 on the disposable `marketing_portal_uicheck` (131 work items, long names, an 82-character title without spaces, a Drive URL title). 620 page×width checks.
+- Global: no `viewport-fit=cover`; inputs 13px (iPhone zooms on focus) on almost every page; 10–11px text everywhere (655 instances on Work); `100vh` layouts.
+- Shared: header buttons 16–40px; the menu dropped down inside the header with no backdrop or scroll lock; the notifications panel ran off the left edge at 360px; toasts too wide at 360px; dialogs centred with `max-h-[92vh]`; dialogs inside `space-y-*` parents left an uncovered strip (also on desktop); hover-only actions in chat, notifications and snippets.
+- Pages: sideways scroll on the plan grid (calendar select and review tabs), the team report (680px print charts) and Work Detail at 768px (an unbreakable title); calendar month chips 30×28; compact 32–40px controls on the plan grid, Live Status, Access & Approvals and login.
+
+### Fixes (commits on develop)
+1. `4f2dc22` Global foundation: viewport, 16px fields below 768px, 12px text floor, `dvh`, safe areas, wrapping of long words.
+2. `544ecd1` Shared components: slide-in menu drawer, header at 360px, notifications panel, dialogs as full-screen sheets with sticky action rows, tabs that scroll in their bar, toasts, touch sizes, touch access to hover actions, calendar agenda on phones, print charts contained.
+3. Pages: Work Detail title, plan-grid controls and tabs, Live Status, Access & Approvals, login and set-password links, the Individual badge; `.ui-btn/.ui-input/.ui-select` are 44px on touch screens.
+4. Regression guard: `apps/web/scripts/mobile-check.mjs` (global Puppeteer, no new dependency) and `docs/UI.md` §7.
+
+### Verification
+- Mobile check after the fixes: 620 page×width checks, 0 failures (sideways scroll, wide elements, small inputs, console errors); `--strict-taps` passes for the repo script.
+- Desktop: the release build (`565664e`) and the new build served side by side from the same test API at 1440px: 32 of 38 page pairs pixel-identical; the other 6 differ only in live data (session order, tab counts, a chart still drawing).
+- New tests: `MobileShell.test.tsx` (drawer: dialog, backdrop, close on backdrop/button/Esc/navigation, scroll lock, outside the header; 44px header buttons; CSS contract for viewport, 16px fields, sheets, dvh, safe areas, tabs). No existing test assertion had to change.
+- Not done here: the real-device check on an iPhone (Safari) and an Android phone (Chrome). See `docs/UI.md` §7 for how to serve the app on the local network for it.
+- Not built: a separate "Filters" sheet. Filter bars wrap and fit at 360px, so the audit found nothing to fix there; a sheet can be added if the real-device check shows it is needed.
