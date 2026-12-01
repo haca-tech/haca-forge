@@ -1831,7 +1831,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         </ul>
       ) : (
         <div className="glass-panel rounded-ui-panel overflow-hidden">
-          <div className="overflow-auto max-h-[calc(100vh-260px)] min-h-[320px]">
+          <div className="overflow-auto max-h-[calc(100vh-260px)] supports-[height:100dvh]:max-h-[calc(100dvh-260px)] min-h-[320px]">
             <table ref={tableRef} onPaste={onPaste} className="border-separate border-spacing-0 text-sm" aria-label={`Plan grid for ${calendarName}, ${month}`} aria-busy={loading}>
               <thead>
                 {showGroups && (

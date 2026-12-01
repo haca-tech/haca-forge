@@ -179,7 +179,7 @@ export const ActivityFeed: React.FC<Props> = ({ actor, onClearActor }) => {
         </div>
       </header>
 
-      <div className="overflow-y-auto max-h-[calc(100vh-260px)] min-h-[320px]" aria-live="polite">
+      <div className="overflow-y-auto max-h-[calc(100vh-260px)] supports-[height:100dvh]:max-h-[calc(100dvh-260px)] min-h-[320px]" aria-live="polite">
         {loading ? (
           <ul className="p-5 space-y-4" aria-label="Loading activity">
             {[0, 1, 2, 3, 4].map((i) => (
