@@ -1077,52 +1077,61 @@ async function getDepartmentForStage(stageKey, workType) {
   return dept?._id;
 }
 
-/**
- * Auto-generate WorkItem stages for an approved row
- * Stage 1 is unlocked, stages 2+ are locked
- */
-export async function generateStagesForApprovedRow(piece, user) {
-  if (piece.stagesGenerated) {
-    return [];
+/** Steps could not be created for a row; nothing of it was kept. */
+export class StepsNotCreatedError extends Error {
+  constructor(topic, reason) {
+    super(`The work steps for "${topic}" could not be created: ${reason}`);
+    this.code = 'STEPS_NOT_CREATED';
+    this.statusCode = 500;
+    this.topic = topic;
+    this.reason = reason;
   }
+}
 
+/**
+ * Everything a row's steps need, worked out without writing anything: one WorkItem document per
+ * stage and the notification for the first step's owner. Throws StepsNotCreatedError when a
+ * step cannot be created (for example no department exists to put it in).
+ */
+export async function prepareStagesForRow(piece) {
   const pipelineInfo = getPipelineForContent({
     contentType: piece.contentType,
     needsScript: piece.needsScript,
     needsShoot: piece.needsShoot,
     needsContent: piece.needsContent,
   });
-
   const stages = pipelineInfo.stages;
-  const createdStages = [];
+  if (!stages || !stages.length) throw new StepsNotCreatedError(piece.topic, 'its content type has no workflow steps.');
+
+  // The row's own calendar; older rows without one take their plan's (the generator used to read
+  // an undefined `plan` here).
+  let calendar = piece.calendar;
+  if (!calendar && piece.planId) {
+    calendar = (await CalendarPlan.findById(piece.planId).select('calendar').lean())?.calendar;
+  }
+  calendar = calendar || 'sm';
+
   const defaultDeptId = await getDepartmentForStage('Design', piece.contentType);
   const now = new Date();
-
   const stagePlanMap = new Map();
   if (Array.isArray(piece.stagePlan)) {
     for (const sp of piece.stagePlan) {
-      if (sp && sp.stageKey) {
-        stagePlanMap.set(sp.stageKey, sp);
-      }
+      if (sp && sp.stageKey) stagePlanMap.set(sp.stageKey, sp);
     }
   }
 
+  const docs = [];
+  let notification = null;
   for (let idx = 0; idx < stages.length; idx++) {
     const stageKey = stages[idx];
     const stageOrder = idx + 1;
     const isFirstStage = stageOrder === 1;
-    const isReview = REVIEW_STAGES.includes(stageKey);
-
     const plannedStage = stagePlanMap.get(stageKey);
 
-    let dueDate = calculateStageDueDate(
-      piece.postingDate,
-      pipelineInfo.pipeline,
-      stageKey,
-      pipelineInfo.hasPostStage
-    );
-    if (plannedStage?.dueDate) {
-      dueDate = new Date(plannedStage.dueDate);
+    let dueDate = calculateStageDueDate(piece.postingDate, pipelineInfo.pipeline, stageKey, pipelineInfo.hasPostStage);
+    if (plannedStage?.dueDate) dueDate = new Date(plannedStage.dueDate);
+    if (!dueDate || Number.isNaN(new Date(dueDate).getTime())) {
+      throw new StepsNotCreatedError(piece.topic, `the ${stageKey} step has no valid deadline.`);
     }
 
     // The one owner rule: a planned owner who can no longer own this step (suspended, or no longer
@@ -1130,14 +1139,17 @@ export async function generateStagesForApprovedRow(piece, user) {
     let assignedOwnerId = plannedStage?.ownerId || null;
     if (assignedOwnerId) {
       const planned = await Person.findById(assignedOwnerId).select('name role status jobRole calendarScope').lean();
-      if (await ownerProblem(planned, { stageKey, calendar: piece.calendar || 'sm' })) assignedOwnerId = null;
+      if (await ownerProblem(planned, { stageKey, calendar })) assignedOwnerId = null;
     }
-    const stageDeptId = await getDepartmentForStage(stageKey, piece.contentType);
+    const departmentId = (await getDepartmentForStage(stageKey, piece.contentType)) || defaultDeptId;
+    if (!departmentId) {
+      throw new StepsNotCreatedError(piece.topic, `no department is set up for the ${stageKey} step. An admin needs to add the departments first.`);
+    }
 
-    const workItem = await WorkItem.create({
+    docs.push({
       title: `${piece.topic} - ${stageKey}`,
       workType: piece.contentType,
-      departmentId: stageDeptId || defaultDeptId,
+      departmentId,
       ownerId: assignedOwnerId,
       deadline: dueDate,
       dueDate,
@@ -1145,11 +1157,11 @@ export async function generateStagesForApprovedRow(piece, user) {
       status: 'Not Started',
       priority: piece.priority || 'Normal',
       calendarPlanId: piece.planId,
-      calendar: piece.calendar || plan.calendar || 'sm',
+      calendar,
       contentPieceId: piece._id,
       stageKey,
       stageOrder,
-      reviewRequired: isReview,
+      reviewRequired: REVIEW_STAGES.includes(stageKey),
       isLocked: !isFirstStage,
       unlockedAt: isFirstStage ? now : null,
       isSkipped: false,
@@ -1158,23 +1170,68 @@ export async function generateStagesForApprovedRow(piece, user) {
       ownerSource: plannedStage?.ownerSource || 'suggested',
       dueDateSource: plannedStage?.dueDateSource || 'auto',
     });
-
-    createdStages.push(workItem);
-
     if (isFirstStage && assignedOwnerId) {
-      await createNotification({
+      notification = {
         recipient: assignedOwnerId,
         type: 'stage_unlocked',
         title: 'Work Ready to Start',
         message: `Your stage ${stageKey} for "${piece.topic}" is unlocked and ready to start. Due date: ${formatDayKey(dateKeyOf(dueDate))}.`,
-        link: `/my-work?id=${workItem._id}`,
-        metadata: { workItemId: workItem._id, contentPieceId: piece._id },
-      });
+        stageIndex: docs.length - 1,
+      };
     }
   }
+  // Validate every step before any is written.
+  for (const doc of docs) {
+    const err = new WorkItem(doc).validateSync();
+    if (err) throw new StepsNotCreatedError(piece.topic, Object.values(err.errors || {}).map((e) => e.message).join('; ') || err.message);
+  }
+  return { docs, notification };
+}
 
-  piece.stagesGenerated = true;
-  await piece.save();
+/** Remove the steps generated for a row and mark it as having none (used to undo a failed approval). */
+export async function removeGeneratedStages(pieceId) {
+  await WorkItem.deleteMany({ contentPieceId: pieceId });
+  await ContentPiece.updateOne({ _id: pieceId }, { $set: { stagesGenerated: false } });
+}
+
+/**
+ * Auto-generate WorkItem stages for an approved row. Stage 1 is unlocked, stages 2+ are locked.
+ * All or nothing: every step is prepared and checked first, and if creating one fails the steps
+ * already created for this row are removed and the error is thrown.
+ * `pendingNotifications`: when given, the first step's notification is added to it instead of
+ * being sent (the caller sends it once the whole decision has succeeded).
+ */
+export async function generateStagesForApprovedRow(piece, user, { pendingNotifications = null } = {}) {
+  if (piece.stagesGenerated) {
+    return [];
+  }
+
+  const { docs, notification } = await prepareStagesForRow(piece);
+
+  const createdStages = [];
+  try {
+    for (const doc of docs) createdStages.push(await WorkItem.create(doc));
+    piece.stagesGenerated = true;
+    await piece.save();
+  } catch (err) {
+    await WorkItem.deleteMany({ _id: { $in: createdStages.map((w) => w._id) } }).catch(() => {});
+    if (err instanceof StepsNotCreatedError) throw err;
+    throw new StepsNotCreatedError(piece.topic, err.message || 'saving a step failed.');
+  }
+
+  if (notification) {
+    const workItem = createdStages[notification.stageIndex];
+    const payload = {
+      recipient: notification.recipient,
+      type: notification.type,
+      title: notification.title,
+      message: notification.message,
+      link: `/my-work?id=${workItem._id}`,
+      metadata: { workItemId: workItem._id, contentPieceId: piece._id },
+    };
+    if (pendingNotifications) pendingNotifications.push(payload);
+    else await createNotification(payload);
+  }
 
   // For unassigned stages, attempt recommendation
   for (const stageItem of createdStages) {
@@ -1222,7 +1279,7 @@ export async function repairMissingStages({ planId = null, actor = null, dryRun 
   for (const row of candidates) {
     if (!(await WorkItem.exists({ contentPieceId: row._id }))) missing.push(row);
   }
-  const out = { found: missing.length, repaired: 0, rows: missing.map((r) => ({ rowId: String(r._id), planId: String(r.planId), topic: r.topic, calendar: r.calendar || 'sm' })) };
+  const out = { found: missing.length, repaired: 0, failed: [], rows: missing.map((r) => ({ rowId: String(r._id), planId: String(r.planId), topic: r.topic, calendar: r.calendar || 'sm' })) };
   if (dryRun) return out;
   for (const row of missing) {
     const now = new Date();
@@ -1237,9 +1294,14 @@ export async function repairMissingStages({ planId = null, actor = null, dryRun 
       { new: true }
     );
     if (!claimed || (await WorkItem.exists({ contentPieceId: row._id }))) continue;
-    await generateStagesForApprovedRow(claimed, actor);
+    try {
+      await generateStagesForApprovedRow(claimed, actor);
+      out.repaired += 1;
+    } catch (err) {
+      // Reported, not thrown: the plan page that triggered the repair still opens.
+      out.failed.push({ rowId: String(row._id), topic: row.topic, reason: err.reason || err.message });
+    }
     await ContentPiece.updateOne({ _id: row._id }, { $set: { stageRepairClaimedAt: null } });
-    out.repaired += 1;
   }
   return out;
 }
@@ -1374,6 +1436,18 @@ export async function reviewPlan(id, reviewData, user) {
     for (const row of rows) targets.push({ row, kind: 'changes_requested', message, withPlan: true, set: { rowStatus: 'changes_requested', reviewComment: message, changeRequest: buildChangeRequest(message, null, user) } });
   }
 
+  // Steps are created for every approved row. Check they can be (departments, deadlines, a valid
+  // step) before anything is written, so a setup problem approves nothing.
+  for (const t of targets) {
+    if (t.kind !== 'approved') continue;
+    try {
+      await prepareStagesForRow(t.row);
+    } catch (err) {
+      if (!(err instanceof StepsNotCreatedError)) throw err;
+      throw fail(500, 'STEPS_NOT_CREATED', `Nothing was approved. ${err.message}`, { topic: err.topic, reason: err.reason });
+    }
+  }
+
   // Test hook (no-op in the app): lets a test pause a request between its read and its writes.
   if (planReviewHooks.afterRead) await planReviewHooks.afterRead({ planId: String(plan._id), action, rowIds: targets.map((t) => String(t.row._id)) });
 
@@ -1390,7 +1464,35 @@ export async function reviewPlan(id, reviewData, user) {
     throw fail(409, 'ROW_ALREADY_DECIDED', alreadyDecided.length === 1 ? `"${alreadyDecided[0].topic}" was already decided by someone else.` : 'These rows were already decided by someone else.', { alreadyDecided });
   }
 
-  // 3. Follow-ups for the rows this request won, only.
+  // 3. Steps for the approved rows this request won. All or nothing: if any row's steps cannot be
+  //    created, every row of this request goes back to waiting for review and its steps are
+  //    removed, so a failed approval never leaves "approved" rows without work.
+  const approvedWon = won.filter((t) => t.kind === 'approved');
+  const pendingNotifications = [];
+  const generated = [];
+  try {
+    for (const t of approvedWon) {
+      const saved = await ContentPiece.findById(t.row._id);
+      const created = await generateStagesForApprovedRow(saved, user, { pendingNotifications });
+      // Only steps this request created are ever undone (a row that already had steps keeps them).
+      if (created.length) generated.push(t);
+    }
+  } catch (err) {
+    for (const t of generated) await removeGeneratedStages(t.row._id).catch(() => {});
+    for (const t of approvedWon) {
+      await ContentPiece.updateOne(
+        { _id: t.row._id, rowStatus: 'approved' },
+        { $set: { rowStatus: 'submitted', reviewComment: t.row.reviewComment ?? null, changeRequest: t.row.changeRequest ?? null } }
+      );
+    }
+    const reason = err instanceof StepsNotCreatedError ? err.message : `The work steps could not be created: ${err.message}`;
+    throw fail(500, 'STEPS_NOT_CREATED', `Nothing was approved. ${reason} The rows are still waiting for review.`, {
+      topic: err.topic || null,
+      reason: err.reason || err.message,
+    });
+  }
+
+  // 4. Follow-ups for the rows this request won, only.
   const rowsToApprove = [];
   const changesRequestedRows = [];
   for (const t of won) {
@@ -1406,10 +1508,8 @@ export async function reviewPlan(id, reviewData, user) {
     }
   }
 
-  // Generate Stage WorkItems ONLY for the rows approved by this request.
-  for (const approvedRow of rowsToApprove) {
-    await generateStagesForApprovedRow(approvedRow, user);
-  }
+  // The first-step owners hear about their work only now that the whole decision has succeeded.
+  for (const payload of pendingNotifications) await createNotification(payload);
 
   // The plan's approval timestamp: set when its last submitted row is decided and it has
   // approved rows.
