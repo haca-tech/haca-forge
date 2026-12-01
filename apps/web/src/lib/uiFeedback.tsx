@@ -281,7 +281,7 @@ export const UiFeedbackHost: React.FC = () => {
   return (
     <>
       {top && (top.kind === 'confirm' ? <ConfirmView key={top.id} req={top} /> : <PromptView key={top.id} req={top} />)}
-      <div className="fixed z-[90] bottom-4 left-4 right-4 sm:left-auto sm:w-96 flex flex-col gap-2 pointer-events-none" aria-live="polite" role="status">
+      <div className="fixed z-[90] bottom-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-4 left-4 right-4 sm:left-auto sm:w-96 flex flex-col gap-2 pointer-events-none" aria-live="polite" role="status">
         {toasts.map((t) => {
           const { icon: Icon, cls } = TOAST_STYLE[t.tone];
           return (

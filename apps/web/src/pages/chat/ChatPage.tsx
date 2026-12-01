@@ -811,7 +811,9 @@ export default function ChatPage() {
         <div
           key={id}
           id={`msg-${id}`}
-          className={`group relative flex items-start gap-2.5 ${isMine ? 'flex-row-reverse' : ''} ${grouped ? 'mt-1' : 'mt-4'}`}
+          // tabIndex -1: a tap focuses the message on touch screens, which shows its actions (group-focus-within).
+          tabIndex={-1}
+          className={`group relative flex items-start gap-2.5 focus:outline-none ${isMine ? 'flex-row-reverse' : ''} ${grouped ? 'mt-1' : 'mt-4'}`}
         >
           {!isMine &&
             (grouped ? (

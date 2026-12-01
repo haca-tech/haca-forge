@@ -410,7 +410,7 @@ export const TeamDashboardPage: React.FC = () => {
                           <button
                             type="button"
                             onClick={() => navigate('/calendar?tab=plans')}
-                            className={`w-full flex items-center justify-between text-left text-[13px] px-3 py-2 ${row}`}
+                            className={`w-full flex items-center justify-between text-left text-[13px] px-3 py-2 [@media(pointer:coarse)]:min-h-[44px] ${row}`}
                           >
                             <span className="font-semibold text-ui-text truncate mr-2">{p.title}</span>
                             <span className={`status-chip ${statusClass(planTone(p.status))} text-[11px] px-2 py-0.5 font-semibold shrink-0`}>

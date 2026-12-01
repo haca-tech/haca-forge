@@ -170,6 +170,16 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
     setShowMobileMenu(false);
   }, [location.pathname]);
 
+  // While the menu drawer is open the page behind it does not scroll.
+  useEffect(() => {
+    if (!showMobileMenu) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [showMobileMenu]);
+
   // Role flags
   const isTeamMember = access.isOwnScope;
   // Planner navigation (calendar.plan, not the locked admin); access requests (user.approve).
@@ -627,23 +637,23 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
         }`}
       >
         <div className="max-w-[1520px] mx-auto px-3 sm:px-6 pb-2">
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-1.5 sm:gap-3">
           {/* Left pill: menu toggle (below lg), brand logo, current page */}
-          <div className="mt-2 flex items-center gap-3 min-w-0 h-12 pl-3 pr-6 rounded-full shell-header shadow-glass">
+          <div className="mt-2 flex items-center gap-1.5 sm:gap-3 min-w-0 h-12 pl-1 sm:pl-3 pr-4 sm:pr-6 rounded-full shell-header shadow-glass">
             <button
               onClick={() => setShowMobileMenu((prev) => !prev)}
               aria-label="Toggle navigation menu"
               aria-expanded={showMobileMenu}
-              className="lg:hidden w-8 h-8 rounded-full flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-white transition-colors"
+              className="lg:hidden shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-white transition-colors"
             >
-              {showMobileMenu ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+              {showMobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
 
-            <Link to="/" className="flex items-center group py-0.5 shrink-0" title="HACA Marketing OS">
+            <Link to="/" className="flex items-center group min-h-[44px] shrink-0" title="HACA Marketing OS">
               <img
                 src="/haca-forge-logo.png"
                 alt="HACA Marketing OS"
-                className="h-[18px] sm:h-[19px] w-auto max-w-[110px] object-contain transition-opacity duration-200 group-hover:opacity-80"
+                className="h-[18px] sm:h-[19px] w-auto max-w-[84px] sm:max-w-[110px] object-contain transition-opacity duration-200 group-hover:opacity-80"
               />
             </Link>
 
@@ -675,7 +685,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                 onClick={() => setShowSearchModal(true)}
                 title="Search tasks and content (Ctrl K)"
                 aria-label="Search tasks and content"
-                className="group flex-1 min-w-0 flex items-center gap-2.5 h-10 pl-4 pr-2 rounded-full bg-white border border-slate-200 text-left shadow-sm hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink/30 transition-colors"
+                className="group flex-1 min-w-0 flex items-center gap-2.5 h-11 lg:h-10 pl-4 pr-2 rounded-full bg-white border border-slate-200 text-left shadow-sm hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink/30 transition-colors"
               >
                 <Search className="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-600 transition-colors" />
                 <span className="flex-1 min-w-0 truncate text-sm text-slate-400">Search tasks and content…</span>
@@ -718,12 +728,12 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
           </div>
 
           {/* Right pill: Search/Chat (mobile), Notifications, Account */}
-          <div className="mt-2 flex items-center gap-1.5 shrink-0 h-12 pl-2 pr-1 rounded-full shell-header shadow-glass">
+          <div className="mt-2 flex items-center gap-0.5 sm:gap-1.5 shrink-0 h-12 pl-1 sm:pl-2 pr-1 rounded-full shell-header shadow-glass">
             <button
               onClick={() => setShowSearchModal(true)}
               title="Search (⌘K)"
               aria-label="Search"
-              className="flex md:hidden p-2 rounded-full hover:bg-white text-slate-600 transition-all"
+              className="flex md:hidden w-11 h-11 items-center justify-center rounded-full hover:bg-white text-slate-600 transition-all"
             >
               <Search className="w-4 h-4" />
             </button>
@@ -732,7 +742,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               to="/chat"
               title="Team Chat"
               aria-label="Team Chat"
-              className={`relative flex md:hidden p-2 rounded-full transition-all ${
+              className={`relative hidden min-[390px]:flex md:hidden w-11 h-11 items-center justify-center rounded-full transition-all ${
                 location.pathname.startsWith('/chat')
                   ? 'bg-indigo-600 text-white shadow-sm'
                   : 'hover:bg-white text-slate-600'
@@ -740,7 +750,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             >
               <MessageSquare className="w-4 h-4" />
               {chatUnreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500" />
               )}
             </Link>
             )}
@@ -749,16 +759,35 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             <NotificationCenter />
 
             {/* User Avatar Menu Dropdown */}
-            <div className="flex items-center pl-2 border-l border-slate-300/60">
+            <div className="flex items-center pl-1 sm:pl-2 border-l border-slate-300/60">
               <UserMenuDropdown />
             </div>
           </div>
         </div>
         </div>
 
+      </header>
+
         {/* Mobile Navigation Drawer Dropdown */}
         {showMobileMenu && (
-          <div className="lg:hidden bg-white border-b border-slate-200 px-4 py-4 space-y-4 animate-in slide-in-from-top duration-200 shadow-xl max-h-[calc(100vh-70px)] overflow-y-auto">
+          <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Navigation menu" data-testid="mobile-nav-drawer">
+            <div
+              className="absolute inset-0 ui-scrim animate-in fade-in duration-150"
+              data-testid="mobile-nav-backdrop"
+              onClick={() => setShowMobileMenu(false)}
+            />
+            <div className="absolute inset-y-0 left-0 w-[min(20rem,85vw)] bg-white shadow-xl overflow-y-auto overscroll-contain space-y-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] animate-in slide-in-from-left duration-200">
+            <div className="flex items-center justify-between">
+              <img src="/haca-forge-logo.png" alt="HACA Marketing OS" className="h-[18px] w-auto max-w-[110px] object-contain" />
+              <button
+                type="button"
+                onClick={() => setShowMobileMenu(false)}
+                aria-label="Close navigation menu"
+                className="w-11 h-11 -mr-2 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
             {/* Mobile User Identity Bar */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <Link
@@ -821,7 +850,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               <Link
                 to={landingPath}
                 onClick={() => setShowMobileMenu(false)}
-                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold ${
+                className={`flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl text-sm font-bold ${
                   isLandingActive ? 'bg-[#0d0e12] text-white' : 'text-slate-700 hover:bg-slate-100'
                 }`}
               >
@@ -846,7 +875,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                         key={it.id}
                         to={it.path}
                         onClick={() => setShowMobileMenu(false)}
-                        className={`flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold ${
+                        className={`flex items-center justify-between px-3 min-h-[44px] rounded-xl text-sm font-semibold ${
                           isActive
                             ? 'bg-[#7a6af6]/10 text-[#7a6af6] font-bold'
                             : 'text-slate-700 hover:bg-slate-50'
@@ -868,8 +897,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               );
             })}
           </div>
+          </div>
         )}
-      </header>
+
 
       {/* 2. Main Body with Fixed Left Icon Sidebar (72px) & Content Area */}
       <div

@@ -1504,11 +1504,11 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
 
         {/* Where you are (calendar, month, plan) and how the grid is shown */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0 max-w-full">
             <label htmlFor="plan-grid-calendar" className="text-[13px] font-medium text-ui-muted">Calendar</label>
             <select
               id="plan-grid-calendar"
-              className="ui-select h-10 min-h-0 min-w-[10rem]"
+              className="ui-select h-10 min-h-0 min-w-0 flex-1 sm:flex-none sm:min-w-[10rem]"
               value={calendar}
               onChange={(e) => {
                 setPlanId(undefined);

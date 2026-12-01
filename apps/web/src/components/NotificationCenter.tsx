@@ -153,7 +153,7 @@ export const NotificationCenter: React.FC = () => {
         aria-expanded={isOpen}
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         title="Notifications"
-        className={`relative flex h-10 w-10 items-center justify-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink ${
+        className={`relative flex h-11 w-11 lg:h-10 lg:w-10 items-center justify-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink ${
           isOpen ? 'border-ui-ink bg-white text-ui-ink' : 'border-white/90 bg-white/70 text-slate-600 hover:bg-white'
         }`}
       >
@@ -172,7 +172,7 @@ export const NotificationCenter: React.FC = () => {
         <div
           role="region"
           aria-label="Notifications"
-          className="absolute right-0 z-50 mt-2 w-[min(92vw,400px)] overflow-hidden rounded-2xl border border-ui-line bg-white shadow-ui-modal animate-in fade-in slide-in-from-top-2 duration-150"
+          className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top))] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 z-50 mt-2 sm:w-[min(92vw,400px)] max-h-[calc(100dvh-6rem)] sm:max-h-none overflow-y-auto sm:overflow-hidden rounded-2xl border border-ui-line bg-white shadow-ui-modal animate-in fade-in slide-in-from-top-2 duration-150"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 px-4 pt-4">
@@ -274,7 +274,7 @@ export const NotificationCenter: React.FC = () => {
                           </button>
 
                           {/* Row actions: on hover, or when a row button has keyboard focus */}
-                          <div className="absolute right-3 top-3 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+                          <div className="absolute right-3 top-3 flex items-center gap-0.5 opacity-0 [@media(hover:none)]:opacity-100 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
                             {unread && (
                               <button
                                 type="button"

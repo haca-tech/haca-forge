@@ -156,7 +156,10 @@ export const CalendarPage: React.FC = () => {
 
   // Calendar Date State (Default: current date)
   const [currentDate, setCurrentDate] = useState(() => new Date());
-  const [viewMode, setViewMode] = useState<'month' | 'week' | 'list' | 'custom'>('month');
+  // Phones open on the agenda list (a 7-column month grid is too small to tap); Month stays one tap away.
+  const [viewMode, setViewMode] = useState<'month' | 'week' | 'list' | 'custom'>(() =>
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 639px)').matches ? 'list' : 'month'
+  );
   // Custom range (local calendar dates, YYYY-MM-DD). Starts at today through the next 30 days.
   const [customFrom, setCustomFrom] = useState(() => toDateInput(new Date()));
   const [customTo, setCustomTo] = useState(() => {
@@ -693,7 +696,7 @@ export const CalendarPage: React.FC = () => {
                               setCurrentDate(date);
                               setViewMode('list');
                             }}
-                            className="text-[11px] font-semibold text-ui-text hover:underline underline-offset-2 pl-1 block text-left"
+                            className="text-[11px] font-semibold text-ui-text hover:underline underline-offset-2 pl-1 block text-left [@media(pointer:coarse)]:min-h-[44px] [@media(pointer:coarse)]:w-full"
                           >
                             +{dayItems.length - 3}<span className="max-sm:sr-only"> more items</span>
                           </button>

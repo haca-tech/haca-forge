@@ -1264,10 +1264,92 @@ header.shell-scope {
   textarea {
     font-size: 16px !important;
   }
-  /* Minimum readable text on phones. */
+}
+
+@media (max-width: 1023px) {
+  /* Minimum readable text on phones and tablets. */
   .text-\[9px\],
   .text-\[10px\],
   .text-\[11px\] {
     font-size: 12px !important;
   }
+}
+
+@media (max-width: 639px) {
+  /* Dialogs (a centred panel on a .ui-scrim backdrop) become full-screen sheets
+     with their own scroll; the heading row and the action row stay in view. */
+  .fixed.inset-0.ui-scrim.justify-center {
+    padding: 0 !important;
+    align-items: stretch !important;
+  }
+  .fixed.inset-0.ui-scrim.justify-center > :not(.absolute) {
+    width: 100%;
+    max-width: none !important;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none !important;
+    margin: 0 !important;
+    border-radius: 0 !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+    border-top: env(safe-area-inset-top) solid transparent;
+    border-bottom: env(safe-area-inset-bottom) solid transparent;
+  }
+  .fixed.inset-0.ui-scrim.justify-center > :not(.absolute) > :first-child:has(> h2, > h3, > div > h2, > div > h3) {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: rgb(var(--ui-card-hover-rgb));
+  }
+  .fixed.inset-0.ui-scrim.justify-center > :not(.absolute) :is(div, footer):last-child:has(> button ~ button) {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    background: rgb(var(--ui-card-hover-rgb));
+    box-shadow: 0 -1px 0 var(--ui-line);
+    padding-top: 0.75rem;
+    padding-bottom: 0.75rem;
+  }
+}
+
+@media (max-width: 767px) {
+  /* Tabs scroll sideways inside their own bar, never the page. */
+  [role='tablist'],
+  .ui-tabs {
+    max-width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+  }
+  [role='tablist']::-webkit-scrollbar,
+  .ui-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  [role='tablist'] > *,
+  .ui-tabs > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+}
+
+/* Touch screens: icon buttons and tabs are at least 44×44 (a mouse keeps the compact sizes). */
+@media (pointer: coarse) {
+  .ui-icon-btn {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  .ui-tab {
+    min-height: 44px !important;
+  }
+}
+@media (pointer: coarse) {
+  button.cal-chip {
+    min-height: 44px;
+  }
+}
+
+/* A full-screen overlay never takes the margin a parent's space-y-* gives its children
+   (it left an uncovered strip above dialogs rendered inside such a parent). */
+.fixed.inset-0 {
+  margin: 0 !important;
 }

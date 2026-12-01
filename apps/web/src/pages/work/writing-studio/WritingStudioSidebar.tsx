@@ -589,7 +589,7 @@ export const WritingStudioSidebar: React.FC<WritingStudioSidebarProps> = ({
                         dangerouslySetInnerHTML={{ __html: snip.content }}
                       />
                     </div>
-                    <div className="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
+                    <div className="flex items-center gap-1 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity">
                       <button
                         type="button"
                         onClick={() => handleInsertSnippet(snip.content)}

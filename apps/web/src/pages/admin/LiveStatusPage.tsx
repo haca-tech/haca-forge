@@ -276,12 +276,12 @@ export const LiveStatusPage: React.FC = () => {
                 const picked = feedActor?._id === p._id;
                 return (
                   <li key={p._id} className={`flex items-center gap-3 px-5 py-3 transition-colors ${picked ? 'bg-white/70' : 'hover:bg-white/50'}`}>
-                    <Link to={`/team/${p._id}`} className="relative shrink-0" aria-label={`${p.name} profile`}>
+                    <Link to={`/team/${p._id}`} className="relative shrink-0 [@media(pointer:coarse)]:p-0.5" aria-label={`${p.name} profile`}>
                       <Avatar url={p.avatarUrl} name={p.name} userId={p._id} size="md" />
                       <span className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full ring-2 ring-white ${DOT[p.state]}`} title={p.state} />
                     </Link>
                     <div className="min-w-0 flex-1">
-                      <Link to={`/team/${p._id}`} className="block text-sm font-semibold text-ui-ink truncate hover:underline">
+                      <Link to={`/team/${p._id}`} className="block text-sm font-semibold text-ui-ink truncate hover:underline [@media(pointer:coarse)]:py-3">
                         {p.name}
                       </Link>
                       <span className="block text-xs text-ui-muted truncate">
