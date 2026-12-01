@@ -36,6 +36,7 @@ interface WorkItemCalendar {
   /** From an individual plan, not a monthly plan. */
   isIndividual?: boolean;
   isPublishEvent?: boolean;
+  stepsMissing?: boolean;
   /** The real work item behind a publish date. */
   workItemId?: string | null;
   calendar?: CalendarKey;
@@ -938,6 +939,14 @@ export const CalendarPage: React.FC = () => {
                     </span>
                   </div>
                 </div>
+
+                {selectedItem.stepsMissing && (
+                  <p className="status-chip status-changes block rounded-2xl px-4 py-3 mb-5 text-[13px] font-medium leading-relaxed" role="status" data-testid="cal-steps-missing">
+                    This post is approved in the plan, but its work steps were not created, so its workflow has not
+                    started. Opening the plan creates them; if they still do not appear, an admin can run the steps
+                    repair.
+                  </p>
+                )}
 
                 <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
                   <button onClick={() => setSelectedItem(null)} className="ui-btn ui-btn-secondary h-11">

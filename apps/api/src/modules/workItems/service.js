@@ -874,7 +874,9 @@ export async function getCalendarWorkItems(filters = {}, user) {
       const prefix = isPostable ? 'Publish' : 'Needed by';
       const ownerName = p.postingOwnerId?.name ? ` (${p.postingOwnerId.name})` : '';
       const finalStep = finalStepOfPiece.get(String(p._id));
-      const status = finalStep ? finalStep.status : p.rowStatus === 'approved' ? 'Approved' : 'Planned';
+      // No steps yet: the post is planned, whatever its row's review state. An approved plan row is
+      // not finished work (showing it as Approved read as "the workflow is done").
+      const status = finalStep ? finalStep.status : 'Planned';
       return {
         _id: `pub_${p._id.toString()}`,
         title: `${prefix}: ${p.topic}${ownerName}`,
@@ -890,6 +892,8 @@ export async function getCalendarWorkItems(filters = {}, user) {
         calendar: p.calendar || 'sm',
         isPublishDate: true,
         isPublishEvent: true,
+        // Approved in the plan but its work steps were never created (the workflow did not start).
+        stepsMissing: !finalStep && p.rowStatus === 'approved',
         ownerId: p.postingOwnerId || null,
       };
     });

@@ -55,6 +55,7 @@ describe('Calendar entries: individual work and status', () => {
     const indPiece = await piece(individual, `${TOPIC} individual`);
     const monPiece = await piece(monthly, `${TOPIC} monthly`);
     await piece(monthly, `${TOPIC} no steps`, 'draft');
+    await piece(monthly, `${TOPIC} approved without steps`, 'approved');
     await step('individual step', indPiece, 'In Progress');
     await step('first monthly step', monPiece, 'Approved', { stageOrder: 1, stageKey: 'Design' });
     await step('final monthly step', monPiece, 'Pending', { isLocked: true });
@@ -86,6 +87,17 @@ describe('Calendar entries: individual work and status', () => {
     expect(publish.status).toBe('Planned');
     expect(publish.workItemId).toBeNull();
     expect(publish.isOverdue).toBe(false);
+  });
+
+  it('an approved plan row whose steps were never created is Planned, not Approved, and says its steps are missing', async () => {
+    const items = await load();
+    const publish = find(items, `${TOPIC} approved without steps`);
+    expect(publish.status).toBe('Planned');
+    expect(publish.stepsMissing).toBe(true);
+    expect(publish.workItemId).toBeNull();
+    // A draft row without steps is just planned; a row with steps is not missing any.
+    expect(find(items, `${TOPIC} no steps`).stepsMissing).toBe(false);
+    expect(find(items, `${TOPIC} monthly`).stepsMissing).toBe(false);
   });
 
   it('marks unfinished past-deadline steps as overdue, and finished ones not', async () => {

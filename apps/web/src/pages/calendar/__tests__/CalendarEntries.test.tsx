@@ -82,5 +82,17 @@ describe('Calendar entries', () => {
     fireEvent.click(screen.getByText('Planned entry').closest('button')!);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('button', { name: /Open Workplace/ })).not.toBeInTheDocument();
+    expect(within(dialog).queryByTestId('cal-steps-missing')).not.toBeInTheDocument();
+  });
+
+  it('an approved row whose steps were never created is shown as Planned and says its workflow has not started', async () => {
+    items = [{ _id: 'pub_3', title: 'Approved no steps', displayTitle: 'Approved no steps', workType: 'Poster', calendar: 'sm', deadline: day(15), status: 'Planned', isPublishEvent: true, workItemId: null, stepsMissing: true }, items[0]];
+    await show();
+    const entry = screen.getByText('Approved no steps').closest('button')!;
+    expect(entry.getAttribute('title')).not.toMatch(/\(Approved\)/);
+    fireEvent.click(entry);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByTestId('cal-steps-missing')).toHaveTextContent(/its workflow has not\s+started/);
+    expect(within(dialog).queryByRole('button', { name: /Open Workplace/ })).not.toBeInTheDocument();
   });
 });
