@@ -1753,7 +1753,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                           onChange={(e) => setIndivSourceLink(e.target.value)}
                           className="ui-input w-full"
                         />
-                        <p className="text-[11px] text-ui-muted mt-1">Edit only needs the footage: a Google Drive or Docs link.</p>
+                        <p className="text-[11px] text-ui-muted mt-1">Edit only needs the footage: an https link (Google Drive, Docs, Zoho, ...).</p>
                       </div>
                     )}
 

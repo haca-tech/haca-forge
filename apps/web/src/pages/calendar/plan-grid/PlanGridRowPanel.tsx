@@ -390,7 +390,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
                 </select>
               ), err('workflow'))}
             {form.workflow === 'edit_only' &&
-              field('row-source', 'Source video link (Google Drive or Docs)', (
+              field('row-source', 'Source video link (https link)', (
                 <input id="row-source" type="url" className="ui-input h-11 w-full" value={form.sourceVideoLink} readOnly={!editable} placeholder="https://drive.google.com/..." onChange={(e) => set('sourceVideoLink', e.target.value)} {...described('row-source', err('sourceVideoLink'))} />
               ), err('sourceVideoLink'))}
             {field('row-brief', 'Brief', (

@@ -265,9 +265,9 @@ describe('Phase 5b: asset handoff', () => {
       expect(v.linkUrl).toBe(DRIVE);
     });
 
-    it('a non-Drive link is refused', async () => {
+    it('a non-https link is refused', async () => {
       const p = await piece('Reel', [['Script', 'In Progress', 'writer']]);
-      const res = await submit(p.Script, 'writer', { kind: 'document', linkUrl: 'https://dropbox.com/s/x' });
+      const res = await submit(p.Script, 'writer', { kind: 'document', linkUrl: 'http://dropbox.com/s/x' });
       expect(res.status).toBe(400);
       expect(res.body.error.code).toBe('INVALID_OUTPUT_URL');
     });

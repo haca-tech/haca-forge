@@ -232,13 +232,13 @@ describe('Locked workspaces: link submission, direct Shoot approval, Post link, 
       const w = await one('Carousel Post', 'Design', 'designer');
       for (const bad of [
         ['http://drive.google.com/file/d/x/view'],
-        ['https://example.com/file'],
-        ['https://drive.google.com.evil.example/file'],
+        ['http://example.com/file'],
+        ['https://drive.google.com:8443/file'],
         ['javascript:alert(1)'],
         ['data:text/html,<b>x</b>'],
         ['/uploads/some-file.png'],
         ['not a link'],
-        [DRIVE('good'), 'https://dropbox.com/s/bad'],
+        [DRIVE('good'), 'http://dropbox.com/s/bad'],
         [],
         ['   '],
       ]) {

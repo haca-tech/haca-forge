@@ -315,8 +315,10 @@ describe('5. Add Row parity', () => {
     expect(errors.Shoot).toBe('Shoot deadline must be later than or equal to preceding stage deadline.');
     const noShoot = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: '', members: people });
     expect(noShoot.errors.sourceVideoLink).toMatch(/Edit only needs a source video link/);
-    const notDrive = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: 'https://vimeo.com/1', members: people });
-    expect(notDrive.errors.sourceVideoLink).toMatch(/drive\.google\.com or docs\.google\.com/);
+    const notDrive = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: 'http://vimeo.com/1', members: people });
+    expect(notDrive.errors.sourceVideoLink).toMatch(/https link/);
+    const zoho = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: 'https://zoho.link/abc', members: people });
+    expect(zoho.errors.sourceVideoLink).toBeUndefined();
     const drive = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: 'https://drive.google.com/file/d/x', members: people });
     expect(drive.errors.sourceVideoLink).toBeUndefined();
   });
@@ -589,10 +591,10 @@ describe('Row workflows', () => {
     expect(within(panel).queryByLabelText('Script owner')).not.toBeInTheDocument();
     expect(within(panel).getByLabelText('Edit owner')).toBeInTheDocument();
     expect(within(panel).getByText('Not needed with this workflow: Script, Shoot.')).toBeInTheDocument();
-    const source = within(panel).getByLabelText('Source video link (Google Drive or Docs)');
-    fireEvent.change(source, { target: { value: 'https://vimeo.com/1' } });
+    const source = within(panel).getByLabelText('Source video link (https link)');
+    fireEvent.change(source, { target: { value: 'http://vimeo.com/1' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Save row' }));
-    expect(within(panel).getByText(/drive\.google\.com or docs\.google\.com/)).toBeInTheDocument();
+    expect(within(panel).getByText(/Use a file uploaded here, or an https link/)).toBeInTheDocument();
     expect(gridCalls()).toHaveLength(0);
     fireEvent.change(source, { target: { value: 'https://drive.google.com/file/d/raw' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Save row' }));

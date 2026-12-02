@@ -318,8 +318,8 @@ describe('Media Workspaces WS3 Component Tests', () => {
       const assetInput = screen.getByPlaceholderText(/drive\.google\.com/i);
       const attachBtn = screen.getByRole('button', { name: /attach/i });
 
-      // Only Google Drive links are accepted (the same shared rule as the API)
-      fireEvent.change(assetInput, { target: { value: 'https://cdn.haca.com/final_post_graphic.png' } });
+      // Only https links are accepted (the same shared rule as the API)
+      fireEvent.change(assetInput, { target: { value: 'http://cdn.haca.com/final_post_graphic.png' } });
       expect(attachBtn).toBeDisabled();
 
       fireEvent.change(assetInput, { target: { value: 'https://drive.google.com/file/d/final_post_graphic' } });

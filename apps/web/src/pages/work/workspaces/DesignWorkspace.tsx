@@ -22,7 +22,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { ShareToChatModal } from '../../chat/ShareToChatModal';
 import { ResumableUploadTask } from '../../../lib/uploadManager';
 import type { RevisionComment } from './EditWorkspace';
-import { isDriveLink } from '@mmp/shared';
+import { isDriveLink, isExternalLink } from '@mmp/shared';
 import { DriveLinkInput, driveLinkError } from '../../../components/DriveLinkInput';
 import { roleAccess, useAccess } from '../../../lib/access';
 
@@ -505,11 +505,11 @@ export const DesignWorkspace: React.FC<DesignWorkspaceProps> = ({
 
               {/* Image / PDF Display */}
               <div className="p-4 flex items-center justify-center max-h-[50vh] overflow-hidden">
-                {isDriveLink(activeSlide.url) ? (
+                {isExternalLink(activeSlide.url) ? (
                   <div className="p-8 text-center text-ui-muted flex flex-col items-center" data-testid="design-drive-slide">
                     <LinkIcon className="w-12 h-12 text-ui-ink mb-2" />
                     <p className="text-sm font-semibold text-ui-ink">{activeSlide.name}</p>
-                    <p className="text-xs text-ui-muted mt-1">Google Drive file</p>
+                    <p className="text-xs text-ui-muted mt-1">{isDriveLink(activeSlide.url) ? 'Google Drive file' : 'External link'}</p>
                     <a
                       href={activeSlide.url}
                       target="_blank"
@@ -517,7 +517,7 @@ export const DesignWorkspace: React.FC<DesignWorkspaceProps> = ({
                       className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-ui-ink hover:bg-black text-white text-xs font-semibold"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
-                      Open in Drive
+                      {isDriveLink(activeSlide.url) ? 'Open in Drive' : 'Open link'}
                     </a>
                   </div>
                 ) : activeSlide.url.toLowerCase().endsWith('.pdf') ? (
@@ -589,7 +589,7 @@ export const DesignWorkspace: React.FC<DesignWorkspaceProps> = ({
                     }`}
                   >
                     <div className="relative h-24 rounded-lg overflow-hidden bg-ui-canvas flex items-center justify-center">
-                      {isDriveLink(s.url) ? (
+                      {isExternalLink(s.url) ? (
                         <LinkIcon className="w-8 h-8 text-ui-ink" />
                       ) : s.url.toLowerCase().endsWith('.pdf') ? (
                         <FileIcon className="w-8 h-8 text-ui-ink" />

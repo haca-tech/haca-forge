@@ -33,7 +33,7 @@ import {
   STAGE_PRIMARY_OUTPUT_KIND,
   STAGE_FALLBACK_OUTPUT_KIND,
   DRIVE_LINK_ERROR,
-  isDriveLink,
+  isWebLink,
   normalizeRole,
   getWorkspaceMode,
   stepAllowsManyLinks,
@@ -399,7 +399,7 @@ function submitError(statusCode, code, message, details) {
   return err;
 }
 
-/** Trimmed, no repeats, Google Drive or Docs only; one link unless the step takes several. */
+/** Trimmed, no repeats, https web links only; one link unless the step takes several. */
 export function cleanSubmitLinks(links, stageKey) {
   const cleaned = [...new Set((Array.isArray(links) ? links : []).map((l) => String(l || '').trim()).filter(Boolean))];
   if (cleaned.length === 0) throw submitError(400, 'LINK_REQUIRED', 'Enter a link.');
@@ -407,7 +407,7 @@ export function cleanSubmitLinks(links, stageKey) {
     throw submitError(400, 'ONE_LINK_ONLY', `A ${stageKey || 'step'} is submitted with one link.`);
   }
   cleaned.forEach((url, i) => {
-    if (!isDriveLink(url)) {
+    if (!isWebLink(url)) {
       throw submitError(400, 'INVALID_OUTPUT_URL', `Link ${i + 1}: ${DRIVE_LINK_ERROR}`, { field: `links[${i}]` });
     }
   });

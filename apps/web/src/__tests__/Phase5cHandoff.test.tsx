@@ -2,7 +2,7 @@ import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { isDriveLink, DRIVE_LINK_HINT } from '@mmp/shared';
+import { isDriveLink, isWebLink, DRIVE_LINK_HINT } from '@mmp/shared';
 import { DriveLinkInput, driveLinkError } from '../components/DriveLinkInput';
 import { AssetLinks, assetKind } from '../components/AssetLinks';
 import { PostWorkspace } from '../pages/work/workspaces/PostWorkspace';
@@ -26,16 +26,19 @@ beforeEach(() => {
 });
 
 describe('DriveLinkInput uses the shared rule', () => {
-  it('accepts exactly what the shared isDriveLink accepts', () => {
-    const samples = [DRIVE, DOCS, 'http://drive.google.com/x', 'https://drive.google.com.evil.example/x', 'https://dropbox.com/s/x', 'javascript:alert(1)', 'https://drive.google.com:8443/x', '/uploads/a.mp4'];
-    for (const s of samples) expect(driveLinkError(s) === null).toBe(isDriveLink(s));
+  it('accepts exactly what the shared isWebLink accepts', () => {
+    const samples = [DRIVE, DOCS, 'https://workdrive.zoho.in/file/abc', 'https://zoho.link/x', 'https://dropbox.com/s/x', 'http://drive.google.com/x', 'javascript:alert(1)', 'https://drive.google.com:8443/x', 'https://user:pw@zoho.link/x', 'https://localhost/x', '/uploads/a.mp4'];
+    for (const s of samples) expect(driveLinkError(s) === null).toBe(isWebLink(s));
+    for (const s of [DRIVE, DOCS, 'https://zoho.link/x', 'https://dropbox.com/s/x']) expect(isWebLink(s)).toBe(true);
+    for (const s of ['http://drive.google.com/x', 'javascript:alert(1)', 'https://drive.google.com:8443/x', 'https://localhost/x']) expect(isWebLink(s)).toBe(false);
+    expect(isDriveLink('https://zoho.link/x')).toBe(false);
   });
 
   it('shows the sharing reminder, and an error for other links', () => {
     const { rerender } = render(<DriveLinkInput id="t" label="Link" value="" onChange={() => {}} />);
     expect(screen.getByText(DRIVE_LINK_HINT)).toBeInTheDocument();
-    rerender(<DriveLinkInput id="t" label="Link" value="https://dropbox.com/s/x" onChange={() => {}} />);
-    expect(screen.getByRole('alert')).toHaveTextContent(/drive\.google\.com or docs\.google\.com/);
+    rerender(<DriveLinkInput id="t" label="Link" value="http://dropbox.com/s/x" onChange={() => {}} />);
+    expect(screen.getByRole('alert')).toHaveTextContent(/valid https link/);
   });
 });
 

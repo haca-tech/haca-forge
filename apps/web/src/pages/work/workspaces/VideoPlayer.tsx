@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import { isDriveLink } from '@mmp/shared';
+import { isDriveLink, isExternalLink } from '@mmp/shared';
 import {
   Play,
   Pause,
@@ -330,21 +330,22 @@ const PlayableVideo: React.FC<VideoPlayerProps> = ({
  * "Open in Drive" card. Everything else plays as before.
  */
 export const VideoPlayer: React.FC<VideoPlayerProps> = (props) => {
-  if (isDriveLink(props.url)) {
+  if (isExternalLink(props.url)) {
+    const drive = isDriveLink(props.url);
     return (
       <div
         className="w-full min-h-[220px] rounded-xl bg-black/80 flex flex-col items-center justify-center gap-3 p-6 text-center"
         data-testid="drive-video-card"
       >
-        <p className="text-sm font-semibold text-white">This clip is a Google Drive file</p>
-        <p className="text-xs text-white/70">It opens in Drive; it does not play here.</p>
+        <p className="text-sm font-semibold text-white">{drive ? 'This clip is a Google Drive file' : 'This clip is an external link'}</p>
+        <p className="text-xs text-white/70">{drive ? 'It opens in Drive; it does not play here.' : 'It opens in a new tab; it does not play here.'}</p>
         <a
           href={props.url}
           target="_blank"
           rel="noopener noreferrer"
           className="px-4 py-2 rounded-lg bg-white text-ui-ink text-xs font-semibold"
         >
-          Open in Drive
+          {drive ? 'Open in Drive' : 'Open link'}
         </a>
       </div>
     );

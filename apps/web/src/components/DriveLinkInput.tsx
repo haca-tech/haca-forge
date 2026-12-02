@@ -1,11 +1,11 @@
 import React from 'react';
-import { DRIVE_LINK_HINT, isDriveLink } from '@mmp/shared';
+import { DRIVE_LINK_ERROR, DRIVE_LINK_HINT, isWebLink } from '@mmp/shared';
 
-/** The shared rule (same function the API uses): an https link on drive.google.com or docs.google.com. */
+/** The shared rule (same function the API uses): any https link (Drive, Docs, Zoho, ...). */
 export function driveLinkError(value: string): string | null {
   const trimmed = value.trim();
   if (!trimmed) return null;
-  return isDriveLink(trimmed) ? null : 'Use an https link on drive.google.com or docs.google.com.';
+  return isWebLink(trimmed) ? null : DRIVE_LINK_ERROR;
 }
 
 interface DriveLinkInputProps {
@@ -16,7 +16,7 @@ interface DriveLinkInputProps {
   disabled?: boolean;
 }
 
-/** A Google Drive / Docs link field with the shared rule and the sharing reminder. */
+/** A shared-link field (Drive, Docs, Zoho, ...) with the shared rule and the sharing reminder. */
 export const DriveLinkInput: React.FC<DriveLinkInputProps> = ({ id, label, value, onChange, disabled }) => {
   const error = driveLinkError(value);
   return (

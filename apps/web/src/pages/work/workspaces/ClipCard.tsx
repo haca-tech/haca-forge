@@ -16,7 +16,7 @@ import {
 import { MediaItemType, getMediaItemStatusLabel } from '@mmp/shared';
 import { useAuth } from '../../../context/AuthContext';
 import { ShareToChatModal } from '../../chat/ShareToChatModal';
-import { isDriveLink } from '@mmp/shared';
+import { isDriveLink, isExternalLink } from '@mmp/shared';
 import { confirmDialog } from '../../../lib/uiFeedback';
 import { useAccess } from '../../../lib/access';
 
@@ -297,10 +297,10 @@ export const ClipCard: React.FC<ClipCardProps> = ({
 
       {/* Thumbnail + Video Details */}
       <div className="relative aspect-video rounded-xl bg-black/60 overflow-hidden border border-white/10 flex items-center justify-center">
-        {isDriveLink(clip.url) ? (
+        {isExternalLink(clip.url) ? (
           <div className="flex flex-col items-center gap-1 text-white/80 text-xs" data-testid="drive-clip-thumb">
             <Film className="w-8 h-8" />
-            <span>Google Drive clip</span>
+            <span>{isDriveLink(clip.url) ? 'Google Drive clip' : 'External link'}</span>
           </div>
         ) : clip.thumbnailUrl || clip.url ? (
           clip.kind === 'image' ? (

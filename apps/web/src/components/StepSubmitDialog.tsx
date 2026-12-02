@@ -5,7 +5,7 @@ import {
   DRIVE_LINK_HINT,
   LIVE_URL_ERROR,
   MAX_SUBMIT_LINKS,
-  isDriveLink,
+  isWebLink,
   embedPreviewText,
   livePostUrlError,
   stepAllowsManyLinks,
@@ -31,8 +31,8 @@ interface StepSubmitDialogProps {
 
 /**
  * The one submit dialog, used on My Work and Work Detail by the step owner.
- * - Script, Content, Shoot, Edit: one Google Drive link.
- * - Design: one or more Google Drive links (one per slide or file).
+ * - Script, Content, Shoot, Edit: one https link (Google Drive, Docs, Zoho, ...).
+ * - Design: one or more https links (one per slide or file).
  * - Post: the live post link only, then the step is marked posted.
  */
 export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubmit = false, onClose, onDone }) => {
@@ -50,7 +50,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
     const v = value.trim();
     if (!v) return isPost ? LIVE_URL_ERROR : 'Enter a link.';
     if (isPost) return livePostUrlError(v);
-    return isDriveLink(v) ? null : DRIVE_LINK_ERROR;
+    return isWebLink(v) ? null : DRIVE_LINK_ERROR;
   };
   const filled = links.map((l) => l.trim()).filter(Boolean);
   // An empty extra row on a Design step is ignored; the first row is always needed.
@@ -117,7 +117,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
             {links.map((value, i) => {
               const id = `step-submit-link-${i}`;
               const rowError = showErrors && (i === 0 || value.trim()) ? linkError(value) : null;
-              const label = isPost ? 'Live post link' : many ? `Google Drive link ${i + 1}` : 'Google Drive link';
+              const label = isPost ? 'Live post link' : many ? `Link ${i + 1}` : 'Link';
               return (
                 <div key={i} className="space-y-1.5">
                   <label htmlFor={id} className="block text-[13px] font-medium text-ui-muted">
@@ -130,7 +130,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
                       inputMode="url"
                       value={value}
                       onChange={(e) => setLink(i, e.target.value)}
-                      placeholder={isPost ? 'https://www.instagram.com/reel/...' : 'https://drive.google.com/...'}
+                      placeholder={isPost ? 'https://www.instagram.com/reel/...' : 'https://drive.google.com/... or any https link'}
                       aria-invalid={Boolean(rowError)}
                       aria-describedby={rowError ? `${id}-error` : 'step-submit-hint'}
                       className="ui-input w-full min-w-0"

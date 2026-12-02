@@ -222,8 +222,8 @@ describe('My Work submit button', () => {
   it('an invalid link is refused in the dialog and nothing is sent', async () => {
     show('Edit');
     fireEvent.click(await screen.findByRole('button', { name: 'Submit link' }));
-    const dialog = await fillAndSend('https://example.test/cut');
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('drive.google.com');
+    const dialog = await fillAndSend('http://example.test/cut');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('valid https link');
     expect(within(dialog).getByText(/shared with HACA reviewers/)).toBeInTheDocument();
     expect(posts('/submit-link')).toHaveLength(0);
     fireEvent.change(within(dialog).getAllByRole('textbox')[0], { target: { value: DRIVE } });
@@ -336,7 +336,7 @@ describe('Work Detail', () => {
     expect(mockNavigate).not.toHaveBeenCalled();
     const dialog = await screen.findByTestId('step-submit-dialog');
     expect(screen.queryByRole('button', { name: /Workspace|Writing Studio/ })).not.toBeInTheDocument();
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Google Drive link' }), { target: { value: 'https://drive.google.com/drive/folders/footage' } });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Link' }), { target: { value: 'https://drive.google.com/drive/folders/footage' } });
     fireEvent.submit(dialog.querySelector('form')!);
     await waitFor(() => expect(posts('/submit-link')).toHaveLength(1));
     expect(posts('/transition')).toHaveLength(0);

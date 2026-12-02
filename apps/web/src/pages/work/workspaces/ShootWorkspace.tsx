@@ -330,7 +330,7 @@ export const ShootWorkspace: React.FC<ShootWorkspaceProps> = ({
             />
             {/* Or a clip as a Google Drive link: reviewed like any other clip, opened in Drive. */}
             <div className="mt-3 p-3 rounded-xl bg-white/60 border border-ui-line space-y-2" data-testid="drive-clip-form">
-              <DriveLinkInput id="shoot-drive-clip" label="Add a clip as a Google Drive link" value={driveClipUrl} onChange={setDriveClipUrl} />
+              <DriveLinkInput id="shoot-drive-clip" label="Add a clip as a link (Drive, Zoho, ...)" value={driveClipUrl} onChange={setDriveClipUrl} />
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"

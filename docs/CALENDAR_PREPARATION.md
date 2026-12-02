@@ -157,7 +157,7 @@ The working copy is checked with the same rules as the plan. Duplicates and work
 | **Shoot Owner / Edit Owner** | No | Exact name | Reels only. |
 | **Design Owner** | No | Exact name | Design rows only. |
 | **Posting Owner** | Required for postable types | Exact name of a **poster** on this calendar | Blank = the calendar's first active poster. |
-| **Source Video Link** | Required for **Edit only** reels | A file uploaded in the app, or an `https://drive.google.com/…` or `https://docs.google.com/…` link | Other link sites are rejected. |
+| **Source Video Link** | Required for **Edit only** reels | A file uploaded in the app, or any `https://` link (Google Drive, Docs, Zoho, Dropbox, …) | Non-https links are rejected. |
 | **Remarks** | No | Free text | |
 | **Brief** | Yes, at submit | Free text | Blank = "Brief for *topic*". Template column, or the row panel. |
 | **Publish Time** | No | 24-hour `HH:MM`, e.g. `18:00` | Blank = 18:00. Template column, or the row panel. |
@@ -399,7 +399,7 @@ The second sheet, **"How to fill"**, repeats the main rules.
 | `DEADLINE_AFTER_POSTING` | "*Step* deadline is scheduled after posting date F." | Set the deadline on or before the posting date. |
 | `OUT_OF_ORDER_DEADLINES` | "*Step* deadline must be later than or equal to preceding stage deadline." | Keep deadlines in step order. |
 | `DUPLICATE_ROW` | "Duplicate row with same posting date, topic, and type as Row N." | Change the topic, or remove the duplicate. |
-| `MISSING_SOURCE_VIDEO` | "Edit only needs a source video link: a file uploaded here, or a Google Drive / Docs link." / "Source video link: Use a file uploaded here, or an https link on drive.google.com or docs.google.com." | Add the footage link, or change Workflow to *Shoot + Edit*. |
+| `MISSING_SOURCE_VIDEO` | "Edit only needs a source video link: a file uploaded here, or an https link." / "Source video link: Use a file uploaded here, or an https link (Google Drive, Docs, Zoho, ...)." | Add the footage link, or change Workflow to *Shoot + Edit*. |
 | `MISSING_POSTING_OWNER` | "Posting owner is required for postable type "…"." | Choose a poster for this calendar. |
 | `INVALID_STAGE_OWNER` | "Assigned owner for *Step* is not an active team member." | The person is suspended or gone. Choose someone else. |
 | `INVALID_STAGE_OWNER` | "*Name* cannot own *Step* steps (job role: …)." | Wrong job role for that step ([section 9](#9-owners-who-can-be-assigned-and-auto-assign)). |

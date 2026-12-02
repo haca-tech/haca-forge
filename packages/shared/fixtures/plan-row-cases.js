@@ -123,7 +123,8 @@ export const CASES = [
   },
   { name: 'duplicate row', rows: [staticPost(), staticPost()], errors: [['topic', 'DUPLICATE_ROW']], warnings: [] },
   { name: 'edit-only reel without a source link', rows: [reel({ sourceVideoLink: '' })], errors: [['sourceVideoLink', 'MISSING_SOURCE_VIDEO']], warnings: [] },
-  { name: 'edit-only reel with a link that is not Drive / Docs', rows: [reel({ sourceVideoLink: 'https://example.com/x.mp4' })], errors: [['sourceVideoLink', 'MISSING_SOURCE_VIDEO']], warnings: [] },
+  { name: 'edit-only reel with a link that is not https', rows: [reel({ sourceVideoLink: 'http://example.com/x.mp4' })], errors: [['sourceVideoLink', 'MISSING_SOURCE_VIDEO']], warnings: [] },
+  { name: 'edit-only reel with a Zoho link', rows: [reel({ sourceVideoLink: 'https://zoho.link/abc' })], errors: [], warnings: [] },
   { name: 'postable row without a posting owner', rows: [staticPost({ postingOwnerId: null })], errors: [['postingOwnerId', 'MISSING_POSTING_OWNER']], warnings: [] },
   {
     name: 'a calendar with no poster: the Post step waits (warning)',

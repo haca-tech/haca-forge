@@ -792,6 +792,26 @@ export function isDriveLink(url: unknown): boolean {
 }
 
 /**
+ * Any https web link (Google Drive, Docs, Zoho, Dropbox, OneDrive, ...): a real hostname with
+ * a dot, no credentials and no port. This is what a submitted or saved output link must be.
+ */
+export function isWebLink(url: unknown): boolean {
+  if (typeof url !== "string") return false;
+  try {
+    const parsed = new URL(url.trim());
+    return (
+      parsed.protocol === "https:" &&
+      /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(parsed.hostname) &&
+      !parsed.port &&
+      !parsed.username &&
+      !parsed.password
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * A storage key: where an uploaded file lives, the same on every storage driver.
  *   uploads/<name>                                  older uploads (stored as "/uploads/<name>")
  *   uploads/<yyyy>/<mm>/<name>                      work files
@@ -840,13 +860,28 @@ export function fileUrlExpiresAt(url: unknown): number | null {
   }
 }
 
-/** A URL a clip or submission may be saved with: an app upload or a Drive link. */
+const DIRECT_MEDIA_FILE = /\.(mp4|m4v|mov|webm|ogg|ogv|png|jpe?g|gif|webp|avif|svg|pdf)$/i;
+
+/**
+ * A link to a page on another site (Drive, Docs, Zoho, ...), not an app upload and not a direct
+ * media file: shown as an "Open link" card, never played or rendered inline.
+ */
+export function isExternalLink(url: unknown): boolean {
+  if (!isWebLink(url) || isAppUploadPath(url)) return false;
+  try {
+    return !DIRECT_MEDIA_FILE.test(new URL(String(url).trim()).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** A URL a clip or submission may be saved with: an app upload or any https web link. */
 export function isAllowedOutputUrl(url: unknown): boolean {
-  return isAppUploadPath(url) || isDriveLink(url);
+  return isAppUploadPath(url) || isWebLink(url);
 }
 
 export const OUTPUT_URL_ERROR =
-  "Use a file uploaded here, or an https link on drive.google.com or docs.google.com.";
+  "Use a file uploaded here, or an https link (Google Drive, Docs, Zoho, ...).";
 
 // ==========================================
 // Locked workspaces: submit with links
@@ -856,7 +891,7 @@ export const OUTPUT_URL_ERROR =
 // submitted with Google Drive links from My Work and Work Detail. Set to false to unlock.
 export const WORKSPACES_LOCKED = true;
 
-export const DRIVE_LINK_ERROR = "Use an https link on drive.google.com or docs.google.com.";
+export const DRIVE_LINK_ERROR = "Use a valid https link (for example Google Drive, Docs or Zoho).";
 export const MAX_SUBMIT_LINKS = 20;
 
 /** Design is submitted as one or more links (one per slide or file); every other step as one. */
@@ -1896,7 +1931,7 @@ export function parseWorkflow(type: string | null | undefined, raw: unknown): Wo
 export function sourceVideoLinkError(workflow: RowWorkflow | null, link: unknown): string | null {
   if (workflow !== "edit_only") return null;
   const value = typeof link === "string" ? link.trim() : "";
-  if (!value) return "Edit only needs a source video link: a file uploaded here, or a Google Drive / Docs link.";
+  if (!value) return "Edit only needs a source video link: a file uploaded here, or an https link.";
   if (!isAllowedOutputUrl(value)) return `Source video link: ${OUTPUT_URL_ERROR}`;
   return null;
 }

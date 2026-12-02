@@ -1,7 +1,7 @@
 import { isTeamMember, requireParticipant } from '../workItems/access.js';
 import { visibleVersionIdsInPiece } from '../workItems/viewerRules.js';
 import * as submissionService from './service.js';
-import { isDriveLink } from '../uploads/outputUrls.js';
+import { isWebLink } from '../uploads/outputUrls.js';
 
 export async function getDraftHandler(req, res, next) {
   try {
@@ -252,9 +252,9 @@ export async function createOrSubmitHandler(req, res, next) {
       }
     }
 
-    // linkUrl is a separate Drive link only; a local file path is never copied into it.
+    // linkUrl is a separate web link only; a local file path is never copied into it.
     const candidateLink = explicitLinkUrl || contentUrl || '';
-    const linkUrl = isDriveLink(candidateLink) && !files.some((f) => f.url === candidateLink) ? candidateLink : (explicitLinkUrl || '');
+    const linkUrl = isWebLink(candidateLink) && !files.some((f) => f.url === candidateLink) ? candidateLink : (explicitLinkUrl || '');
 
     const submission = await submissionService.submitForApproval(
       workItemId,

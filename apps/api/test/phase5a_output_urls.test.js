@@ -5,7 +5,7 @@ import jwt from 'jsonwebtoken';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { isDriveLink, isAppUploadPath, isAllowedOutputUrl } from '@mmp/shared';
+import { isDriveLink, isWebLink, isAppUploadPath, isAllowedOutputUrl } from '@mmp/shared';
 import { app } from '../src/server.js';
 import { env } from '../src/config/env.js';
 import { Person } from '../src/modules/people/model.js';
@@ -26,12 +26,10 @@ const DOCS = 'https://docs.google.com/document/d/xyz/edit';
 
 const BAD = [
   'http://drive.google.com/file/d/a',
-  'https://drive.google.com.evil.example/x',
-  'https://evil.example/drive.google.com',
   'https://user:pw@drive.google.com/x',
   'https://drive.google.com:8443/x',
-  'https://dropbox.com/s/x',
-  'https://cdn.example.com/a.mp4',
+  'https://localhost/x',
+  'ftp://zoho.link/x',
   'javascript:alert(1)',
   'data:text/html,x',
   'blob:http://localhost/abc',
@@ -42,8 +40,13 @@ const BAD = [
 
 describe('Phase 5a: saved output URLs', () => {
   describe('shared rule', () => {
-    it('accepts https Drive and Docs links and app upload paths', () => {
+    it('accepts any https link (Drive, Docs, Zoho, ...) and app upload paths', () => {
       for (const u of [DRIVE, DOCS, 'https://drive.google.com/drive/folders/f1']) expect(isDriveLink(u)).toBe(true);
+      for (const u of ['https://zoho.link/abc', 'https://workdrive.zoho.in/file/x', 'https://dropbox.com/s/x', 'https://cdn.example.com/a.mp4']) {
+        expect(isWebLink(u)).toBe(true);
+        expect(isAllowedOutputUrl(u)).toBe(true);
+        expect(isDriveLink(u)).toBe(false);
+      }
       for (const u of ['/uploads/0f8c2a4e-1111-4222-8333-944455556666.mp4', '/uploads/avatar-x.png']) expect(isAppUploadPath(u)).toBe(true);
     });
     it('rejects everything else', () => {
@@ -119,7 +122,7 @@ describe('Phase 5a: saved output URLs', () => {
     });
 
     it('draft save rejects bad links and keeps good ones', async () => {
-      const bad = await auth(request(app).put(`/api/work/${steps.draft._id}/draft`)).send({ files: [{ url: 'https://cdn.example.com/a.mp4' }] });
+      const bad = await auth(request(app).put(`/api/work/${steps.draft._id}/draft`)).send({ files: [{ url: 'http://cdn.example.com/a.mp4' }] });
       expect(bad.status).toBe(400);
       const badLink = await auth(request(app).put(`/api/work/${steps.draft._id}/draft`)).send({ linkUrl: 'javascript:alert(1)' });
       expect(badLink.status).toBe(400);
@@ -140,8 +143,8 @@ describe('Phase 5a: saved output URLs', () => {
       expect(sub.linkUrl || '').toBe('');
     });
 
-    it('POST /api/submissions rejects a non-Drive link and keeps a separate Drive link', async () => {
-      const bad = await auth(request(app).post('/api/submissions')).send({ workItemId: String(steps.legacy._id), fileUrl: 'https://figma.com/file/x' });
+    it('POST /api/submissions rejects a non-https link and keeps a separate Drive link', async () => {
+      const bad = await auth(request(app).post('/api/submissions')).send({ workItemId: String(steps.legacy._id), fileUrl: 'http://figma.com/file/x' });
       expect(bad.status).toBe(400);
       expect(bad.body.error.code).toBe('INVALID_OUTPUT_URL');
       const ok = await auth(request(app).post('/api/submissions')).send({ workItemId: String(steps.legacy._id), fileUrl: uploaded, contentUrl: DOCS });
@@ -151,7 +154,7 @@ describe('Phase 5a: saved output URLs', () => {
       expect(sub.linkUrl).toBe(DOCS);
     });
 
-    it('clips: create and replace accept uploads and Drive links only; thumbnails must be uploads', async () => {
+    it('clips: create and replace accept uploads and https links only; thumbnails must be uploads', async () => {
       for (const url of [...BAD, missing]) {
         const r = await auth(request(app).post(`/api/work/${steps.shoot._id}/clips`)).send({ url, title: 'bad', kind: 'video' });
         expect(r.status, url).toBe(400);
@@ -163,17 +166,17 @@ describe('Phase 5a: saved output URLs', () => {
       const up = await auth(request(app).post(`/api/work/${steps.shoot._id}/clips`)).send({ url: uploaded, title: 'Uploaded clip', kind: 'video' });
       expect(up.status).toBe(201);
       const clipId = (up.body.data || up.body)._id;
-      const badReplace = await auth(request(app).post(`/api/clips/${clipId}/replace`)).send({ url: 'https://cdn.example.com/x.mp4' });
+      const badReplace = await auth(request(app).post(`/api/clips/${clipId}/replace`)).send({ url: 'http://cdn.example.com/x.mp4' });
       expect(badReplace.status).toBe(400);
       const goodReplace = await auth(request(app).post(`/api/clips/${clipId}/replace`)).send({ url: DOCS });
       expect(goodReplace.status).toBeLessThan(300);
     });
 
     it('PATCH deliverableUrl: new values are checked, an existing legacy value may be re-sent', async () => {
-      await WorkItem.updateOne({ _id: steps.patch._id }, { $set: { deliverableUrl: 'https://cdn.example.com/legacy.mp4' } });
-      const same = await auth(request(app).patch(`/api/work-items/${steps.patch._id}`)).send({ deliverableUrl: 'https://cdn.example.com/legacy.mp4' });
+      await WorkItem.updateOne({ _id: steps.patch._id }, { $set: { deliverableUrl: 'http://cdn.example.com/legacy.mp4' } });
+      const same = await auth(request(app).patch(`/api/work-items/${steps.patch._id}`)).send({ deliverableUrl: 'http://cdn.example.com/legacy.mp4' });
       expect(same.status).toBe(200);
-      const bad = await auth(request(app).patch(`/api/work-items/${steps.patch._id}`)).send({ deliverableUrl: 'https://cdn.example.com/other.mp4' });
+      const bad = await auth(request(app).patch(`/api/work-items/${steps.patch._id}`)).send({ deliverableUrl: 'http://cdn.example.com/other.mp4' });
       expect(bad.status).toBe(400);
       const good = await auth(request(app).patch(`/api/work-items/${steps.patch._id}`)).send({ deliverableUrl: DRIVE });
       expect(good.status).toBe(200);

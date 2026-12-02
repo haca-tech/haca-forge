@@ -218,7 +218,7 @@ export const PostWorkspace: React.FC<PostWorkspaceProps> = ({
           {showManualLink ? (
             <div className="flex gap-2">
               <div className="flex-1">
-                <DriveLinkInput id="post-asset-link" label="Google Drive link" value={manualLink} onChange={setManualLink} />
+                <DriveLinkInput id="post-asset-link" label="Asset link" value={manualLink} onChange={setManualLink} />
               </div>
               <button
                 type="button"

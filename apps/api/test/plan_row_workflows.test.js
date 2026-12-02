@@ -216,18 +216,20 @@ describe('Row workflows', () => {
       expect(by.d.cellErrors.workflow[0]).toMatch(/Unknown workflow "Quick"/);
     });
 
-    it('Edit only needs a source video link that is an app upload or a Drive / Docs link', async () => {
+    it('Edit only needs a source video link that is an app upload or an https link', async () => {
       const res = await saveRows(MONTH, [
         { clientKey: 'missing', cells: { postingDate: '2032-05-17', topic: 'WF No source', type: 'Reel', typeExact: true, workflow: 'Edit only' } },
-        { clientKey: 'other', cells: { postingDate: '2032-05-18', topic: 'WF YouTube source', type: 'Reel', typeExact: true, workflow: 'Edit only', sourceVideoLink: 'https://youtube.com/watch?v=x' } },
+        { clientKey: 'other', cells: { postingDate: '2032-05-18', topic: 'WF YouTube source', type: 'Reel', typeExact: true, workflow: 'Edit only', sourceVideoLink: 'http://youtube.com/watch?v=x' } },
+        { clientKey: 'zoho', cells: { postingDate: '2032-05-21', topic: 'WF Zoho source', type: 'Reel', typeExact: true, workflow: 'Edit only', sourceVideoLink: 'https://zoho.link/abc' } },
         { clientKey: 'http', cells: { postingDate: '2032-05-19', topic: 'WF Http drive', type: 'Reel', typeExact: true, workflow: 'Edit only', sourceVideoLink: 'http://drive.google.com/file/d/x' } },
         { clientKey: 'docs', cells: { postingDate: '2032-05-20', topic: 'WF Docs source', type: 'Reel', typeExact: true, workflow: 'Edit only', sourceVideoLink: 'https://docs.google.com/document/d/x' } },
       ], { dryRun: true });
       const by = byKey(res);
       expect(by.missing.cellErrors.sourceVideoLink[0]).toMatch(/Edit only needs a source video link/);
-      expect(by.other.cellErrors.sourceVideoLink[0]).toMatch(/drive\.google\.com or docs\.google\.com/);
-      expect(by.http.cellErrors.sourceVideoLink[0]).toMatch(/drive\.google\.com or docs\.google\.com/);
+      expect(by.other.cellErrors.sourceVideoLink[0]).toMatch(/https link/);
+      expect(by.http.cellErrors.sourceVideoLink[0]).toMatch(/https link/);
       expect(by.docs.cellErrors).toEqual({});
+      expect(by.zoho.cellErrors).toEqual({});
     });
 
     it('changing Type resets the workflow to that type\'s default; unused steps drop out of the plan', async () => {
@@ -288,7 +290,7 @@ describe('Row workflows', () => {
         { 'Posting Date': '5 Jun, 2032', Topic: 'WF Up design only', Type: 'Static Post', Workflow: 'Design only', 'Design Owner': 'WF Designer' },
         { 'Posting Date': '6 Jun, 2032', Topic: 'WF Up bad pair', Type: 'Reel', Workflow: 'Design only' },
         { 'Posting Date': '7 Jun, 2032', Topic: 'WF Up no source', Type: 'Reel', Workflow: 'Edit only' },
-        { 'Posting Date': '8 Jun, 2032', Topic: 'WF Up bad source', Type: 'Reel', Workflow: 'Edit only', 'Source Video Link': 'https://vimeo.com/123' },
+        { 'Posting Date': '8 Jun, 2032', Topic: 'WF Up bad source', Type: 'Reel', Workflow: 'Edit only', 'Source Video Link': 'http://vimeo.com/123' },
         { 'Posting Date': '9 Jun, 2032', Topic: 'WF Up script owner', Type: 'Static Post', 'Script Owner': 'WF Writer' },
       ]);
       const res = await upload(MONTH, file, false);
@@ -300,7 +302,7 @@ describe('Row workflows', () => {
       expect(r[3].row).toMatchObject({ workflow: 'design_only', stages: ['Design', 'Post'], designOwner: 'WF Designer' });
       expect(r[4].cellErrors.workflow[0]).toMatch(/Reel can't use "Design only"/);
       expect(r[5].cellErrors.sourceVideoLink[0]).toMatch(/Edit only needs a source video link/);
-      expect(r[6].cellErrors.sourceVideoLink[0]).toMatch(/drive\.google\.com or docs\.google\.com/);
+      expect(r[6].cellErrors.sourceVideoLink[0]).toMatch(/https link/);
       expect(r[7].cellErrors).toEqual({});
       expect(r[7].row).toMatchObject({ workflow: 'with_content', contentOwner: 'WF Writer', ownerIds: { Content: String(people.writer._id) } });
       expect(res.body.data.counts).toMatchObject({ saved: 5, invalid: 3 });

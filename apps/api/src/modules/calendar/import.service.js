@@ -110,7 +110,7 @@ export async function generateExcelTemplate({ layout = 'grid' } = {}) {
     `Type: ${DELIVERABLE_TYPE_KEYS.map(deliverableTypeLabel).join(', ')}. "Poster" typed by hand means Static Post (a social post); the printed poster is "Print Poster". "Carousal" means Carousel Post.`,
     'Owners: the person\'s exact name as it appears in the app. Leave blank to let the app suggest someone.',
     'Workflow (optional): which steps the row has. Reel: Full (Script, Shoot, Edit, Post), Shoot + Edit (Shoot, Edit, Post) or Edit only (Edit, Post). Static Post and Carousel Post: With content (Content, Design, Post) or Design only (Design, Post). Blank = Full for reels, With content for Static and Carousel posts. Other types have fixed steps; leave it blank.',
-    'Edit only reels need a Source Video Link: a Google Drive or Google Docs link (https://drive.google.com/... or https://docs.google.com/...).',
+    'Edit only reels need a Source Video Link: an https link (Google Drive, Docs, Zoho, ...).',
     'Script Owner: the Script owner on reels, and the Content owner on design rows. The older Content Owner column is still read. Shoot/Edit owners apply to reels only; Design Owner applies to design rows.',
     'Optional columns after Remarks: Brief (blank = "Brief for <topic>"), Publish Time (24-hour, blank = 18:00), Priority (Normal or Urgent, blank = Normal) and Program / Event. Older templates without them still upload.',
     TURNAROUND_HELP,
