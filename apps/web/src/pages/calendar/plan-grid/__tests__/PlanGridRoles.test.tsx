@@ -156,6 +156,29 @@ describe('Marketing Head review in the grid', () => {
     expect(screen.getByRole('button', { name: 'Approve whole plan' })).toBeDisabled(); // a row was sent back
   });
 
+  it('the approver can edit an approved row (steps follow), but not delete it; other rows stay read-only', async () => {
+    const approvedRow: GridRow = { ...base, rowId: 'r3', topic: 'Approved reel', rowStatus: 'approved', editable: true };
+    await show({ rows: [approvedRow, draftRow], permissions: { canEdit: false, canEditApproved: true, canReview: true, readOnly: false }, people });
+    fireEvent.click(screen.getByLabelText(/Only rows waiting for review/));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Row details: Campus tour' }));
+    const sentBack = await screen.findByRole('dialog', { name: 'Campus tour' });
+    expect(within(sentBack).getByLabelText('Topic')).toHaveAttribute('readonly');
+    fireEvent.click(within(sentBack).getByRole('button', { name: /Close/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Row details: Approved reel' }));
+    const panel = await screen.findByRole('dialog', { name: 'Approved reel' });
+    expect(within(panel).getByTestId('approved-edit-note')).toHaveTextContent(/Saving updates them and tells their owners/);
+    expect(within(panel).queryByRole('button', { name: /Delete row/ })).not.toBeInTheDocument();
+    const topic = within(panel).getByLabelText('Topic');
+    expect(topic).not.toHaveAttribute('readonly');
+    fireEvent.change(topic, { target: { value: 'Approved reel v2' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save row' }));
+    await waitFor(() => expect(calls.filter((c) => c.url === '/api/calendar-plans/grid/rows')).toHaveLength(1));
+    const sent = calls.find((c) => c.url === '/api/calendar-plans/grid/rows')!.body;
+    expect(sent.rows[0]).toMatchObject({ rowId: 'r3', cells: { topic: 'Approved reel v2' } });
+  });
+
   it('whole-plan approval uses approve_all after confirmation', async () => {
     await show({ rows: [base, { ...base, rowId: 'r3', topic: 'Old approved', rowStatus: 'approved', editable: false }] });
     fireEvent.click(screen.getByRole('button', { name: 'Approve whole plan' }));

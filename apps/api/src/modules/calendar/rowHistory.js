@@ -6,7 +6,7 @@ import { ActivityEvent } from '../activity/model.js';
  * A plan row's history (Phase 13): change requests, applied suggestions, resubmits and
  * approvals, as activity events on the row. Read back with rowHistory().
  */
-export const ROW_HISTORY_ACTIONS = ['row.changes_requested', 'row.suggestion_applied', 'row.resubmitted', 'row.approved'];
+export const ROW_HISTORY_ACTIONS = ['row.changes_requested', 'row.suggestion_applied', 'row.resubmitted', 'row.approved', 'row.edited_after_approval'];
 
 export function logRowHistory(rowId, actor, action, metadata = {}) {
   return logActivity({ entityType: 'content_piece', entityId: rowId, actor, action, metadata });
@@ -32,5 +32,8 @@ export async function rowHistory(rowId) {
     // The row's values when the lead asked (so history shows "16 Nov → 18 Nov" as it was).
     before: e.metadata?.before || null,
     withPlan: Boolean(e.metadata?.withPlan),
+    // An edit after approval: which row fields changed, and whether the steps were replaced.
+    fields: Array.isArray(e.metadata?.fields) ? e.metadata.fields : [],
+    stepsReplaced: Boolean(e.metadata?.stepsReplaced),
   }));
 }

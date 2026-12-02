@@ -251,11 +251,14 @@
  "GET /api/calendar/owner-choices": {
   "guards": [
    [
-    "calendar.plan"
+    "calendar.plan",
+    "calendar.approve"
    ]
   ],
   "roles": [
    "admin",
+   "creative_lead",
+   "growth_lead",
    "sm_manager"
   ]
  },
@@ -1001,11 +1004,14 @@
  "PATCH /api/calendar/:id/rows/:rowId": {
   "guards": [
    [
-    "calendar.plan"
+    "calendar.plan",
+    "calendar.approve"
    ]
   ],
   "roles": [
    "admin",
+   "creative_lead",
+   "growth_lead",
    "sm_manager"
   ]
  },
@@ -1361,11 +1367,14 @@
  "POST /api/calendar/grid/rows": {
   "guards": [
    [
-    "calendar.plan"
+    "calendar.plan",
+    "calendar.approve"
    ]
   ],
   "roles": [
    "admin",
+   "creative_lead",
+   "growth_lead",
    "sm_manager"
   ]
  },

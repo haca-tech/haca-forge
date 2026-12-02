@@ -511,6 +511,7 @@ describe('Delete a row', () => {
     expect(within(panel).queryByRole('button', { name: 'Save row' })).not.toBeInTheDocument();
     fireEvent.click(within(panel).getByRole('button', { name: 'Delete row' }));
     const dialog = await screen.findByRole('alertdialog', { name: 'Delete this row?' });
+    expect(dialog).toHaveTextContent(/Marketing Head, Production Head and Admin are also told that an approved post was removed/);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete row' }));
     await waitFor(() => expect(deleteCalls()).toHaveLength(1));
     expect(deleteCalls()[0].url).toBe('/api/calendar-plans/plan1/rows/r3');

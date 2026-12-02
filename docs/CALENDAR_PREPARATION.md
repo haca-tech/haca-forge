@@ -372,7 +372,7 @@ The second sheet, **"How to fill"**, repeats the main rules.
 - **Header detection.** The file is recognised when at least two headers match the template's names (letter case and extra spaces are ignored). Unknown columns are ignored.
 - **Size.** At most **500 rows** per upload or paste (`TOO_MANY_ROWS`).
 - **Where rows go.** They land in your **working copy**, are checked live, and are saved into the plan only with "Save N ready rows to plan".
-- **Approved rows cannot be changed by an upload** ("Approved rows cannot be edited.").
+- **An upload never changes saved rows**: uploaded rows are always added as new rows. Change an approved row in the grid or its row panel.
 
 **Filling the template from a source calendar** (by hand or with an AI tool):
 - **Keep the layout.** Don't rename, reorder, add or remove columns.
@@ -419,7 +419,7 @@ The second sheet, **"How to fill"**, repeats the main rules.
 | Publish time | "Use 24-hour time, e.g. 18:00." | `HH:MM`. |
 | Priority | "Priority must be Normal or Urgent." | Use Normal or Urgent. |
 | Older Needs Script / Needs Shoot columns | "Use Yes or No." | Yes or No. |
-| Row | "Approved rows cannot be edited." / "This row is not in the selected plan." | Approved rows are locked; refresh the grid. |
+| Row | "This row is not in the selected plan." / "Only SM Manager and Admin can add or edit rows that are not approved yet." | Refresh the grid; approvers can change approved rows only. |
 
 ### Warnings (row still saves)
 
@@ -467,7 +467,7 @@ The second sheet, **"How to fill"**, repeats the main rules.
 
 ## 14. Statuses
 
-**Row status:** `draft` (saved, not submitted) → `submitted` → `changes_requested` (sent back with a message, maybe suggested values) or `approved` (locked; its steps are created). Rows in your working copy have no status yet; they show **Ready / Needs fixes / Warning**.
+**Row status:** `draft` (saved, not submitted) → `submitted` → `changes_requested` (sent back with a message, maybe suggested values) or `approved` (its steps are created; the row can still be edited, see below). Rows in your working copy have no status yet; they show **Ready / Needs fixes / Warning**.
 
 **Plan status** (from its rows):
 
@@ -511,8 +511,16 @@ If two approvers act at once, the first decision wins; the second is told "alrea
 ## 16. After approval
 
 - **Each step becomes a work item**, assigned to its planned owner and due on its deadline. Owners get a notification. If a planned owner can no longer own the step, it is created **without an owner** and a "needs an owner" alert is sent.
-- **Approved rows are locked**: not editable from the grid or by upload.
+- **Editing an approved row** (SM Manager, Admin, and this calendar's approvers) in the grid, the row panel, or the Plans tab (individual work: **Edit approved row**). The Plans tab form sends only the owners and deadlines changed in it, so it never undoes a Tracker reassign. The row stays approved and its steps follow:
+  - Topic, brief, links, priority and other details: saved; step titles and priority follow, and each step owner gets a "Post details changed" notice.
+  - A step owner or deadline: changed on the step, as in the Tracker. The new owner is notified, and the previous owner gets "Step reassigned" (work already done stays with the step).
+  - The publish date: the steps that have not started move by the same number of days; started and finished steps keep their deadlines. The date cannot move before a started step's deadline: move that deadline first (or in the same edit).
+  - Finished steps (approved or posted) keep their owner and deadline.
+  - Type or workflow: only while no step has started; the old steps are replaced by the new workflow's and their owners are told. After work starts: "Work has started on this post, so its type or workflow can't change."
+  - Each edit is listed in the row history as **Edited after approval**.
+  - Approvers can edit approved rows only; adding rows, and editing rows not yet approved, stays with the SM Manager and Admin.
 - **Deleting:** a row or plan can be deleted only while none of its steps has started. Once any step has started: "This post has started work and can't be deleted."
+  - Deleting an **approved** row (or a plan that has approved rows) notifies every active Creative Manager, Marketing Growth Manager, Marketing Head, Production Head and Admin ("Approved post removed from the plan" / "Plan with approved posts deleted"), as well as the owners of the removed steps. The person deleting is not notified.
 - **Turnaround and status columns** fill in as the work progresses.
 
 ---

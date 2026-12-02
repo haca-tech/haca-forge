@@ -131,7 +131,8 @@ describe('Delete a plan row', () => {
 
     const grid = await request(app).get('/api/calendar-plans/grid').query({ calendar: CAL, month: MONTH, planId: String(plan._id) }).set(as('sm'));
     expect(grid.status).toBe(200);
-    expect(grid.body.data.rows.find((r) => r.rowId === String(piece._id))).toMatchObject({ editable: false, deletable: true });
+    // Approved rows stay editable (their steps follow the edit) and can be deleted until work starts.
+    expect(grid.body.data.rows.find((r) => r.rowId === String(piece._id))).toMatchObject({ editable: true, deletable: true });
 
     const res = await del(plan, piece, 'admin');
     expect(res.status).toBe(200);

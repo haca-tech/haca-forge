@@ -95,7 +95,8 @@ export interface GridData {
   selectionRequired: boolean;
   plan: GridPlanSummary | null;
   rows: GridRow[];
-  permissions: { canEdit: boolean; canReview: boolean; readOnly: boolean };
+  /** canEditApproved: may change approved rows (planners, and this calendar's approvers). */
+  permissions: { canEdit: boolean; canEditApproved?: boolean; canReview: boolean; readOnly: boolean };
   /** Names of the people who approve this calendar's plans now (from its settings). */
   planApprovers?: string[];
   people: GridPerson[];

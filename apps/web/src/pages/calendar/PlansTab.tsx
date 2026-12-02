@@ -217,6 +217,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const [rowSteps, setRowSteps] = useState<StepLineState[]>([]);
   const [editingRowId, setEditingRowId] = useState<string | null>(null);
   const [editingRowComment, setEditingRowComment] = useState<string | null>(null);
+  /** The row being edited is approved: saving also updates its steps. */
+  const [editingRowApproved, setEditingRowApproved] = useState(false);
 
   // Creative Manager Review State
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
@@ -343,6 +345,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
 
   const handleOpenEditModal = (row: PlanRow) => {
     setEditingRowId(row._id);
+    setEditingRowApproved(row.rowStatus === 'approved');
     setEditingRowComment(row.reviewComment || null);
     setRowTopic(row.topic);
     const postDateStr = row.postingDate ? row.postingDate.substring(0, 10) : '';
@@ -1439,6 +1442,18 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                             </td>
                             {!isExecutive && !isMonthlyPlan && (
                               <td className="p-3 text-right whitespace-nowrap">
+                                {row.rowStatus === 'approved' && (isSMManager || isRowReviewer) && (
+                                  <div className="flex items-center justify-end gap-1.5">
+                                    <button
+                                      onClick={() => handleOpenEditModal(row)}
+                                      className="ui-icon-btn"
+                                      title="Edit approved row (its steps follow the change)"
+                                      aria-label="Edit approved row"
+                                    >
+                                      <Edit2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                )}
                                 {(row.rowStatus === 'draft' || row.rowStatus === 'changes_requested') && (
                                   <div className="flex items-center justify-end gap-1.5">
                                     {row.rowStatus === 'changes_requested' ? (
@@ -1833,7 +1848,9 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                 {editingRowId
                   ? editingRowComment
                     ? 'Rework Deliverable Row'
-                    : 'Edit Plan Row'
+                    : editingRowApproved
+                      ? 'Edit Approved Row'
+                      : 'Edit Plan Row'
                   : 'Add Row to Plan'}
               </h3>
               <button
@@ -1857,6 +1874,12 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                 </div>
                 <p className="text-rose-700 italic">"{editingRowComment}"</p>
               </div>
+            )}
+
+            {editingRowId && editingRowApproved && (
+              <p className="mt-3 rounded-xl border border-ui-line bg-ui-canvas p-3 text-xs text-ui-text" data-testid="plans-approved-edit-note">
+                This row is approved and its steps exist. Saving updates them and tells their owners. Finished steps keep their owner and deadline, and the type or workflow can change only before any step starts.
+              </p>
             )}
 
             <form onSubmit={handleSaveRow} className="py-4 space-y-3.5">

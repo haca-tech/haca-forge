@@ -48,9 +48,10 @@ router.get(
   planController.getGrid
 );
 
+// Planners save any row; a calendar's approvers may save approved rows only (checked in the service).
 router.post(
   '/grid/rows',
-  requirePermission('calendar.plan'),
+  requireAnyPermission('calendar.plan', 'calendar.approve'),
   planController.saveGridRows
 );
 
@@ -62,7 +63,8 @@ router.post(
 );
 
 // Step owner choices for a calendar (same people the grid offers), for the Add row / individual work form.
-router.get('/owner-choices', requirePermission('calendar.plan'), planController.getOwnerChoices);
+// Approvers read it too: they may change owners on approved rows.
+router.get('/owner-choices', requireAnyPermission('calendar.plan', 'calendar.approve'), planController.getOwnerChoices);
 
 // The planner's working copy (rows not yet in the plan; docs/CALENDAR_PREPARATION.md).
 router.get('/working-copy', requirePermission('calendar.plan'), planController.getWorkingCopy);
@@ -115,9 +117,10 @@ router.post(
   planController.addRows
 );
 
+// Planners edit any row; a calendar's approvers may edit approved rows only (checked in the service).
 router.patch(
   '/:id/rows/:rowId',
-  requirePermission('calendar.plan'),
+  requireAnyPermission('calendar.plan', 'calendar.approve'),
   planController.updateRow
 );
 

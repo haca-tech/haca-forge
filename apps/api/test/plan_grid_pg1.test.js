@@ -192,7 +192,7 @@ describe('PG-1 plan grid', () => {
       expect(res.body.data.plans).toEqual([]);
       expect(res.body.data.plan).toBeNull();
       expect(res.body.data.columns).toHaveLength(18);
-      expect(res.body.data.permissions).toEqual({ canEdit: true, canReview: false, readOnly: false });
+      expect(res.body.data.permissions).toEqual({ canEdit: true, canEditApproved: true, canReview: false, readOnly: false });
       expect(await CalendarPlan.countDocuments({ calendar: 'ads', title: /November 2031/ })).toBe(0);
     });
 
@@ -310,12 +310,13 @@ describe('PG-1 plan grid', () => {
       expect(by.outside.warnings.map((w) => w.code)).toContain('MONTH_MISMATCH');
     });
 
-    it('approved rows are locked in the grid', async () => {
+    it('approved rows can still be edited in the grid', async () => {
       const grid = await get('sm', { calendar: 'ads', month: '2031-12' });
       const rowId = grid.body.data.rows[0].rowId;
       await ContentPiece.updateOne({ _id: rowId }, { $set: { rowStatus: 'approved' } });
       const res = await post('sm', { calendar: 'ads', month: '2031-12', rows: [{ rowId, cells: { remarks: 'try' } }] });
-      expect(res.body.data.results[0].status).toBe('locked');
+      expect(res.body.data.results[0].status).toBe('saved');
+      expect(await ContentPiece.findById(rowId).lean()).toMatchObject({ rowStatus: 'approved', remarks: 'try' });
     });
 
     it('a month with several plans needs a selection; existing duplicates are not merged', async () => {
@@ -348,13 +349,13 @@ describe('PG-1 plan grid', () => {
       // Phase 13: the Creative Manager reviews every calendar except Ads (the Marketing Growth Manager's).
       const head = await get('head', q);
       expect(head.status).toBe(200);
-      expect(head.body.data.permissions).toEqual({ canEdit: false, canReview: false, readOnly: true });
+      expect(head.body.data.permissions).toEqual({ canEdit: false, canEditApproved: false, canReview: false, readOnly: true });
       const headSm = await get('head', { ...q, calendar: 'sm' });
-      expect(headSm.body.data.permissions).toEqual({ canEdit: false, canReview: true, readOnly: false });
+      expect(headSm.body.data.permissions).toEqual({ canEdit: false, canEditApproved: true, canReview: true, readOnly: false });
 
       const exec = await get('exec', q);
       expect(exec.status).toBe(200);
-      expect(exec.body.data.permissions).toEqual({ canEdit: false, canReview: false, readOnly: true });
+      expect(exec.body.data.permissions).toEqual({ canEdit: false, canEditApproved: false, canReview: false, readOnly: true });
       expect(exec.body.data.people).toEqual([]);
       expect(JSON.stringify(exec.body.data.rows)).not.toMatch(/@|email|phone/i);
 

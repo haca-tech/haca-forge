@@ -46,6 +46,8 @@ interface Props {
   planId?: string;
   month: string;
   canEdit: boolean;
+  /** Can delete rows (planners only). Defaults to canEdit. Approvers edit approved rows but never delete. */
+  canDeleteRows?: boolean;
   /** The lead of this calendar (or admin): approve or return a submitted row. */
   canReview?: boolean;
   people?: GridPerson[];
@@ -109,6 +111,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
   planId,
   month,
   canEdit,
+  canDeleteRows,
   canReview = false,
   people = [],
   types = [],
@@ -126,7 +129,9 @@ export const PlanGridRowPanel: React.FC<Props> = ({
   useDialogFocus(ref, true, onClose);
   const row = line.saved;
   const editable = canEdit && (!row || row.editable);
-  const canDelete = rowCanBeDeleted(row, canEdit);
+  const canDelete = rowCanBeDeleted(row, canDeleteRows ?? canEdit);
+  // An approved row has steps: saving changes them too (owners and deadlines through the Tracker rules).
+  const editingApproved = editable && row?.rowStatus === 'approved';
   const d = line.draft;
 
   const initial = useMemo(
@@ -478,7 +483,12 @@ export const PlanGridRowPanel: React.FC<Props> = ({
           </fieldset>
         </div>
 
-        {/* An approved row is read-only but can still be deleted until any of its steps has started. */}
+        {editingApproved && (
+          <p className="mx-5 mb-0 mt-2 rounded-ui-card border border-ui-line bg-ui-canvas p-3 text-xs text-ui-text" data-testid="approved-edit-note">
+            This row is approved and its steps exist. Saving updates them and tells their owners. Finished steps keep their owner and deadline, and the type or workflow can change only before any step starts.
+          </p>
+        )}
+        {/* A read-only row can still be deleted until any of its steps has started. */}
         {!editable && canDelete && (
           <div className="flex flex-wrap items-center gap-2 p-5 border-t border-ui-line">
             <button type="button" onClick={onDelete} className="ui-btn ui-btn-secondary h-11 mr-auto" disabled={isSaving}>

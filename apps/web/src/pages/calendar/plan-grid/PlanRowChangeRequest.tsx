@@ -197,7 +197,7 @@ export function cleanSuggestions(row: GridRow, value: PlanRowSuggestions): PlanR
 }
 
 interface HistoryEvent {
-  action: 'changes_requested' | 'suggestion_applied' | 'resubmitted' | 'approved';
+  action: 'changes_requested' | 'suggestion_applied' | 'resubmitted' | 'approved' | 'edited_after_approval';
   at: string;
   by: { name: string; role: string } | null;
   message: string;
@@ -205,6 +205,8 @@ interface HistoryEvent {
   applied: PlanRowSuggestions | null;
   before: PlanRowSuggestions | null;
   withPlan: boolean;
+  fields?: string[];
+  stepsReplaced?: boolean;
 }
 
 const EVENT_LABEL: Record<HistoryEvent['action'], string> = {
@@ -212,6 +214,21 @@ const EVENT_LABEL: Record<HistoryEvent['action'], string> = {
   suggestion_applied: 'Suggestion applied',
   resubmitted: 'Resubmitted',
   approved: 'Approved',
+  edited_after_approval: 'Edited after approval',
+};
+
+const EDITED_FIELD_LABEL: Record<string, string> = {
+  topic: 'topic',
+  postingDate: 'publish date',
+  postingTime: 'publish time',
+  contentType: 'type',
+  brief: 'brief',
+  remarks: 'remarks',
+  programOrEvent: 'program or event',
+  referenceLink: 'reference link',
+  priority: 'priority',
+  sourceVideoLink: 'source video link',
+  contentLink: 'content link',
 };
 
 /** The row's history: every request, applied suggestion, resubmit and approval. */
@@ -245,6 +262,12 @@ export const RowHistory: React.FC<{ planId: string; row: GridRow; refreshKey?: s
             <p className="text-xs text-ui-muted">{new Date(e.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
             {e.message && e.action === 'changes_requested' && <p className="text-sm text-ui-text whitespace-pre-wrap">{e.message}</p>}
             {e.action === 'changes_requested' && e.suggestions && <SuggestionList row={row} suggestions={e.suggestions} before={e.before || undefined} />}
+            {e.action === 'edited_after_approval' && (e.fields?.length || e.stepsReplaced) ? (
+              <p className="text-sm text-ui-text">
+                {e.fields?.length ? `Changed: ${e.fields.map((f) => EDITED_FIELD_LABEL[f] || f).join(', ')}.` : ''}
+                {e.stepsReplaced ? ' The steps were replaced for the new workflow.' : ''}
+              </p>
+            ) : null}
             {e.action === 'suggestion_applied' && e.applied && (
               <p className="text-sm text-ui-text">
                 Applied: {FIELD_ORDER.filter((f) => e.applied?.[f]).map((f) => `${FIELD_LABEL[f]} ${showValue(f, e.applied?.[f])}`).join(', ')}

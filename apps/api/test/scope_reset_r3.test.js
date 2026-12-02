@@ -196,7 +196,7 @@ describe('SCOPE RESET R3: Calendar Plans, Marketing Head Approval and Assignment
       expect(derivePlanStatus([{ rowStatus: 'approved' }, { rowStatus: 'approved' }])).toBe('Approved');
     });
 
-    it('allows editing rows only while Draft or Changes requested', async () => {
+    it('edits draft rows directly, and approved rows through the approved-row rules', async () => {
       const plan = await CalendarPlan.create({
         code: 'PLAN-R3-EDIT-01',
         title: 'R3 Edit Test Plan',
@@ -224,16 +224,17 @@ describe('SCOPE RESET R3: Calendar Plans, Marketing Head Approval and Assignment
       expect(editRes.status).toBe(200);
       expect(editRes.body.data.topic).toBe('R3 Updated Draft Topic');
 
-      // Set to approved -> edit is blocked (400)
+      // Approved -> still editable; the row stays approved (its steps follow the edit).
       row1.rowStatus = 'approved';
       await row1.save();
 
-      const blockedRes = await request(app)
+      const approvedRes = await request(app)
         .patch(`/api/calendar-plans/${plan._id}/rows/${row1._id}`)
         .set('Authorization', `Bearer ${smToken}`)
-        .send({ topic: 'R3 Attempt Edit Approved' });
+        .send({ topic: 'R3 Edit Approved' });
 
-      expect(blockedRes.status).toBe(400);
+      expect(approvedRes.status, JSON.stringify(approvedRes.body)).toBe(200);
+      expect(approvedRes.body.data).toMatchObject({ topic: 'R3 Edit Approved', rowStatus: 'approved' });
     });
   });
 

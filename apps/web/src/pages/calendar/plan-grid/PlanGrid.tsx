@@ -243,6 +243,15 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   // Creative Manager reviews rows; never edits planning fields (the API refuses those writes too).
   const canReview = Boolean(data?.permissions.canReview) && !data?.selectionRequired;
   const readOnly = Boolean(data?.permissions.readOnly); // executive
+  // Approved rows can be changed by the planners and by this calendar's approvers (their steps follow).
+  const canEditApproved = Boolean(data?.permissions.canEditApproved ?? data?.permissions.canEdit) && !data?.selectionRequired;
+  /** May this person change this line? Planners: any editable row. Approvers: approved rows only. */
+  const canEditLine = (l: GridLine | null | undefined): boolean => {
+    if (!l) return canEdit;
+    if (l.saved && !l.saved.editable) return false;
+    if (canEdit) return true;
+    return canEditApproved && l.saved?.rowStatus === 'approved';
+  };
   // Load figures for the owner pickers only when this person can pick owners (not read-only viewers).
   const teamWorkload = useTeamWorkload(canEdit);
   const people = data?.people || [];
@@ -574,7 +583,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
 
   /** Save one or more cells of a line. New lines save once date, topic and type are there. */
   const commit = async (staleLine: GridLine, cells: GridCellInput) => {
-    if (!canEdit) return false;
+    if (!canEditLine(staleLine)) return false;
     // Read the latest version of the line: quick edits can arrive before a re-render.
     const line = linesRef.current.find((l) => l.key === staleLine.key) || staleLine;
     let toSend: GridCellInput = cells;
@@ -1038,7 +1047,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     const stage = stageForColumn(col, stages);
     const id = `cell-${line.key}-${key}`;
     const label = `${col.header}, row ${idx + 1}${line.saved ? `, ${line.saved.topic}` : ''}`;
-    const locked = !canEdit || (line.saved ? !line.saved.editable : false);
+    const locked = !canEditLine(line);
     const err =
       col.kind === 'owner' && stage
         ? errorFor(line, ...new Set([OWNER_FIELD_BY_STAGE[stage], `${OWNER_FIELD_BY_STAGE[stage]}Id`, String(col.key), `${col.key}Id`]))
@@ -1322,7 +1331,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         data-col="team"
         onClick={() => setPanelKey(line.key)}
         title={summary.split('; ').join('\n')}
-        aria-label={`Team and deadlines, row ${idx + 1}, ${row.topic}: ${summary}. ${canEdit && row.editable ? 'Edit' : 'View'} in row details.`}
+        aria-label={`Team and deadlines, row ${idx + 1}, ${row.topic}: ${summary}. ${canEditLine(line) ? 'Edit' : 'View'} in row details.`}
         className="flex h-[38px] w-full items-center gap-2.5 rounded-[10px] border border-transparent px-2 text-left transition-colors hover:border-ui-line hover:bg-white focus:outline-none focus-visible:border-ui-ink focus-visible:bg-white"
       >
         <span className="flex shrink-0 -space-x-1.5" aria-hidden="true">
@@ -1767,7 +1776,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
               : [];
             const errs = Object.entries(errorsOf(line));
             const attention = attentionOf(row);
-            const verb = canReview && row?.rowStatus === 'submitted' && !row?.ownRow ? 'Review row' : canEdit && (!row || row.editable) ? 'Edit row' : 'View row';
+            const verb = canReview && row?.rowStatus === 'submitted' && !row?.ownRow ? 'Review row' : canEditLine(line) ? 'Edit row' : 'View row';
             return (
               <li key={line.key} className="glass-card rounded-ui-card p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -2104,7 +2113,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
           line={panelLine}
           planId={plan?._id}
           month={month}
-          canEdit={canEdit}
+          canEdit={canEditLine(panelLine)}
+          canDeleteRows={canEdit}
           canReview={canReview}
           people={people}
           types={data?.types || []}
@@ -2134,7 +2144,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       {confirm?.kind === 'approveAll' && (
         <PlanGridConfirmDialog
           title="Approve the whole plan?"
-          message={`All ${submittedMonthly.length} submitted ${submittedMonthly.length === 1 ? 'row' : 'rows'} of ${plan?.code || 'this plan'} will be approved and their steps created. Approved rows can no longer be edited.${submittedLines.length > submittedMonthly.length ? ' Individual work is decided row by row.' : ''}`}
+          message={`All ${submittedMonthly.length} submitted ${submittedMonthly.length === 1 ? 'row' : 'rows'} of ${plan?.code || 'this plan'} will be approved and their steps created. Approved rows can still be edited; their steps follow the change.${submittedLines.length > submittedMonthly.length ? ' Individual work is decided row by row.' : ''}`}
           confirmLabel="Approve whole plan"
           isBusy={reviewBusy}
           onCancel={() => setConfirm(null)}
@@ -2163,7 +2173,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         return (
           <PlanGridConfirmDialog
             title="Delete this row?"
-            message={`${formatGridDate(target.postingDate)}: "${target.topic}" will be removed from this plan.${approved ? ' None of its steps has started; they will be removed too, and their owners told.' : ''}`}
+            message={`${formatGridDate(target.postingDate)}: "${target.topic}" will be removed from this plan.${approved ? ' None of its steps has started; they will be removed too, and their owners told. The Creative Manager, Marketing Growth Manager, Marketing Head, Production Head and Admin are also told that an approved post was removed.' : ''}`}
             confirmLabel="Delete row"
             isBusy={panelSaving}
             onCancel={() => setConfirm(null)}
