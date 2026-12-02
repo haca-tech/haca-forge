@@ -192,7 +192,7 @@ describe('PG-1 plan grid', () => {
       expect(res.body.data.plans).toEqual([]);
       expect(res.body.data.plan).toBeNull();
       expect(res.body.data.columns).toHaveLength(18);
-      expect(res.body.data.permissions).toEqual({ canEdit: true, canEditApproved: true, canReview: false, readOnly: false });
+      expect(res.body.data.permissions).toEqual({ canEdit: true, canReview: false, readOnly: false });
       expect(await CalendarPlan.countDocuments({ calendar: 'ads', title: /November 2031/ })).toBe(0);
     });
 
@@ -310,13 +310,17 @@ describe('PG-1 plan grid', () => {
       expect(by.outside.warnings.map((w) => w.code)).toContain('MONTH_MISMATCH');
     });
 
-    it('approved rows can still be edited in the grid', async () => {
+    it('a change to an approved row in the grid is an edit request (reason required); the row is unchanged', async () => {
       const grid = await get('sm', { calendar: 'ads', month: '2031-12' });
       const rowId = grid.body.data.rows[0].rowId;
       await ContentPiece.updateOne({ _id: rowId }, { $set: { rowStatus: 'approved' } });
-      const res = await post('sm', { calendar: 'ads', month: '2031-12', rows: [{ rowId, cells: { remarks: 'try' } }] });
-      expect(res.body.data.results[0].status).toBe('saved');
-      expect(await ContentPiece.findById(rowId).lean()).toMatchObject({ rowStatus: 'approved', remarks: 'try' });
+      expect((await post('sm', { calendar: 'ads', month: '2031-12', rows: [{ rowId, cells: { remarks: 'try' } }] })).status).toBe(400);
+      const res = await post('sm', { calendar: 'ads', month: '2031-12', reason: 'Remark from the client call', rows: [{ rowId, cells: { remarks: 'try' } }] });
+      expect(res.status).toBe(202);
+      expect(res.body.data.results[0].status).toBe('edit_requested');
+      const row = await ContentPiece.findById(rowId).lean();
+      expect(row).toMatchObject({ rowStatus: 'approved', remarks: '' });
+      expect(row.pendingEdit).toMatchObject({ status: 'pending', reason: 'Remark from the client call' });
     });
 
     it('a month with several plans needs a selection; existing duplicates are not merged', async () => {
@@ -340,7 +344,7 @@ describe('PG-1 plan grid', () => {
       expect(await CalendarPlan.countDocuments({ code: /^PG1-DUP-/ })).toBe(2);
     });
 
-    it('role permissions: SM and admin edit; Marketing Head reviews; executive read-only and redacted; team member blocked', async () => {
+    it('role permissions: SM edits; admin and the Marketing Head review; executive read-only and redacted; team member blocked', async () => {
       const q = { calendar: 'ads', month: '2031-11' };
       const sm = await get('sm', q);
       expect(sm.body.data.people.length).toBeGreaterThan(0);
@@ -349,13 +353,13 @@ describe('PG-1 plan grid', () => {
       // Phase 13: the Creative Manager reviews every calendar except Ads (the Marketing Growth Manager's).
       const head = await get('head', q);
       expect(head.status).toBe(200);
-      expect(head.body.data.permissions).toEqual({ canEdit: false, canEditApproved: false, canReview: false, readOnly: true });
+      expect(head.body.data.permissions).toEqual({ canEdit: false, canReview: false, readOnly: true });
       const headSm = await get('head', { ...q, calendar: 'sm' });
-      expect(headSm.body.data.permissions).toEqual({ canEdit: false, canEditApproved: true, canReview: true, readOnly: false });
+      expect(headSm.body.data.permissions).toEqual({ canEdit: false, canReview: true, readOnly: false });
 
       const exec = await get('exec', q);
       expect(exec.status).toBe(200);
-      expect(exec.body.data.permissions).toEqual({ canEdit: false, canEditApproved: false, canReview: false, readOnly: true });
+      expect(exec.body.data.permissions).toEqual({ canEdit: false, canReview: false, readOnly: true });
       expect(exec.body.data.people).toEqual([]);
       expect(JSON.stringify(exec.body.data.rows)).not.toMatch(/@|email|phone/i);
 
@@ -366,7 +370,9 @@ describe('PG-1 plan grid', () => {
       expect((await post('exec', row)).status).toBe(403);
       expect((await post('head', row)).status).toBe(403);
       expect((await post('member', row)).status).toBe(404);
-      expect((await post('admin', row)).status).toBe(201);
+      // Only the SM Manager edits rows; Admin approves or requests changes.
+      expect((await post('admin', row)).status).toBe(403);
+      expect((await post('sm', row)).status).toBe(201);
     });
 
     it('rejects bad calendar or month input', async () => {

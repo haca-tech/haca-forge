@@ -124,9 +124,16 @@ describe('Phase E3: fixed rules', () => {
       expect(r.body.error?.code).toMatch(/SELF/);
       expect((await approve('lead', own.sub._id)).status).toBe(200);
 
-      const saved = await request(app).post('/api/calendar-plans/grid/rows').set(as('admin')).send({ calendar: 'sm', month: '2037-01', rows: [{ clientKey: 'r', cells: { postingDate: '2037-01-20', topic: 'Own plan', type: 'Static Post', brief: 'Self approval.' } }] });
+      // Admin no longer edits rows (403); a plan the admin made is older data: the SM Manager's
+      // plan with its maker set to the admin.
+      const cells = { postingDate: '2037-01-20', topic: 'Own plan', type: 'Static Post', brief: 'Self approval.' };
+      expect((await request(app).post('/api/calendar-plans/grid/rows').set(as('admin')).send({ calendar: 'sm', month: '2037-01', rows: [{ clientKey: 'r', cells }] })).status).toBe(403);
+      const saved = await request(app).post('/api/calendar-plans/grid/rows').set(as('sm')).send({ calendar: 'sm', month: '2037-01', rows: [{ clientKey: 'r', cells }] });
       expect(saved.status).toBe(201);
-      await request(app).post(`/api/calendar-plans/${saved.body.data.plan._id}/submit`).set(as('admin'));
+      await request(app).post(`/api/calendar-plans/${saved.body.data.plan._id}/submit`).set(as('sm'));
+      const { CalendarPlan } = await import('../src/modules/calendar/plan.model.js');
+      await CalendarPlan.updateOne({ _id: saved.body.data.plan._id }, { $set: { createdById: P.admin._id } });
+      await ContentPiece.updateOne({ _id: saved.body.data.results[0].rowId }, { $set: { createdById: P.admin._id, submittedById: P.admin._id } });
       const p = await request(app).post(`/api/calendar-plans/${saved.body.data.plan._id}/review`).set(as('admin')).send({ action: 'approve_selected', approvedRowIds: [saved.body.data.results[0].rowId] });
       expect([p.status, p.body.error?.code]).toEqual([403, 'SELF_DECISION']);
 
@@ -173,10 +180,13 @@ describe('Phase E3: fixed rules', () => {
       const smPlan = await request(app).post('/api/calendar-plans/grid/rows').set(as('sm')).send({ calendar: 'sm', month, rows: [{ clientKey: 'a', cells: { postingDate: `${month}-10`, topic: 'SM row', type: 'Static Post', brief: 'Planned by the SM Manager.' } }] });
       expect(smPlan.status).toBe(201);
       const planId = smPlan.body.data.plan._id;
-      // The admin (who can also plan) adds a row to the SM Manager's plan.
-      const added = await request(app).post('/api/calendar-plans/grid/rows').set(as('admin')).send({ calendar: 'sm', month, planId, rows: [{ clientKey: 'b', cells: { postingDate: `${month}-12`, topic: 'Admin row', type: 'Static Post', brief: 'Added by the admin.' } }] });
+      // A row the admin added (older data: approvers no longer add rows, 403 now).
+      const rowB = { clientKey: 'b', cells: { postingDate: `${month}-12`, topic: 'Admin row', type: 'Static Post', brief: 'Added by the admin.' } };
+      expect((await request(app).post('/api/calendar-plans/grid/rows').set(as('admin')).send({ calendar: 'sm', month, planId, rows: [rowB] })).status).toBe(403);
+      const added = await request(app).post('/api/calendar-plans/grid/rows').set(as('sm')).send({ calendar: 'sm', month, planId, rows: [rowB] });
       expect(added.status).toBe(201);
       const adminRow = added.body.data.results[0].rowId;
+      await ContentPiece.updateOne({ _id: adminRow }, { $set: { createdById: P.admin._id } });
       expect((await request(app).post(`/api/calendar-plans/${planId}/submit`).set(as('sm'))).status).toBe(200);
       const mine = await request(app).post(`/api/calendar-plans/${planId}/review`).set(as('admin')).send({ action: 'approve_selected', approvedRowIds: [adminRow] });
       expect([mine.status, mine.body.error?.code]).toEqual([403, 'SELF_DECISION']);

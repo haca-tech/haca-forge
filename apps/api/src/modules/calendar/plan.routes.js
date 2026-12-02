@@ -48,10 +48,11 @@ router.get(
   planController.getGrid
 );
 
-// Planners save any row; a calendar's approvers may save approved rows only (checked in the service).
+// Only the SM Manager saves rows (approvers and Admin get 403 in the service: they approve or
+// request changes). A change to an approved row is stored as an edit request with a reason.
 router.post(
   '/grid/rows',
-  requireAnyPermission('calendar.plan', 'calendar.approve'),
+  requirePermission('calendar.plan'),
   planController.saveGridRows
 );
 
@@ -63,7 +64,7 @@ router.post(
 );
 
 // Step owner choices for a calendar (same people the grid offers), for the Add row / individual work form.
-// Approvers read it too: they may change owners on approved rows.
+// Approvers read it too (owner names in rows and edit requests); they never save rows.
 router.get('/owner-choices', requireAnyPermission('calendar.plan', 'calendar.approve'), planController.getOwnerChoices);
 
 // The planner's working copy (rows not yet in the plan; docs/CALENDAR_PREPARATION.md).
@@ -93,11 +94,16 @@ router.get(
   planController.getPlan
 );
 
+// SM Manager only (service). A plan with approved rows: a move request with a reason.
 router.patch(
   '/:id/calendar',
   requirePermission('calendar.plan'),
   planController.moveCalendar
 );
+
+// The current calendar's approver decides a move request; the SM Manager withdraws it.
+router.post('/:id/move-request/decision', requirePermission('calendar.approve'), planController.decidePlanMove);
+router.delete('/:id/move-request', requirePermission('calendar.plan'), planController.withdrawPlanMove);
 
 router.patch(
   '/:id',
@@ -117,13 +123,19 @@ router.post(
   planController.addRows
 );
 
-// Planners edit any row; a calendar's approvers may edit approved rows only (checked in the service).
+// SM Manager only (service): approvers and Admin get 403. An approved row: an edit request with a reason.
 router.patch(
   '/:id/rows/:rowId',
-  requireAnyPermission('calendar.plan', 'calendar.approve'),
+  requirePermission('calendar.plan'),
   planController.updateRow
 );
 
+// Edit requests on approved rows: the calendar's approver approves or requests changes (comment
+// required); the SM Manager withdraws. Resubmitting is another PATCH / grid save with a reason.
+router.post('/:id/rows/:rowId/edit-request/decision', requirePermission('calendar.approve'), planController.decideRowEdit);
+router.delete('/:id/rows/:rowId/edit-request', requirePermission('calendar.plan'), planController.withdrawRowEdit);
+
+// SM Manager only (service). An approved row: a delete request with a reason.
 router.delete(
   '/:id/rows/:rowId',
   requirePermission('calendar.plan'),

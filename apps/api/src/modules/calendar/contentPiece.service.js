@@ -361,16 +361,43 @@ export async function assignStages(assignmentList, user) {
     throw error;
   }
 
-  const results = [];
+  // Steps of approved posts: the SM Manager only. Filling a step that has no owner applies at once;
+  // changing an owner is an edit request (reason required) the calendar's approver decides.
+  const { OWNER_FIELD_BY_STAGE } = await import('./planGrid.service.js');
+  const { assertPlanEditor, requireReason, requestRowCellsEdit } = await import('./editRequest.service.js');
+  const direct = [];
+  const requests = [];
+  for (const assign of assignmentList || []) {
+    const wi = mongoose.isValidObjectId(String(assign.workItemId))
+      ? await WorkItem.findById(assign.workItemId).select('contentPieceId ownerId stageKey').lean()
+      : null;
+    const piece = wi?.contentPieceId ? await ContentPiece.findById(wi.contentPieceId).select('rowStatus').lean() : null;
+    if (piece?.rowStatus === 'approved') {
+      assertPlanEditor(user);
+      const target = String(assign.assigneeId || assign.personId || '');
+      if (wi.ownerId && String(wi.ownerId) !== target) {
+        requireReason(assign.reason ?? assign.overrideReason);
+        requests.push({ assign, wi, target });
+        continue;
+      }
+    }
+    direct.push(assign);
+  }
 
   // The one owner rule, checked for every assignment before any is saved (all or nothing, 400).
   const planned = [];
-  for (const assign of assignmentList || []) {
+  for (const assign of direct) {
     const workItem = await WorkItem.findById(assign.workItemId);
     if (!workItem) continue;
     const assignee = await Person.findById(assign.assigneeId || assign.personId);
     await assertCanOwnStep(assignee, workItem);
     planned.push({ assign, workItem, assignee });
+  }
+
+  const results = [];
+  for (const { assign, wi, target } of requests) {
+    const res = await requestRowCellsEdit(wi.contentPieceId, { [`${OWNER_FIELD_BY_STAGE[wi.stageKey]}Id`]: target }, assign.reason ?? assign.overrideReason, user, 'tracker');
+    results.push({ ...res, workItemId: String(wi._id) });
   }
 
   for (const { assign, workItem, assignee } of planned) {

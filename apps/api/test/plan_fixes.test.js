@@ -375,7 +375,7 @@ describe('PLAN LIST FIXES: Unit, API, Database Repair & Text Scan Suite', () => 
       expect(event.metadata.code).toBe(plan.code);
     });
 
-    it('Phase 6: a plan with approved rows but no started steps can be deleted', async () => {
+    it('a plan with approved rows is not deleted (approved posts go by delete request, the approver decides)', async () => {
       const plan = await CalendarPlan.create({
         code: 'PF-2026-11-005',
         title: 'Plan with Approved Row',
@@ -399,9 +399,9 @@ describe('PLAN LIST FIXES: Unit, API, Database Repair & Text Scan Suite', () => 
         .delete(`/api/calendar-plans/${plan._id}`)
         .set('Authorization', `Bearer ${smToken}`);
 
-      expect(res.status).toBe(200);
-      expect(await CalendarPlan.findById(plan._id)).toBeNull();
-      expect(await ContentPiece.countDocuments({ planId: plan._id })).toBe(0);
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('PLAN_HAS_APPROVED_ROWS');
+      expect(await CalendarPlan.findById(plan._id)).not.toBeNull();
 
       await ContentPiece.deleteMany({ planId: plan._id });
       await CalendarPlan.findByIdAndDelete(plan._id);

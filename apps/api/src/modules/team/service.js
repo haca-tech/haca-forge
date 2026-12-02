@@ -19,7 +19,7 @@ import { Session } from '../auth/session.model.js';
 import { logActivity } from '../activity/service.js';
 import { getRatingsSummary } from '../submissions/service.js';
 import { disconnectUserSockets } from '../../lib/socketHub.js';
-import { calculateIndividualWorkMeasures, formatDuration, normalizeRole, ROLE_LABELS, submittedWorkTimeMs, hasTimeLabel, workerOnTime, ratingAverage, isFirstPassApproval, isFirstPassCandidate, ROLE_KEYS, APPROVER_ROLES, isApprover, isReadOnlyViewer, isWorker, canSeeContactDetails,
+import { isStepStarted, calculateIndividualWorkMeasures, formatDuration, normalizeRole, ROLE_LABELS, submittedWorkTimeMs, hasTimeLabel, workerOnTime, ratingAverage, isFirstPassApproval, isFirstPassCandidate, ROLE_KEYS, APPROVER_ROLES, isApprover, isReadOnlyViewer, isWorker, canSeeContactDetails,
   decisionCalendarsFor,
   istDateKey,
 } from '@mmp/shared';
@@ -978,7 +978,13 @@ export async function updatePersonDetails(targetPersonId, updates, actor) {
 /**
  * Reassign Steps to Another Worker
  */
-export async function reassignSteps(sourcePersonId, { targetPersonId, workItemIds }, actor) {
+/**
+ * Move a person's steps to someone else. Steps of approved plan posts are not moved here: the SM
+ * Manager's move becomes one edit request per post (reason required), decided by the calendar's
+ * approver; started steps keep their owner (explicitly chosen started steps: 409 STEP_STARTED).
+ * Approvers and Admin cannot move approved posts' steps (403). Other steps move at once.
+ */
+export async function reassignSteps(sourcePersonId, { targetPersonId, workItemIds, reason }, actor) {
   const actorRole = normalizeRole(actor?.role);
   if (!hasPermission(actor, 'assignment.override')) {
     const error = new Error('Forbidden: Insufficient privileges to reassign steps');
@@ -1012,10 +1018,35 @@ export async function reassignSteps(sourcePersonId, { targetPersonId, workItemId
 
   // Every step must be one the target can own: their job role for production steps, a poster on
   // that step's calendar for Post. All or nothing.
-  const moving = await WorkItem.find(query).select('_id title stageKey calendar').lean();
+  const moving = await WorkItem.find(query).select('_id title stageKey calendar contentPieceId status startedAt').lean();
+  const explicit = Array.isArray(workItemIds) && workItemIds.length > 0;
+
+  // Steps of approved plan posts: by edit request only.
+  const { ContentPiece } = await import('../calendar/contentPiece.model.js');
+  const pieceIds = [...new Set(moving.filter((s) => s.contentPieceId).map((s) => String(s.contentPieceId)))];
+  const approvedPieces = pieceIds.length
+    ? new Set((await ContentPiece.find({ _id: { $in: pieceIds }, rowStatus: 'approved' }).select('_id').lean()).map((p) => String(p._id)))
+    : new Set();
+  const planSteps = moving.filter((s) => s.contentPieceId && approvedPieces.has(String(s.contentPieceId)));
+  let kept = [];
+  let reasonText = '';
+  if (planSteps.length) {
+    const { assertPlanEditor, requireReason } = await import('../calendar/editRequest.service.js');
+    assertPlanEditor(actor, "Steps on approved posts change owner only by the SM Manager's edit request, which the calendar's approver decides.");
+    reasonText = requireReason(reason);
+    kept = planSteps.filter((s) => isStepStarted(s));
+    if (kept.length && explicit) {
+      const error = new Error(`${kept.length === 1 ? `"${kept[0].title}" has` : `${kept.length} of these steps have`} started, so ${kept.length === 1 ? 'its' : 'their'} owner can't change. Nothing was moved.`);
+      error.code = 'STEP_STARTED';
+      error.statusCode = 409;
+      error.details = { steps: kept.map((s) => String(s._id)) };
+      throw error;
+    }
+  }
   const refused = [];
   for (const step of moving) {
     if (!step.stageKey) continue; // standalone work items have no step eligibility
+    if (kept.includes(step)) continue; // started steps of approved posts stay where they are
     if (await ownerProblem(targetPerson, step)) refused.push(step); // the one owner rule
   }
   if (refused.length) {
@@ -1028,8 +1059,9 @@ export async function reassignSteps(sourcePersonId, { targetPersonId, workItemId
     throw error;
   }
 
-  const movingIds = moving.map((w) => w._id);
-  const result = await WorkItem.updateMany(query, {
+  const planIds = new Set(planSteps.map((s) => String(s._id)));
+  const movingIds = moving.filter((w) => !planIds.has(String(w._id))).map((w) => w._id);
+  const result = await WorkItem.updateMany({ ...query, _id: { $in: movingIds } }, {
     $set: {
       ownerId: targetPerson._id,
       assignedAt: new Date(),
@@ -1049,8 +1081,36 @@ export async function reassignSteps(sourcePersonId, { targetPersonId, workItemId
     },
   });
 
+  // One edit request per approved post for its unstarted steps.
+  const requested = [];
+  const failed = [];
+  const toRequest = planSteps.filter((s) => !isStepStarted(s));
+  if (toRequest.length) {
+    const { OWNER_FIELD_BY_STAGE } = await import('../calendar/planGrid.service.js');
+    const { requestRowCellsEdit } = await import('../calendar/editRequest.service.js');
+    const byPiece = new Map();
+    for (const s of toRequest) {
+      const k = String(s.contentPieceId);
+      if (!byPiece.has(k)) byPiece.set(k, []);
+      byPiece.get(k).push(s);
+    }
+    for (const [pieceId, steps] of byPiece) {
+      const cells = Object.fromEntries(steps.map((s) => [`${OWNER_FIELD_BY_STAGE[s.stageKey]}Id`, String(targetPerson._id)]));
+      try {
+        await requestRowCellsEdit(pieceId, cells, reasonText, actor, 'team_reassign');
+        requested.push({ rowId: pieceId, steps: steps.map((s) => String(s._id)) });
+      } catch (err) {
+        failed.push({ rowId: pieceId, steps: steps.map((s) => String(s._id)), message: err.message });
+      }
+    }
+  }
+
   return {
     reassignedCount: result.modifiedCount,
+    // Approved posts: edit requests sent to the approver, steps kept (started), requests refused.
+    editRequests: requested,
+    keptStarted: kept.map((s) => String(s._id)),
+    failedRequests: failed,
     targetPerson: {
       _id: targetPerson._id,
       name: targetPerson.name,

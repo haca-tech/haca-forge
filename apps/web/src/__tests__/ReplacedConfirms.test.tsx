@@ -140,16 +140,20 @@ describe('Replaced confirms: Cancel keeps things, Confirm acts', () => {
       );
     };
 
-    it('Skip step (admin / SM Manager)', async () => {
+    it('Skip step on an approved post: asks for a reason, then sends the skip request (SM Manager)', async () => {
       show(item({}));
       fireEvent.click(await screen.findByRole('button', { name: 'Skip step' }));
-      expect(await screen.findByRole('alertdialog', { name: 'Skip the Edit step?' })).toHaveTextContent('"Spring reel: Edit" will be marked as not needed.');
-      await cancel();
-      await noDialog();
+      const ask = await screen.findByRole('dialog', { name: 'Ask to skip the Edit step?' });
+      expect(ask).toHaveTextContent('"Spring reel: Edit" is on an approved post, so skipping it goes to the approver.');
+      fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: /Ask to skip/ })).not.toBeInTheDocument());
       expect(calls('/skip')).toHaveLength(0);
       fireEvent.click(screen.getByRole('button', { name: 'Skip step' }));
-      await confirmWith('Skip step');
+      const again = await screen.findByRole('dialog', { name: 'Ask to skip the Edit step?' });
+      fireEvent.change(within(again).getByRole('textbox'), { target: { value: 'Client sends the edit themselves' } });
+      fireEvent.click(within(again).getByRole('button', { name: 'Send for approval' }));
       await waitFor(() => expect(calls('/api/content-pieces/cp1/stages/w1/skip', 'PATCH')).toHaveLength(1));
+      expect(JSON.parse(calls('/api/content-pieces/cp1/stages/w1/skip', 'PATCH')[0][1].body)).toEqual({ isSkipped: true, reason: 'Client sends the edit themselves' });
     });
 
     it('Reopen step asks for an optional reason (was a browser prompt)', async () => {

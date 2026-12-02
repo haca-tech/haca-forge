@@ -1,6 +1,7 @@
-// Delete a plan row: SM Manager and Admin only. Unapproved rows are removed; an approved row
-// only while none of its steps has started (then its piece and unstarted steps go too, and
-// their owners are notified). Started work: 409, nothing removed. Disposable test DB.
+// Delete a plan row: SM Manager only. Unapproved rows are removed; an approved row is a delete
+// request (reason) the approver decides, only while none of its steps has started (then, on
+// approval, its piece and unstarted steps go too, and their owners are notified). Started
+// work: 409, nothing removed. Disposable test DB.
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -71,7 +72,15 @@ describe('Delete a plan row', () => {
     });
   }
 
-  const del = (plan, piece, who = 'sm') => request(app).delete(`/api/calendar-plans/${plan._id}/rows/${piece._id}`).set(as(who));
+  const del = (plan, piece, who = 'sm', reason) => request(app).delete(`/api/calendar-plans/${plan._id}/rows/${piece._id}`).set(as(who)).send(reason ? { reason } : {});
+  // An approved row: the SM Manager asks (with a reason); Admin (backup approver) approves.
+  const delApproved = async (plan, piece) => {
+    const asked = await del(plan, piece, 'sm', 'The client cancelled this post');
+    expect(asked.status).toBe(200);
+    expect(asked.body.data.editRequested).toBe(true);
+    expect(await state(piece)).toMatchObject({ piece: true });
+    return request(app).post(`/api/calendar-plans/${plan._id}/rows/${piece._id}/edit-request/decision`).set(as('admin')).send({ action: 'approve' });
+  };
   const state = async (piece) => ({
     piece: Boolean(await ContentPiece.exists({ _id: piece._id })),
     steps: await WorkItem.countDocuments({ contentPieceId: piece._id }),
@@ -134,7 +143,8 @@ describe('Delete a plan row', () => {
     // Approved rows stay editable (their steps follow the edit) and can be deleted until work starts.
     expect(grid.body.data.rows.find((r) => r.rowId === String(piece._id))).toMatchObject({ editable: true, deletable: true });
 
-    const res = await del(plan, piece, 'admin');
+    expect((await del(plan, piece)).body.error.code).toBe('REASON_REQUIRED');
+    const res = await delApproved(plan, piece);
     expect(res.status).toBe(200);
     expect(await state(piece)).toEqual({ piece: false, steps: 0 });
 
@@ -150,11 +160,11 @@ describe('Delete a plan row', () => {
     expect(ev.metadata).toMatchObject({ rowStatus: 'approved', deletedWorkItemsCount: 4 });
   });
 
-  it('the person deleting is not notified about their own step', async () => {
+  it('the person who asked for the delete is not notified about their own step', async () => {
     const plan = await makePlan();
     const piece = await makeRow(plan, 'approved');
     await makeStep(piece, 'Post', 1, 'sm');
-    expect((await del(plan, piece)).status).toBe(200);
+    expect((await delApproved(plan, piece)).status).toBe(200);
     expect(await notices('sm', piece)).toHaveLength(0);
   });
 
@@ -184,15 +194,15 @@ describe('Delete a plan row', () => {
     });
   }
 
-  it('role access: SM Manager and Admin delete; Marketing Head, Executive and team member get 403', async () => {
+  it('role access: SM Manager deletes; Admin, Creative Manager, Marketing Head and team member get 403', async () => {
     const plan = await makePlan();
-    for (const who of ['head', 'exec', 'worker']) {
+    for (const who of ['admin', 'head', 'exec', 'worker']) {
       const piece = await makeRow(plan, 'draft');
       const res = await del(plan, piece, who);
       expect(res.status, who).toBe(403);
       expect(await state(piece)).toEqual({ piece: true, steps: 0 });
     }
-    for (const who of ['sm', 'admin']) {
+    for (const who of ['sm']) {
       const piece = await makeRow(plan, 'draft');
       expect((await del(plan, piece, who)).status, who).toBe(200);
       expect(await state(piece)).toEqual({ piece: false, steps: 0 });

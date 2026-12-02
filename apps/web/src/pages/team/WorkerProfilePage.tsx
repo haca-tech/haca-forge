@@ -577,14 +577,28 @@ export const WorkerProfilePage: React.FC = () => {
       toast.error('Please select a target assignee');
       return;
     }
+    // Steps on approved plan posts move only by edit requests the approver decides: a reason.
+    const reason = await promptDialog({
+      title: 'Reason for moving these steps',
+      label: 'Steps on approved posts go to the approver as edit requests (started steps stay). Reason (the approver reads it):',
+      confirmLabel: 'Continue',
+      required: true,
+      validate: (v) => (v.trim().length < 10 ? 'Give a reason of at least 10 characters.' : null),
+    });
+    if (reason === null) return;
     try {
       setReassigning(true);
-      await apiFetch(`/api/team/${targetId}/reassign`, {
+      const res = await apiFetch<{ data: { reassignedCount: number; editRequests?: unknown[]; keptStarted?: unknown[]; failedRequests?: { message: string }[] } }>(`/api/team/${targetId}/reassign`, {
         method: 'POST',
-        body: JSON.stringify({ targetPersonId: targetAssigneeId }),
+        body: JSON.stringify({ targetPersonId: targetAssigneeId, reason: reason.trim() }),
       });
       setShowReassignModal(false);
-      toast.success('Active steps reassigned successfully');
+      const d = res?.data;
+      const parts = [`${d?.reassignedCount ?? 0} moved now`];
+      if (d?.editRequests?.length) parts.push(`${d.editRequests.length} approved ${d.editRequests.length === 1 ? 'post' : 'posts'} sent to the approver`);
+      if (d?.keptStarted?.length) parts.push(`${d.keptStarted.length} started ${d.keptStarted.length === 1 ? 'step' : 'steps'} kept`);
+      toast.success(`Steps: ${parts.join(', ')}.`);
+      if (d?.failedRequests?.length) toast.error(`${d.failedRequests.length} request(s) could not be sent: ${d.failedRequests[0].message}`);
       fetchBaseProfile();
     } catch (err: any) {
       toast.error(err?.message || 'Failed to reassign steps');

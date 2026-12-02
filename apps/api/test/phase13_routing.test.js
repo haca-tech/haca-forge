@@ -403,7 +403,12 @@ describe('Phase 13: approval routing by calendar and plan row Request changes', 
       );
       const v = await version(await WorkItem.findById(s._id));
       const before = await notes('growthLead');
-      expect((await as('sm').patch(`/api/calendar-plans/${planId}/calendar`, { calendar: 'ads' })).status).toBe(200);
+      // The plan has approved rows: the move is a request the SM calendar's approver decides.
+      const asked = await as('sm').patch(`/api/calendar-plans/${planId}/calendar`, { calendar: 'ads', reason: 'This campaign belongs to Ads' });
+      expect(asked.status).toBe(200);
+      expect(asked.body.data.editRequested).toBe(true);
+      expect((await WorkItem.findById(s._id).lean()).calendar).toBe('sm');
+      expect((await as('creativeLead').post(`/api/calendar-plans/${planId}/move-request/decision`, { action: 'approve' })).status).toBe(200);
       expect(await notes('growthLead')).toBeGreaterThan(before);
       expect((await WorkItem.findById(s._id).lean()).calendar).toBe('ads');
       const queue = (await as('growthLead').get('/api/submissions/review-queue')).body.data.map((q) => String(q._id));

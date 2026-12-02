@@ -34,12 +34,19 @@ describe('No self-approval of plans', () => {
   }, 60000);
   afterAll(cleanup, 60000);
 
+  // Only the SM Manager makes plans now; a plan "made by" someone else (older data, from before
+  // approvers stopped editing rows) is the SM Manager's plan with its maker set to that person.
   const planBy = async (who, month) => {
-    const saved = await request(app).post('/api/calendar-plans/grid/rows').set(tok(P[who])).send({ calendar: 'sm', month, rows: [{ clientKey: 'r', cells: { postingDate: `${month}-20`, topic: `PSA ${who}`, type: 'Static Post', brief: 'Self approval test.' } }] });
+    const saved = await request(app).post('/api/calendar-plans/grid/rows').set(tok(P.sm)).send({ calendar: 'sm', month, rows: [{ clientKey: 'r', cells: { postingDate: `${month}-20`, topic: `PSA ${who}`, type: 'Static Post', brief: 'Self approval test.' } }] });
     expect(saved.status, JSON.stringify(saved.body?.error || {})).toBe(201);
     const planId = saved.body.data.plan._id;
-    expect((await request(app).post(`/api/calendar-plans/${planId}/submit`).set(tok(P[who]))).status).toBe(200);
-    return { planId, rowId: saved.body.data.results[0].rowId };
+    const rowId = saved.body.data.results[0].rowId;
+    expect((await request(app).post(`/api/calendar-plans/${planId}/submit`).set(tok(P.sm))).status).toBe(200);
+    if (who !== 'sm') {
+      await CalendarPlan.updateOne({ _id: planId }, { $set: { createdById: P[who]._id } });
+      await ContentPiece.updateOne({ _id: rowId }, { $set: { createdById: P[who]._id, submittedById: P[who]._id } });
+    }
+    return { planId, rowId };
   };
 
   it('the rule is in the shared resolver', () => {

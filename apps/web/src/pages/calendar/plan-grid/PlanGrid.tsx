@@ -35,7 +35,7 @@ import { todayKey, deliverableTypeLabel } from '@mmp/shared';
 import { useAuth } from '../../../context/AuthContext';
 import { BAND_DOT, ownerOptionLabel, useTeamWorkload } from '../../../lib/workload';
 import { OWNER_FIELD_BY_STAGE, PLANNING_COLUMNS, PROGRESS_COLUMNS, SIMPLE_COLUMNS, STAGE_LABEL, stageForColumn, type PlanCol, type PlanColGroup } from './columns';
-import { STATUS_STAGE, rowCanBeDeleted, type GridCellInput, type GridData, type GridLine, type GridRow, type GridRowResult, type GridSaveResponse } from './types';
+import { EDIT_REASON_MIN, STATUS_STAGE, pendingEditBadge, rowCanBeDeleted, type GridCellInput, type GridData, type GridLine, type GridRow, type GridRowResult, type GridSaveResponse } from './types';
 
 const ROW_STATUS: Record<string, { tone: string; label: string }> = {
   draft: { tone: 'status-not-started', label: 'Draft' },
@@ -243,15 +243,14 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   // Creative Manager reviews rows; never edits planning fields (the API refuses those writes too).
   const canReview = Boolean(data?.permissions.canReview) && !data?.selectionRequired;
   const readOnly = Boolean(data?.permissions.readOnly); // executive
-  // Approved rows can be changed by the planners and by this calendar's approvers (their steps follow).
-  const canEditApproved = Boolean(data?.permissions.canEditApproved ?? data?.permissions.canEdit) && !data?.selectionRequired;
-  /** May this person change this line? Planners: any editable row. Approvers: approved rows only. */
+  /** May this person change this line (in row details)? The SM Manager only; approvers review. */
   const canEditLine = (l: GridLine | null | undefined): boolean => {
     if (!l) return canEdit;
     if (l.saved && !l.saved.editable) return false;
-    if (canEdit) return true;
-    return canEditApproved && l.saved?.rowStatus === 'approved';
+    return canEdit;
   };
+  /** Typed straight into a cell: not approved rows (their changes go to the approver with a reason, from row details). */
+  const canInlineEdit = (l: GridLine | null | undefined): boolean => canEditLine(l) && l?.saved?.rowStatus !== 'approved';
   // Load figures for the owner pickers only when this person can pick owners (not read-only viewers).
   const teamWorkload = useTeamWorkload(canEdit);
   const people = data?.people || [];
@@ -465,8 +464,13 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const layout = useMemo(() => gridLayout(isCompact, canReview, canEdit, view === 'simple'), [isCompact, canReview, canEdit, view]);
   const [onlyWaiting, setOnlyWaiting] = useState<boolean | null>(null);
   const showOnlyWaiting = onlyWaiting ?? canReview;
+  /** Waiting on the approver: a submitted row, or an approved row's edit request. */
+  const waitsForReview = (row: GridRow | null | undefined) => row?.rowStatus === 'submitted' || row?.pendingEdit?.status === 'pending';
   const reviewMode = canReview && reviewLayout === 'list';
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  // An approved row's delete is a request: its reason.
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deleteReasonError, setDeleteReasonError] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<null | { kind: 'approveAll' } | { kind: 'planChanges' } | { kind: 'deleteRow'; key: string } | { kind: 'discardCopy' }>(null);
   // Bumped after a suggestion is applied, so the open row panel re-reads the saved row.
   const [panelVersion, setPanelVersion] = useState(0);
@@ -583,7 +587,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
 
   /** Save one or more cells of a line. New lines save once date, topic and type are there. */
   const commit = async (staleLine: GridLine, cells: GridCellInput) => {
-    if (!canEditLine(staleLine)) return false;
+    if (!canInlineEdit(staleLine)) return false;
     // Read the latest version of the line: quick edits can arrive before a re-render.
     const line = linesRef.current.find((l) => l.key === staleLine.key) || staleLine;
     let toSend: GridCellInput = cells;
@@ -924,16 +928,72 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     canReview && !ownWaiting && submittedMonthly.length > 0 && lines.every((l) => !l.saved || isIndividual(l) || l.saved.rowStatus === 'submitted' || l.saved.rowStatus === 'approved');
 
   const panelLine = lines.find((l) => l.key === panelKey) || null;
-  const savePanel = async (cells: GridCellInput) => {
+  const savePanel = async (cells: GridCellInput, reason?: string) => {
     if (!panelLine) return;
     if (Object.keys(cells).length === 0) {
       setPanelKey(null);
       return;
     }
     setPanelSaving(true);
-    const ok = await commit(panelLine, cells);
+    const ok = panelLine.saved?.rowStatus === 'approved' ? await requestEdit(panelLine, cells, reason || '') : await commit(panelLine, cells);
     setPanelSaving(false);
     if (ok) setPanelKey(null);
+  };
+  /** SM Manager: a change to an approved row goes to the approver as a request (nothing changes yet). */
+  const requestEdit = async (line: GridLine, cells: GridCellInput, reason: string) => {
+    try {
+      const res = await send({ rows: [{ clientKey: line.key, rowId: line.rowId, cells }], reason });
+      const r = res.results[0];
+      if (r?.status === 'edit_requested' || r?.status === 'unchanged') {
+        if (r.row) setLines((prev) => withTrailingBlank(prev.map((l) => (l.key === line.key ? savedLine(r.row!) : l))));
+        setNotice({
+          tone: 'ok',
+          text: r.status === 'unchanged' ? 'Nothing changed.' : `Edit request for "${line.saved?.topic}" sent to the approver. The post and its steps stay as they are until it is approved.`,
+        });
+        return true;
+      }
+      applyResults(res.results, { [line.key]: cells });
+      return false;
+    } catch (err) {
+      reportError(err);
+      return false;
+    }
+  };
+  /** Approver: approve or request changes on an approved row's edit request. */
+  const decidePanelEdit = async (action: 'approve' | 'request_changes', comment?: string) => {
+    const pid = planOf(panelLine);
+    if (!panelLine?.rowId || !pid) return;
+    setPanelSaving(true);
+    try {
+      await apiFetch(`/api/calendar-plans/${pid}/rows/${panelLine.rowId}/edit-request/decision`, { method: 'POST', body: JSON.stringify({ action, comment }) });
+      setNotice({
+        tone: 'ok',
+        text: action === 'approve' ? `Edit request on "${panelLine.saved?.topic}" approved. The post and its steps were updated.` : `Sent the edit request on "${panelLine.saved?.topic}" back with your note.`,
+      });
+      setPanelKey(null);
+      await load(keepUnsaved());
+      onChanged?.();
+    } catch (err) {
+      reportError(err);
+    } finally {
+      setPanelSaving(false);
+    }
+  };
+  /** SM Manager: withdraw the open edit request. */
+  const withdrawPanelEdit = async () => {
+    const pid = planOf(panelLine);
+    if (!panelLine?.rowId || !pid) return;
+    setPanelSaving(true);
+    try {
+      await apiFetch(`/api/calendar-plans/${pid}/rows/${panelLine.rowId}/edit-request`, { method: 'DELETE' });
+      setNotice({ tone: 'ok', text: `Edit request on "${panelLine.saved?.topic}" withdrawn.` });
+      await load(keepUnsaved());
+      setPanelVersion((v) => v + 1);
+    } catch (err) {
+      reportError(err);
+    } finally {
+      setPanelSaving(false);
+    }
   };
   const submitPanelRow = async () => {
     const pid = planOf(panelLine);
@@ -986,10 +1046,17 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     const target = lines.find((l) => l.key === key);
     const pid = planOf(target);
     if (!target?.rowId || !pid) return;
+    const approved = target.saved?.rowStatus === 'approved';
+    if (approved && deleteReason.trim().length < EDIT_REASON_MIN) {
+      setDeleteReasonError(`Give a reason of at least ${EDIT_REASON_MIN} characters.`);
+      return;
+    }
     setConfirm(null);
     setPanelSaving(true);
     try {
-      await apiFetch(`/api/calendar-plans/${pid}/rows/${target.rowId}`, { method: 'DELETE' });
+      await apiFetch(`/api/calendar-plans/${pid}/rows/${target.rowId}`, { method: 'DELETE', ...(approved ? { body: JSON.stringify({ reason: deleteReason.trim() }) } : {}) });
+      if (approved) setNotice({ tone: 'ok', text: `Delete request for "${target.saved?.topic}" sent to the approver. The post stays until it is approved.` });
+      setDeleteReason('');
       if (panelKey === key) setPanelKey(null);
       await load(keepUnsaved());
       onChanged?.();
@@ -1047,7 +1114,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     const stage = stageForColumn(col, stages);
     const id = `cell-${line.key}-${key}`;
     const label = `${col.header}, row ${idx + 1}${line.saved ? `, ${line.saved.topic}` : ''}`;
-    const locked = !canEditLine(line);
+    const locked = !canInlineEdit(line);
     const err =
       col.kind === 'owner' && stage
         ? errorFor(line, ...new Set([OWNER_FIELD_BY_STAGE[stage], `${OWNER_FIELD_BY_STAGE[stage]}Id`, String(col.key), `${col.key}Id`]))
@@ -1765,7 +1832,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
           {lines.map((line, idx) => {
             if (isBlank(line)) return null;
             if (hiddenByFilter(line)) return null;
-            if (showOnlyWaiting && line.saved?.rowStatus !== 'submitted') return null;
+            if (showOnlyWaiting && !waitsForReview(line.saved)) return null;
             const row = line.saved;
             const status = row ? ROW_STATUS[row.rowStatus] : null;
             const steps = row
@@ -1776,7 +1843,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
               : [];
             const errs = Object.entries(errorsOf(line));
             const attention = attentionOf(row);
-            const verb = canReview && row?.rowStatus === 'submitted' && !row?.ownRow ? 'Review row' : canEditLine(line) ? 'Edit row' : 'View row';
+            const verb = canReview && row?.rowStatus === 'submitted' && !row?.ownRow ? 'Review row' : canReview && row?.pendingEdit?.status === 'pending' ? 'Review edit' : canEditLine(line) ? 'Edit row' : 'View row';
             return (
               <li key={line.key} className="glass-card rounded-ui-card p-4 space-y-2">
                 <div className="flex items-start justify-between gap-2">
@@ -1791,6 +1858,9 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                     <span className={`status-chip ${status.tone} text-[11px] shrink-0`}>{status.label}</span>
                   ) : (
                     <span className={`status-chip ${wcBadge(line).tone} text-[11px] shrink-0`}>{wcBadge(line).label}</span>
+                  )}
+                  {pendingEditBadge(row) && (
+                    <span className={`status-chip ${pendingEditBadge(row)!.tone} text-[11px] shrink-0`} data-testid="pending-edit-badge">{pendingEditBadge(row)!.label}</span>
                   )}
                 </div>
                 {steps.length > 0 && (
@@ -1834,7 +1904,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
               </li>
             );
           })}
-          {!loading && lines.every((l) => isBlank(l) || (showOnlyWaiting && l.saved?.rowStatus !== 'submitted')) && (
+          {!loading && lines.every((l) => isBlank(l) || (showOnlyWaiting && !waitsForReview(l.saved))) && (
             <li className="text-sm text-ui-muted">{showOnlyWaiting ? 'No rows are waiting for review.' : 'No rows yet.'}</li>
           )}
         </ul>
@@ -1907,7 +1977,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                   const blank = isBlank(line);
                   if (!line.saved && blank && !canEdit) return null;
                   if (!blank && hiddenByFilter(line)) return null;
-                  if (showOnlyWaiting && line.saved?.rowStatus !== 'submitted') return null;
+                  if (showOnlyWaiting && !waitsForReview(line.saved)) return null;
                   const attention = attentionOf(line.saved);
                   return (
                     <tr key={line.key} className={saving ? 'opacity-70' : undefined}>
@@ -1937,6 +2007,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                             <span className="sr-only">
                               {blank ? 'New row' : `Row ${idx + 1}: ${line.saved?.topic || String(line.draft.topic || 'unsaved row')}`}
                               {status ? `, ${status.label}` : !blank ? `, ${wcBadge(line).label}` : ''}
+                              {pendingEditBadge(line.saved) ? `, ${pendingEditBadge(line.saved)!.label}` : ''}
                               {line.saved?.planKind === 'individual' ? ', Individual work' : ''}
                               {attention.length > 0 ? `, Needs attention: ${attention.join(', ')}` : ''}
                             </span>
@@ -1961,6 +2032,9 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                               {isCompact && <span className="sr-only">{wcBadge(line).label}</span>}
                             </span>
                           ) : null}
+                          {pendingEditBadge(line.saved) && (
+                            <span className={`status-chip ${pendingEditBadge(line.saved)!.tone} text-[11px]`} data-testid="pending-edit-badge">{pendingEditBadge(line.saved)!.label}</span>
+                          )}
                           {line.saved?.planKind === 'individual' && (
                             <span className="status-chip status-not-started text-[11px]" title={`Individual work${line.saved.planCode ? ` · ${line.saved.planCode}` : ''}`}>
                               {isCompact ? (
@@ -2043,6 +2117,9 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                               ) : (
                                 <span className="text-[13px] text-ui-muted">New</span>
                               )}
+                              {pendingEditBadge(line.saved) && (
+                                <span className={`status-chip ${pendingEditBadge(line.saved)!.tone} text-[11px]`} data-testid="pending-edit-badge">{pendingEditBadge(line.saved)!.label}</span>
+                              )}
 {line.saved?.planKind === 'individual' && (
                                 <span className="status-chip status-not-started text-[11px]" title={`Individual work${line.saved.planCode ? ` · ${line.saved.planCode}` : ''}: edited in its own form; review it here.`}>
                                   Individual
@@ -2124,6 +2201,9 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
           onDelete={() => panelLine && setConfirm({ kind: 'deleteRow', key: panelLine.key })}
           onSubmitRow={submitPanelRow}
           onReview={reviewPanelRow}
+          onDecideEdit={decidePanelEdit}
+          onWithdrawEdit={withdrawPanelEdit}
+          viewerId={userId}
           onApplySuggestion={applyPanelSuggestion}
           onClose={() => setPanelKey(null)}
         />
@@ -2144,7 +2224,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       {confirm?.kind === 'approveAll' && (
         <PlanGridConfirmDialog
           title="Approve the whole plan?"
-          message={`All ${submittedMonthly.length} submitted ${submittedMonthly.length === 1 ? 'row' : 'rows'} of ${plan?.code || 'this plan'} will be approved and their steps created. Approved rows can still be edited; their steps follow the change.${submittedLines.length > submittedMonthly.length ? ' Individual work is decided row by row.' : ''}`}
+          message={`All ${submittedMonthly.length} submitted ${submittedMonthly.length === 1 ? 'row' : 'rows'} of ${plan?.code || 'this plan'} will be approved and their steps created. Later changes to approved rows come back to you as edit requests.${submittedLines.length > submittedMonthly.length ? ' Individual work is decided row by row.' : ''}`}
           confirmLabel="Approve whole plan"
           isBusy={reviewBusy}
           onCancel={() => setConfirm(null)}
@@ -2170,13 +2250,43 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         const target = lines.find((l) => l.key === confirm.key)?.saved;
         if (!target) return null;
         const approved = target.rowStatus === 'approved';
+        const close = () => {
+          setConfirm(null);
+          setDeleteReason('');
+          setDeleteReasonError(null);
+        };
         return (
           <PlanGridConfirmDialog
-            title="Delete this row?"
-            message={`${formatGridDate(target.postingDate)}: "${target.topic}" will be removed from this plan.${approved ? ' None of its steps has started; they will be removed too, and their owners told. The Creative Manager, Marketing Growth Manager, Marketing Head, Production Head and Admin are also told that an approved post was removed.' : ''}`}
-            confirmLabel="Delete row"
+            title={approved ? 'Ask to delete this approved post?' : 'Delete this row?'}
+            message={
+              approved ? (
+                <div className="space-y-3">
+                  <p>
+                    {formatGridDate(target.postingDate)}: "{target.topic}" is approved, so deleting it goes to the approver. It stays in the plan until they approve. Then its steps are removed, their owners are told, and every head is told an approved post was removed.
+                  </p>
+                  <div className="space-y-1">
+                    <label htmlFor="delete-reason" className="block text-xs font-semibold text-ui-text">Reason (the approver reads it)</label>
+                    <textarea
+                      id="delete-reason"
+                      className="ui-input ui-textarea w-full min-h-[72px]"
+                      value={deleteReason}
+                      aria-invalid={deleteReasonError ? true : undefined}
+                      aria-describedby={deleteReasonError ? 'delete-reason-error' : undefined}
+                      onChange={(e) => {
+                        setDeleteReason(e.target.value);
+                        setDeleteReasonError(null);
+                      }}
+                    />
+                    {deleteReasonError && <p id="delete-reason-error" className="text-xs text-ui-ink status-tint status-changes rounded-ui-control px-2 py-1">{deleteReasonError}</p>}
+                  </div>
+                </div>
+              ) : (
+                `${formatGridDate(target.postingDate)}: "${target.topic}" will be removed from this plan.`
+              )
+            }
+            confirmLabel={approved ? 'Send delete request' : 'Delete row'}
             isBusy={panelSaving}
-            onCancel={() => setConfirm(null)}
+            onCancel={close}
             onConfirm={() => deleteRowConfirmed(confirm.key)}
           />
         );

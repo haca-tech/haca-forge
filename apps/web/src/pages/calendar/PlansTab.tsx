@@ -21,7 +21,7 @@ import {
 import { CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey, workflowOptionsFor, defaultWorkflowFor, workflowFlags, ROW_WORKFLOW_LABELS, type RowWorkflow } from '@mmp/shared';
 import { Avatar } from '../../components/Avatar';
 import { type StepLineState, calculateDueDateString, getExpectedStepDefs, buildDefaultSteps, applyAutofill, applyPostingDateChange, applyTypeChange, setStepDueDate, setStepOwner, validateRowSteps } from './planRowSteps';
-import { confirmDialog, toast } from '../../lib/uiFeedback';
+import { confirmDialog, promptDialog, toast } from '../../lib/uiFeedback';
 import { useAccess } from '../../lib/access';
 
 import { DataLoader } from '../../components/DataLoader';
@@ -67,12 +67,16 @@ interface PlanRow {
   remarks?: string;
   rowStatus: RowStatus;
   reviewComment?: string;
+  /** An approved row's open edit request (the SM Manager's change, waiting for the approver). */
+  pendingEdit?: { status: 'pending' | 'changes_requested' | 'applying'; kind?: 'edit' | 'delete'; reason?: string; comment?: string | null } | null;
   stagesGenerated?: boolean;
   stagePlan?: StagePlanPreviewItem[];
 }
 
 interface CalendarPlan {
   _id: string;
+  /** The SM Manager's request to move this plan (it has approved rows) to another calendar. */
+  pendingMove?: { status: 'pending' | 'changes_requested' | 'applying'; calendar: string; reason: string; comment?: string | null } | null;
   code: string;
   title: string;
   kind: 'monthly' | 'individual' | 'project';
@@ -134,6 +138,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   // Plan row review is the Creative Manager's alone (PG-3); admin keeps planning and every other permission.
   const isCreativeHead = access.can('calendar.approve') && !access.isSuperuser;
   const isSMManager = access.can('calendar.plan');
+  // Edits plan rows: the SM Manager only. Approvers and Admin approve or request changes.
+  const editsPlanRows = isSMManager && !access.can('calendar.approve');
   const isAdmin = access.isSuperuser;
   // Owner options show each person's load (band dot, "N due this week").
   const teamWorkload = useTeamWorkload(isSMManager || isCreativeHead);
@@ -219,6 +225,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const [editingRowComment, setEditingRowComment] = useState<string | null>(null);
   /** The row being edited is approved: saving also updates its steps. */
   const [editingRowApproved, setEditingRowApproved] = useState(false);
+  // An approved row's change is an edit request: its reason (the approver reads it).
+  const [editReason, setEditReason] = useState('');
 
   // Creative Manager Review State
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
@@ -346,6 +354,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const handleOpenEditModal = (row: PlanRow) => {
     setEditingRowId(row._id);
     setEditingRowApproved(row.rowStatus === 'approved');
+    setEditReason('');
     setEditingRowComment(row.reviewComment || null);
     setRowTopic(row.topic);
     const postDateStr = row.postingDate ? row.postingDate.substring(0, 10) : '';
@@ -512,18 +521,65 @@ export const PlansTab: React.FC<PlansTabProps> = ({
 
   const handleMoveCalendar = async (newCal: CalendarKey) => {
     if (!selectedPlan) return;
+    // A plan with approved rows moves only when its approver approves the request.
+    const hasApproved = (selectedPlan.rows || []).some((r) => r.rowStatus === 'approved');
+    let reason: string | null = null;
+    if (hasApproved) {
+      reason = await promptDialog({
+        title: 'Ask to move this approved plan?',
+        label: 'This plan has approved rows, so the move goes to its approver. Reason (the approver reads it):',
+        confirmLabel: 'Send move request',
+        required: true,
+        validate: (v) => (v.trim().length < 10 ? 'Give a reason of at least 10 characters.' : null),
+      });
+      if (reason === null) return;
+    }
     setIsMovingCalendar(true);
     try {
       await apiFetch(`/api/calendar-plans/${selectedPlan._id}/calendar`, {
         method: 'PATCH',
-        body: JSON.stringify({ calendar: newCal }),
+        body: JSON.stringify({ calendar: newCal, ...(reason ? { reason: reason.trim() } : {}) }),
       });
+      if (hasApproved) toast.success('Move request sent to the approver. The plan stays where it is until it is approved.');
       await fetchPlanDetails(selectedPlan._id);
       await fetchPlans();
     } catch (err: any) {
       toast.error(err.message || 'Failed to move plan to another calendar');
     } finally {
       setIsMovingCalendar(false);
+    }
+  };
+
+  /** Approver: decide the SM Manager's request to move this plan. */
+  const handleDecideMove = async (action: 'approve' | 'request_changes') => {
+    if (!selectedPlan) return;
+    let comment: string | null = null;
+    if (action === 'request_changes') {
+      comment = await promptDialog({
+        title: 'Request changes on the move?',
+        label: 'What should change (the SM Manager reads it):',
+        confirmLabel: 'Request changes',
+        required: true,
+        validate: (v) => (v.trim() ? null : 'Say what should change.'),
+      });
+      if (comment === null) return;
+    }
+    try {
+      await apiFetch(`/api/calendar-plans/${selectedPlan._id}/move-request/decision`, { method: 'POST', body: JSON.stringify({ action, ...(comment ? { comment: comment.trim() } : {}) }) });
+      toast.success(action === 'approve' ? 'Plan moved.' : 'Move request sent back.');
+      await fetchPlanDetails(selectedPlan._id);
+      await fetchPlans();
+    } catch (err: any) {
+      toast.error(err.message || 'Could not decide the move request');
+    }
+  };
+  const handleWithdrawMove = async () => {
+    if (!selectedPlan) return;
+    try {
+      await apiFetch(`/api/calendar-plans/${selectedPlan._id}/move-request`, { method: 'DELETE' });
+      await fetchPlanDetails(selectedPlan._id);
+    } catch (err: any) {
+      toast.error(err.message || 'Could not withdraw the move request');
     }
   };
 
@@ -674,7 +730,13 @@ export const PlansTab: React.FC<PlansTabProps> = ({
           : s.ownerReason || '',
     }));
 
+    if (editingRowId && editingRowApproved && editReason.trim().length < 10) {
+      toast.error('Give a reason of at least 10 characters for this change. The approver reads it.');
+      return;
+    }
+
     const payload = {
+      ...(editingRowId && editingRowApproved ? { reason: editReason.trim() } : {}),
       topic: rowTopic.trim(),
       postingDate: rowPostingDate,
       contentType: rowType,
@@ -695,6 +757,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
           method: 'PATCH',
           body: JSON.stringify(payload),
         });
+        if (editingRowApproved) toast.success('Edit request sent to the approver. The row and its steps stay as they are until it is approved.');
       } else {
         await apiFetch(`/api/calendar-plans/${selectedPlan._id}/rows`, {
           method: 'POST',
@@ -809,12 +872,26 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   // Delete Row
   const handleDeleteRow = async (rowId: string) => {
     if (!selectedPlan) return;
-    const rowName = selectedPlan.rows?.find((r) => r._id === rowId)?.topic || 'this row';
-    if (!(await confirmDialog({ title: `Delete "${rowName}"?`, message: 'The row is removed from the plan.', confirmLabel: 'Delete row', danger: true }))) return;
+    const target = selectedPlan.rows?.find((r) => r._id === rowId);
+    const rowName = target?.topic || 'this row';
+    // An approved row: a delete request with a reason, decided by the approver.
+    let reason: string | null = null;
+    if (target?.rowStatus === 'approved') {
+      reason = await promptDialog({
+        title: `Ask to delete "${rowName}"?`,
+        label: 'This row is approved, so deleting it goes to the approver. Reason (the approver reads it):',
+        confirmLabel: 'Send delete request',
+        required: true,
+        validate: (v) => (v.trim().length < 10 ? 'Give a reason of at least 10 characters.' : null),
+      });
+      if (reason === null) return;
+    } else if (!(await confirmDialog({ title: `Delete "${rowName}"?`, message: 'The row is removed from the plan.', confirmLabel: 'Delete row', danger: true }))) return;
     try {
       await apiFetch(`/api/calendar-plans/${selectedPlan._id}/rows/${rowId}`, {
         method: 'DELETE',
+        ...(reason ? { body: JSON.stringify({ reason: reason.trim() }) } : {}),
       });
+      if (reason) toast.success('Delete request sent to the approver.');
       await fetchPlans();
       await fetchPlanDetails(selectedPlan._id);
     } catch (err: any) {
@@ -1061,7 +1138,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                         <Edit2 className="w-3.5 h-3.5" />
                       </button>
                     )}
-                    {isSMManager &&
+                    {editsPlanRows &&
                       selectedPlan.hasStartedWork === false && (
                         <button
                           onClick={() => handleDeletePlan(selectedPlan._id)}
@@ -1171,7 +1248,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
               {!isExecutive && !isMonthlyPlan && (
                 <div className="mt-4 pt-3 border-t border-ui-line flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
-                    {isSMManager && !isMonthlyPlan && selectedPlan.status !== 'Approved' && (
+                    {editsPlanRows && !isMonthlyPlan && selectedPlan.status !== 'Approved' && (
                       <button
                         onClick={handleOpenAddRowModal}
                         className="ui-btn ui-btn-secondary h-11"
@@ -1218,6 +1295,27 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                   </div>
 
                   {/* Creative Manager Review Controls */}
+                  {selectedPlan.pendingMove && (
+                    <div className="glass-card rounded-ui-card p-3 space-y-2" data-testid="plans-pending-move">
+                      <p className="text-sm text-ui-ink">
+                        <span className="font-semibold">{selectedPlan.pendingMove.status === 'changes_requested' ? 'Move request: changes requested' : 'Move request waiting for approval'}</span>
+                        {` · to ${selectedPlan.pendingMove.calendar}`}
+                      </p>
+                      <p className="text-sm text-ui-text whitespace-pre-wrap">Reason: {selectedPlan.pendingMove.reason}</p>
+                      {selectedPlan.pendingMove.comment && <p className="text-sm text-ui-text whitespace-pre-wrap">Approver: {selectedPlan.pendingMove.comment}</p>}
+                      <div className="flex flex-wrap gap-2">
+                        {isRowReviewer && selectedPlan.pendingMove.status === 'pending' && (
+                          <>
+                            <button type="button" className="ui-btn ui-btn-primary h-11" onClick={() => handleDecideMove('approve')}>Approve move</button>
+                            <button type="button" className="ui-btn ui-btn-secondary h-11" onClick={() => handleDecideMove('request_changes')}>Request changes</button>
+                          </>
+                        )}
+                        {editsPlanRows && selectedPlan.pendingMove.status !== 'applying' && (
+                          <button type="button" className="ui-btn ui-btn-secondary h-11" onClick={handleWithdrawMove}>Withdraw request</button>
+                        )}
+                      </div>
+                    </div>
+                  )}
                   {isRowReviewer && !isMonthlyPlan && (selectedPlan.status === 'Submitted' || (selectedPlan.rows || []).some(r => r.rowStatus === 'submitted')) && (
                     <div className="flex items-center gap-2 flex-wrap bg-amber-50/70 p-2 rounded-xl border border-amber-200/70">
                       <span className="text-[11px] font-bold text-amber-900 mr-1 flex items-center gap-1">
@@ -1442,19 +1540,24 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                             </td>
                             {!isExecutive && !isMonthlyPlan && (
                               <td className="p-3 text-right whitespace-nowrap">
-                                {row.rowStatus === 'approved' && (isSMManager || isRowReviewer) && (
-                                  <div className="flex items-center justify-end gap-1.5">
+                                {row.rowStatus === 'approved' && row.pendingEdit && (
+                                  <span className={`status-chip ${row.pendingEdit.status === 'changes_requested' ? 'status-changes' : 'status-waiting'} text-[11px] mr-1.5`} data-testid="plans-pending-edit-badge">
+                                    {row.pendingEdit.status === 'changes_requested' ? 'Edit changes requested' : row.pendingEdit.kind === 'delete' ? 'Delete waiting for approval' : 'Edit waiting for approval'}
+                                  </span>
+                                )}
+                                {row.rowStatus === 'approved' && editsPlanRows && (
+                                  <div className="inline-flex items-center justify-end gap-1.5">
                                     <button
                                       onClick={() => handleOpenEditModal(row)}
                                       className="ui-icon-btn"
-                                      title="Edit approved row (its steps follow the change)"
-                                      aria-label="Edit approved row"
+                                      title="Request an edit to this approved row (the approver decides it)"
+                                      aria-label="Request an edit to this approved row"
                                     >
                                       <Edit2 className="w-3.5 h-3.5" />
                                     </button>
                                   </div>
                                 )}
-                                {(row.rowStatus === 'draft' || row.rowStatus === 'changes_requested') && (
+                                {editsPlanRows && (row.rowStatus === 'draft' || row.rowStatus === 'changes_requested') && (
                                   <div className="flex items-center justify-end gap-1.5">
                                     {row.rowStatus === 'changes_requested' ? (
                                       <>
@@ -1849,7 +1952,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                   ? editingRowComment
                     ? 'Rework Deliverable Row'
                     : editingRowApproved
-                      ? 'Edit Approved Row'
+                      ? 'Request an Edit to an Approved Row'
                       : 'Edit Plan Row'
                   : 'Add Row to Plan'}
               </h3>
@@ -1877,9 +1980,13 @@ export const PlansTab: React.FC<PlansTabProps> = ({
             )}
 
             {editingRowId && editingRowApproved && (
-              <p className="mt-3 rounded-xl border border-ui-line bg-ui-canvas p-3 text-xs text-ui-text" data-testid="plans-approved-edit-note">
-                This row is approved and its steps exist. Saving updates them and tells their owners. Finished steps keep their owner and deadline, and the type or workflow can change only before any step starts.
-              </p>
+              <div className="mt-3 space-y-2 rounded-xl border border-ui-line bg-ui-canvas p-3" data-testid="plans-approved-edit-note">
+                <p className="text-xs text-ui-text">
+                  This row is approved. Your changes go to the approver as an edit request; the row and its steps stay as they are until it is approved. Started steps keep their owner and deadline, and the type or workflow can change only before any step starts.
+                </p>
+                <label htmlFor="plans-edit-reason" className="text-xs font-bold text-slate-700 block">Reason for the change</label>
+                <textarea id="plans-edit-reason" className="ui-input ui-textarea w-full min-h-[64px]" value={editReason} onChange={(e) => setEditReason(e.target.value)} />
+              </div>
             )}
 
             <form onSubmit={handleSaveRow} className="py-4 space-y-3.5">

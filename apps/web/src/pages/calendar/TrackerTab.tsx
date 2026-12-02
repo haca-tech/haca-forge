@@ -21,7 +21,7 @@ import {
   type TrackerFilters,
   type TrackerPiece,
 } from './tracker/trackerModel';
-import { toast } from '../../lib/uiFeedback';
+import { promptDialog, toast } from '../../lib/uiFeedback';
 import { useAccess } from '../../lib/access';
 
 import { DataLoader } from '../../components/DataLoader';
@@ -229,10 +229,29 @@ export const TrackerTab: React.FC<{ selectedCalendar?: string }> = () => {
         })
         .filter((a) => a.assigneeId !== undefined);
 
-      await apiFetch('/api/content-pieces/assign', {
-        method: 'POST',
-        body: JSON.stringify({ assignments }),
+      // Changing a step's current owner on an approved post is an edit request with a reason.
+      const changesOwner = assignments.some((a) => {
+        const cur = recommendations.find((r) => r.workItemId === a.workItemId)?.currentOwner;
+        const curId = cur ? String((cur as { _id?: string })._id || cur) : '';
+        return curId && curId !== a.assigneeId;
       });
+      let reason: string | null = null;
+      if (changesOwner) {
+        reason = await promptDialog({
+        title: 'Send the owner change for approval?',
+        label: 'This post is approved, so the change goes to the approver. Reason (the approver reads it):',
+        confirmLabel: 'Send for approval',
+        required: true,
+        validate: (v) => (v.trim().length < 10 ? 'Give a reason of at least 10 characters.' : null),
+      });
+        if (reason === null) return;
+      }
+
+      const res = await apiFetch<{ data: { editRequested?: boolean }[] }>('/api/content-pieces/assign', {
+        method: 'POST',
+        body: JSON.stringify({ assignments: assignments.map((a) => (reason ? { ...a, reason: reason.trim() } : a)) }),
+      });
+      if (res?.data?.some((r) => r?.editRequested)) toast.success('Owner change sent to the approver. The step keeps its owner until it is approved.');
 
       setSelectedPieceForAssign(null);
       await fetchTrackerData();
@@ -246,6 +265,15 @@ export const TrackerTab: React.FC<{ selectedCalendar?: string }> = () => {
   // Reschedule Final Date Submit
   const handleSaveReschedule = async () => {
     if (!selectedPieceForReschedule || !newPostingDate) return;
+    // Tracker posts are approved: a new date is an edit request with a reason.
+    const reason = await promptDialog({
+        title: 'Send the new publish date for approval?',
+        label: 'This post is approved, so the change goes to the approver. Reason (the approver reads it):',
+        confirmLabel: 'Send for approval',
+        required: true,
+        validate: (v) => (v.trim().length < 10 ? 'Give a reason of at least 10 characters.' : null),
+      });
+    if (reason === null) return;
     setIsRescheduling(true);
 
     try {
@@ -254,8 +282,10 @@ export const TrackerTab: React.FC<{ selectedCalendar?: string }> = () => {
         body: JSON.stringify({
           postingDate: newPostingDate,
           shiftUnstartedStages: shiftUnstarted,
+          reason: reason.trim(),
         }),
       });
+      toast.success('New publish date sent to the approver. The post keeps its date until it is approved.');
 
       setSelectedPieceForReschedule(null);
       await fetchTrackerData();
@@ -269,11 +299,20 @@ export const TrackerTab: React.FC<{ selectedCalendar?: string }> = () => {
   // Skip or Restore a stage
   const handleToggleSkipStage = async (pieceId: string, stageId: string, currentSkipped: boolean) => {
     if (isExecutive) return;
+    const reason = await promptDialog({
+        title: currentSkipped ? 'Ask to restore this step?' : 'Ask to skip this step?',
+        label: 'This post is approved, so the change goes to the approver. Reason (the approver reads it):',
+        confirmLabel: 'Send for approval',
+        required: true,
+        validate: (v) => (v.trim().length < 10 ? 'Give a reason of at least 10 characters.' : null),
+      });
+    if (reason === null) return;
     try {
       await apiFetch(`/api/content-pieces/${pieceId}/stages/${stageId}/skip`, {
         method: 'PATCH',
-        body: JSON.stringify({ isSkipped: !currentSkipped }),
+        body: JSON.stringify({ isSkipped: !currentSkipped, reason: reason.trim() }),
       });
+      toast.success('Sent to the approver. The step stays as it is until it is approved.');
       await fetchTrackerData();
     } catch (err: any) {
       toast.error(err.message || 'Failed to update stage skip status');

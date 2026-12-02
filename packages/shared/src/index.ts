@@ -767,6 +767,23 @@ export const STAGE_FALLBACK_OUTPUT_KIND: Record<string, StepOutputKind> = {
 
 // Workspaces Upload Constants & Server-side Limits
 // ==========================================
+// Started steps (plan edit requests)
+// ==========================================
+
+/**
+ * A step has started once it has a start time or has left Not Started (In Progress, Feedback,
+ * Pending, Blocked, paused, finished...). Its owner, deadline and workflow are then locked for
+ * plan edits, for everyone.
+ */
+export function isStepStarted(step: { status?: string | null; startedAt?: unknown } | null | undefined): boolean {
+  if (!step) return false;
+  return Boolean(step.startedAt) || (step.status || "Not Started") !== "Not Started";
+}
+
+/** A plan edit request needs a reason of at least this many characters. */
+export const EDIT_REQUEST_REASON_MIN = 10;
+
+// ==========================================
 // Saved output links (Phase 5)
 // ==========================================
 // A step's output is either a file uploaded through the app or a Google Drive / Docs link.

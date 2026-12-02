@@ -205,11 +205,13 @@ describe('Review follow-up: low items', () => {
 
   it('7. the plan grid marks the rows the viewer added or submitted', async () => {
     const month = '2037-10';
-    const saved = await request(app).post('/api/calendar-plans/grid/rows').set(as('admin')).send({ calendar: 'sm', month, rows: [{ clientKey: 'a', cells: { postingDate: `${month}-10`, topic: `${TAG} admin row`, type: 'Static Post', brief: 'Added by the admin.', postingOwnerId: String(P.smA._id) } }] });
+    // Only the SM Manager adds rows; this row is the SM Manager's (smA).
+    const saved = await request(app).post('/api/calendar-plans/grid/rows').set(as('smA')).send({ calendar: 'sm', month, rows: [{ clientKey: 'a', cells: { postingDate: `${month}-10`, topic: `${TAG} SM row`, type: 'Static Post', brief: 'Added by the SM Manager.', postingOwnerId: String(P.smA._id) } }] });
     expect(saved.status).toBe(201);
     await CalendarPlan.updateOne({ _id: saved.body.data.plan._id }, { $set: { title: `${TAG} grid plan` } });
     const grid = (k) => request(app).get('/api/calendar-plans/grid').query({ calendar: 'sm', month }).set(as(k));
-    expect((await grid('admin')).body.data.rows.map((r) => r.ownRow)).toEqual([true]);
+    expect((await grid('smA')).body.data.rows.map((r) => r.ownRow)).toEqual([true]);
+    expect((await grid('admin')).body.data.rows.map((r) => r.ownRow)).toEqual([false]);
     expect((await grid('cl')).body.data.rows.map((r) => r.ownRow)).toEqual([false]);
   });
 

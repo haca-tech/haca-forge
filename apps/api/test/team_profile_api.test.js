@@ -467,21 +467,40 @@ describe('Team Directory and Worker Profile API Suite', () => {
   });
 
   describe('6. Reassign Steps Action', () => {
-    it('SM Manager can reassign steps from one worker to another', async () => {
+    it('SM Manager can reassign steps from one worker to another; a started step of an approved post stays', async () => {
       // Final fix M10: the target must be able to own the step (a Graphic Designer owns Design).
       await WorkItem.updateOne({ _id: workItem1._id }, { $set: { stageKey: 'Design' } });
-      const res = await request(app)
+      // workItem1 is In Progress on an approved post: its owner is locked (started work).
+      const started = await request(app)
         .post(`/api/team/${worker1._id}/reassign`)
         .set('Authorization', `Bearer ${smToken}`)
-        .send({
-          targetPersonId: worker2._id.toString(),
-          workItemIds: [workItem1._id.toString()],
-        });
-      expect(res.status).toBe(200);
-      expect(res.body.data.reassignedCount).toBe(1);
+        .send({ targetPersonId: worker2._id.toString(), workItemIds: [workItem1._id.toString()], reason: 'Worker is on leave this week' });
+      expect(started.status).toBe(409);
+      expect(started.body.error.code).toBe('STEP_STARTED');
+      expect((await WorkItem.findById(workItem1._id)).ownerId.toString()).toBe(worker1._id.toString());
 
-      const updated = await WorkItem.findById(workItem1._id);
-      expect(updated.ownerId.toString()).toBe(worker2._id.toString());
+      // A step outside any plan post moves at once.
+      const loose = await WorkItem.create({
+        title: 'TP Loose Design Step',
+        departmentId: dept._id,
+        ownerId: worker1._id,
+        stageKey: 'Design',
+        workType: 'Reel',
+        status: 'Not Started',
+        deadline: new Date(Date.now() + 3 * 86400000),
+        estimatedEffortHrs: 1,
+      });
+      try {
+        const res = await request(app)
+          .post(`/api/team/${worker1._id}/reassign`)
+          .set('Authorization', `Bearer ${smToken}`)
+          .send({ targetPersonId: worker2._id.toString(), workItemIds: [loose._id.toString()] });
+        expect(res.status).toBe(200);
+        expect(res.body.data.reassignedCount).toBe(1);
+        expect((await WorkItem.findById(loose._id)).ownerId.toString()).toBe(worker2._id.toString());
+      } finally {
+        await WorkItem.deleteOne({ _id: loose._id });
+      }
     });
   });
 });

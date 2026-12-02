@@ -4353,3 +4353,40 @@ All routes × 8 accounts (admin, SM Manager, Creative Manager, writer, two edito
 - New tests: `MobileShell.test.tsx` (drawer: dialog, backdrop, close on backdrop/button/Esc/navigation, scroll lock, outside the header; 44px header buttons; CSS contract for viewport, 16px fields, sheets, dvh, safe areas, tabs). No existing test assertion had to change.
 - Not done here: the real-device check on an iPhone (Safari) and an Android phone (Chrome). See `docs/UI.md` §7 for how to serve the app on the local network for it.
 - Not built: a separate "Filters" sheet. Filter bars wrap and fit at 360px, so the audit found nothing to fix there; a sheet can be added if the real-device check shows it is needed.
+
+---
+
+## Feature: Edit requests on approved plan rows (Status: COMPLETE on develop, 2026-12-02)
+
+Rule change: only the SM Manager edits plan rows. Approvers (Creative Manager, Marketing Growth Manager) and Admin approve or request changes; they never edit rows (this reverts the approver edit access added in `e5ae1dd`).
+
+### What changed
+- **One rule for who edits:** `editsPlans` = `calendar.plan` and not `calendar.approve` (`apps/api/src/lib/roleAccess.js`). Approvers and Admin get 403 on `POST grid/rows`, `PATCH :id/rows/:rowId`, add rows, delete rows, upload, save-ready, plan delete and plan move. Reads (grid, owner choices, history, plan) still work.
+- **Edit requests:** any change to an approved row is stored as `ContentPiece.pendingEdit`, with a required reason of at least 10 characters (`REASON_REQUIRED`). It is checked with the shared plan-row validator when sent. The row and its steps keep running unchanged until the calendar's approver decides.
+  - Approve: atomic claim, then re-check (stale baseline `EDIT_REQUEST_STALE`, started-work lock, validator), then apply through the existing code (reassign notices, deadline changes, replacing the steps).
+  - Request changes: comment required (`COMMENT_REQUIRED`); the SM Manager is notified (`row_edit_changes_requested`).
+  - The SM Manager can resubmit (pending again; approvers notified again with `row_edit_requested`) or withdraw.
+  - Row history records every step. Badges: "Edit waiting for approval" and "Edit changes requested".
+  - New module: `apps/api/src/modules/calendar/editRequest.service.js`.
+- **Started-work lock for everyone:** `isStepStarted` (shared) = `startedAt` set, or status is not `Not Started`. A started step's owner and deadline never change, the workflow cannot change once any step has started, and the publish date cannot move before a started step's deadline. This is checked when a request is sent and again at approval.
+- **No bypass:** these become requests for the SM Manager and return 403 for approvers and Admin:
+  - Tracker reassign, reschedule, deadline and skip; Tracker assign (when it changes an existing owner).
+  - Team reassign: one request per post; started steps are kept.
+  - Deleting an approved row (a delete request; refused while an edit request waits).
+  - Moving a plan with approved rows (`CalendarPlan.pendingMove`).
+- **Also closed:** `PATCH /api/work/:id` can no longer change the owner, deadline, skip or step fields of an approved post's step (SM Manager: `409 USE_PLAN_EDIT_REQUEST`; others: 403). Deleting a plan that has approved rows is refused (`PLAN_HAS_APPROVED_ROWS`).
+- **Web:**
+  - Grid: approved rows are no longer edited inline. The row panel asks for a reason and sends "Send edit for approval"; approvers get Approve / Request changes; the SM Manager can withdraw.
+  - Delete dialog asks for a reason; the Plans tab is SM-only with a reason field and a move-request banner.
+  - Tracker, Work Detail skip and Team reassign ask for a reason.
+- **Route guards changed** (snapshot regenerated):
+  - `POST grid/rows` and `PATCH :id/rows/:rowId` now require `calendar.plan`.
+  - `PATCH /api/content-pieces/:id/reassign` now requires `calendar.plan`.
+  - New routes: `POST :id/rows/:rowId/edit-request/decision`, `DELETE :id/rows/:rowId/edit-request`, `POST :id/move-request/decision`, `DELETE :id/move-request`.
+  - Full list with file:line: `docs/CURRENT_STATE.md` §3a.
+
+### Gate
+- `npm run typecheck`: pass. `npm run build --workspace=@mmp/web`: pass.
+- API tests: **2019 / 2019 passed, 128 files** (baseline 2007; +30 in the rewritten `plan_row_edit_after_approval.test.js`, old approver-edit and direct-delete tests updated).
+- Web tests: **622 / 622 passed, 78 files** (baseline 619).
+- Pushed to `develop` only; `main` untouched until release.

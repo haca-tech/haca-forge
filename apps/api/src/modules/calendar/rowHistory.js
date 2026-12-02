@@ -6,7 +6,19 @@ import { ActivityEvent } from '../activity/model.js';
  * A plan row's history (Phase 13): change requests, applied suggestions, resubmits and
  * approvals, as activity events on the row. Read back with rowHistory().
  */
-export const ROW_HISTORY_ACTIONS = ['row.changes_requested', 'row.suggestion_applied', 'row.resubmitted', 'row.approved', 'row.edited_after_approval'];
+export const ROW_HISTORY_ACTIONS = [
+  'row.changes_requested',
+  'row.suggestion_applied',
+  'row.resubmitted',
+  'row.approved',
+  'row.edited_after_approval',
+  // Edit requests on an approved row (editRequest.service.js).
+  'row.edit_requested',
+  'row.edit_resubmitted',
+  'row.edit_changes_requested',
+  'row.edit_approved',
+  'row.edit_withdrawn',
+];
 
 export function logRowHistory(rowId, actor, action, metadata = {}) {
   return logActivity({ entityType: 'content_piece', entityId: rowId, actor, action, metadata });
@@ -35,5 +47,9 @@ export async function rowHistory(rowId) {
     // An edit after approval: which row fields changed, and whether the steps were replaced.
     fields: Array.isArray(e.metadata?.fields) ? e.metadata.fields : [],
     stepsReplaced: Boolean(e.metadata?.stepsReplaced),
+    // An edit request: its reason, what it changes, and whether it deletes the post.
+    reason: e.metadata?.reason || '',
+    changes: Array.isArray(e.metadata?.changes) ? e.metadata.changes : [],
+    kind: e.metadata?.kind || null,
   }));
 }

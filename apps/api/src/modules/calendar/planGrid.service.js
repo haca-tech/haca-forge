@@ -48,6 +48,8 @@ import {
   keyToStoredDate,
   todayKey,
   formatGridDate,
+  isStepStarted,
+  EDIT_REQUEST_REASON_MIN,
 } from '@mmp/shared';
 import { markAwaitingReview } from '../workItems/reviewState.js';
 import { CalendarPlan } from './plan.model.js';
@@ -65,7 +67,8 @@ import { createNotification } from '../notifications/service.js';
 import { logRowHistory } from './rowHistory.js';
 import { parseBufferToGridInput } from './import.service.js';
 import * as access from '../../lib/accessResolver.js';
-import { hasPermission, ownerCandidateRoles } from '../../lib/roleAccess.js';
+import { hasPermission, editsPlans, ownerCandidateRoles } from '../../lib/roleAccess.js';
+import { storeRowEditRequest, pendingEditForGrid } from './editRequest.service.js';
 
 export const GRID_MAX_ROWS = 500;
 
@@ -219,8 +222,11 @@ export function toGridRow(piece, workItems = []) {
   return {
     rowId: String(piece._id),
     rowStatus: piece.rowStatus,
-    // Approved rows stay editable; an edit is synced to their steps (see applyApprovedEdit).
-    editable: true,
+    // Approved rows stay editable by the SM Manager: the edit is sent to the approver as a request
+    // (pendingEdit) and applied to the steps only when approved. Not while one is being applied.
+    editable: piece.pendingEdit?.status !== 'applying',
+    // The open edit request on an approved row, or null.
+    pendingEdit: pendingEditForGrid(piece.pendingEdit),
     // Delete is allowed until any of the row's steps has started (the API checks again on delete).
     deletable: !workItems.some((w) => w.started),
     // 18 Excel columns
@@ -286,6 +292,7 @@ async function loadGridRows(planId) {
   const pieces = await ContentPiece.find({ planId })
     .populate('postingOwnerId', 'name')
     .populate('stagePlan.ownerId', 'name')
+    .populate('pendingEdit.requestedById', 'name')
     .sort({ postingDate: 1, createdAt: 1 })
     .lean();
   const workItems = await WorkItem.find({ contentPieceId: { $in: pieces.map((p) => p._id) } })
@@ -298,7 +305,7 @@ async function loadGridRows(planId) {
     : new Set();
   const byPiece = new Map();
   for (const w of workItems) {
-    w.started = w.status !== 'Not Started' || Boolean(w.startedAt) || submitted.has(String(w._id));
+    w.started = isStepStarted(w) || submitted.has(String(w._id));
     const k = String(w.contentPieceId);
     if (!byPiece.has(k)) byPiece.set(k, []);
     byPiece.get(k).push(w);
@@ -308,7 +315,8 @@ async function loadGridRows(planId) {
 
 async function gridPermissions(user, calendar = 'sm') {
   const role = normalizeRole(user.role);
-  const canEdit = hasPermission(user, 'calendar.plan');
+  // Only the SM Manager edits rows; approvers (and Admin) approve or request changes.
+  const canEdit = editsPlans(user);
   // Phase 13: this calendar's plan approvers (default: its lead; Marketing Growth Manager for Ads) review rows; admin always.
   const canReview = await access.can(user, 'calendar.approve', { calendar });
   return { role, canEdit, canReview, readOnly: !canEdit && !canReview };
@@ -372,7 +380,7 @@ export async function loadGrid({ calendar = 'sm', month, planId } = {}, user) {
   }
 
   const { periodStart, periodEnd } = monthPeriod(monthKey);
-  // Approvers may edit approved rows, so they get the owner choices too.
+  // Approvers read owner names in the row details and in edit requests.
   const people = perms.canEdit || perms.canReview ? await ownerChoices(calendar) : [];
 
   return {
@@ -393,8 +401,8 @@ export async function loadGrid({ calendar = 'sm', month, planId } = {}, user) {
       ...(await individualRows(calendar, monthKey)),
     ].map((r) => ({ ...r, ownRow: [r.createdById, r.submittedById].includes(String(user._id || user.userId)) })),
     // Nobody reviews their own plan (fixed rule).
-    // canEditApproved: approved rows can be changed by the planners and by this calendar's approvers.
-    permissions: { canEdit: perms.canEdit, canEditApproved: perms.canEdit || perms.canReview, canReview: perms.canReview && !(selected && selected.createdById === String(user._id || user.userId)), readOnly: perms.readOnly },
+    // canEdit: the SM Manager (approved rows: by edit request). Approvers only review.
+    permissions: { canEdit: perms.canEdit, canReview: perms.canReview && !(selected && selected.createdById === String(user._id || user.userId)), readOnly: perms.readOnly },
     // Who approves this calendar's plans now (its configured plan approvers, or the fallback).
     planApprovers: (await access.planApproversFor({ calendar })).people.map((p) => p.preferredName || p.name).filter(Boolean),
     people,
@@ -461,7 +469,7 @@ async function approvedRowBaseline(existing) {
   const submitted = steps.length
     ? new Set((await Submission.distinct('workItemId', { workItemId: { $in: steps.map((w) => w._id) } })).map(String))
     : new Set();
-  for (const w of steps) w.started = w.status !== 'Not Started' || Boolean(w.startedAt) || submitted.has(String(w._id));
+  for (const w of steps) w.started = isStepStarted(w) || submitted.has(String(w._id));
   const byStage = new Map(steps.map((w) => [w.stageKey, w]));
   const planned = new Map((existing.stagePlan || []).map((sp) => [sp.stageKey, sp]));
   const stageKeys = steps.length ? steps.map((w) => w.stageKey) : (existing.stagePlan || []).map((sp) => sp.stageKey);
@@ -482,9 +490,10 @@ async function approvedRowBaseline(existing) {
 
 /**
  * Check an edit of an approved row and finish its step plan. Returns null (with cell errors) when
- * the edit cannot be applied: the steps change while work has started, or a finished step's owner
- * or deadline changes. A posting date move shifts the steps that have not started, as the Tracker
- * reschedule does, unless their deadlines were typed in this edit.
+ * the edit cannot be applied: the steps change while work has started, a started (or finished)
+ * step's owner or deadline changes, or the post moves before a started step's deadline. A posting
+ * date move shifts the steps that have not started, unless their deadlines were typed in this edit.
+ * Run when the SM Manager sends the request and again when the approver approves it.
  */
 function checkApprovedEdit(approved, draft, stagePlan, result, cells = {}) {
   const { existing, steps, byStage, stageKeys } = approved;
@@ -492,7 +501,7 @@ function checkApprovedEdit(approved, draft, stagePlan, result, cells = {}) {
   const regenerate = newStages.join('|') !== stageKeys.join('|');
   if (regenerate && steps.some((w) => w.started)) {
     const field = Object.prototype.hasOwnProperty.call(cells, 'workflow') ? 'workflow' : 'type';
-    result.cellErrors[field] = ["Work has started on this post, so its type or workflow can't change. Keep the current steps, or delete the row and add a new one."];
+    result.cellErrors[field] = ["Work has started on this post, so its type or workflow can't change. Keep the current steps."];
     return null;
   }
 
@@ -518,18 +527,88 @@ function checkApprovedEdit(approved, draft, stagePlan, result, cells = {}) {
     if (ownerSame) unchangedFields.add(`stages.${st.stageKey}.ownerId`);
     if (dueSame) unchangedFields.add(`stages.${st.stageKey}.dueDate`);
     if (st.stageKey === 'Post' && ownerSame) unchangedFields.add('postingOwnerId');
-    if (w && DONE_STEP.includes(w.status)) {
-      if (!ownerSame) result.cellErrors[OWNER_FIELD_BY_STAGE[st.stageKey] || 'row'] = [`The ${st.stageKey} step is finished, so its owner can't change.`];
-      if (!dueSame) result.cellErrors[`deadline.${st.stageKey}`] = [`The ${st.stageKey} step is finished, so its deadline can't change.`];
-    } else if (w && w.started && shift && draft.postingDate && dateKeyOf(st.dueDate) > draft.postingDate) {
-      // A started step keeps its deadline when the post moves; it must not end up due after posting.
-      result.cellErrors[`deadline.${st.stageKey}`] = [
-        `The ${st.stageKey} step has started and is due ${formatGridDate(dateKeyOf(st.dueDate))}, after the new publish date. Move its deadline to ${formatGridDate(draft.postingDate)} or earlier first (or in the same edit).`,
-      ];
+    if (w && w.started) {
+      // Started work is locked for everyone: its owner and deadline stay as they are.
+      const how = DONE_STEP.includes(w.status) ? 'is finished' : 'has started';
+      if (!ownerSame) result.cellErrors[OWNER_FIELD_BY_STAGE[st.stageKey] || 'row'] = [`The ${st.stageKey} step ${how}, so its owner can't change.`];
+      if (!dueSame) result.cellErrors[`deadline.${st.stageKey}`] = [`The ${st.stageKey} step ${how}, so its deadline can't change.`];
+      if (dueSame && shift && draft.postingDate && dateKeyOf(st.dueDate) > draft.postingDate && !DONE_STEP.includes(w.status)) {
+        // A started step keeps its deadline, so the post can't move before it.
+        result.cellErrors.postingDate = [
+          `The ${st.stageKey} step has started and is due ${formatGridDate(dateKeyOf(st.dueDate))}, so the publish date can't move before that.`,
+        ];
+      }
     }
   }
   if (Object.keys(result.cellErrors).length) return null;
   return { regenerate, unchangedFields, steps };
+}
+
+const CHANGE_LABELS = {
+  topic: 'Topic',
+  postingDate: 'Publish date',
+  postingTime: 'Publish time',
+  contentType: 'Type',
+  brief: 'Brief',
+  remarks: 'Remarks',
+  programOrEvent: 'Program or event',
+  referenceLink: 'Reference link',
+  priority: 'Priority',
+  sourceVideoLink: 'Source video link',
+  contentLink: 'Content link',
+};
+const shownValue = (field, v) => {
+  if (v instanceof Date || field === 'postingDate') return v ? formatGridDate(dateKeyOf(v)) : '';
+  return String(v ?? '');
+};
+
+/**
+ * What an edit request changes on an approved row, for the approver: [{ key, label, from, to }].
+ * `existing` is the row as approvedRowBaseline reads it (owners and deadlines from its steps).
+ */
+export function describeApprovedChanges(existing, doc, edit, people = []) {
+  const nameOf = (id) => (id ? people.find((p) => String(p._id) === String(id))?.name || 'someone' : 'nobody');
+  const out = [];
+  for (const f of ROW_CONTENT_FIELDS) {
+    if (sameValue(doc[f], existing[f])) continue;
+    out.push({ key: f, label: CHANGE_LABELS[f] || f, from: shownValue(f, existing[f]), to: shownValue(f, doc[f]) });
+  }
+  const wfBefore = workflowFromFlags(existing.contentType, existing);
+  const wfAfter = workflowFromFlags(doc.contentType, doc);
+  if ((wfBefore || wfAfter) && wfBefore !== wfAfter) {
+    out.push({ key: 'workflow', label: 'Workflow', from: ROW_WORKFLOW_LABELS[wfBefore] || '', to: ROW_WORKFLOW_LABELS[wfAfter] || '' });
+  }
+  const before = new Map((existing.stagePlan || []).map((sp) => [sp.stageKey, sp]));
+  const afterKeys = (doc.stagePlan || []).map((sp) => sp.stageKey);
+  if (edit?.regenerate) {
+    out.push({ key: 'steps', label: 'Steps', from: [...before.keys()].join(', '), to: afterKeys.join(', ') });
+  }
+  for (const sp of doc.stagePlan || []) {
+    const old = before.get(sp.stageKey);
+    if (String(sp.ownerId || '') !== String(old?.ownerId || '')) {
+      out.push({ key: `owner.${sp.stageKey}`, label: `${sp.stageKey} owner`, from: old ? nameOf(old.ownerId) : '', to: nameOf(sp.ownerId) });
+    }
+    if (dateKeyOf(sp.dueDate) !== dateKeyOf(old?.dueDate)) {
+      out.push({ key: `deadline.${sp.stageKey}`, label: `${sp.stageKey} deadline`, from: old?.dueDate ? formatGridDate(dateKeyOf(old.dueDate)) : '', to: sp.dueDate ? formatGridDate(dateKeyOf(sp.dueDate)) : '' });
+    }
+  }
+  return out;
+}
+
+/**
+ * The row and its steps as an edit request saw them: planning fields, step list, owners,
+ * deadlines and skips (not step status: a step that starts is caught by the started-work lock).
+ * Approval is refused (EDIT_REQUEST_STALE) when this changed since the request was sent.
+ */
+export async function rowFingerprint(rowId) {
+  const piece = await ContentPiece.findById(rowId).lean();
+  if (!piece) return '';
+  const steps = await WorkItem.find({ contentPieceId: piece._id }).select('stageKey ownerId dueDate isSkipped').sort({ stageOrder: 1 }).lean();
+  return JSON.stringify({
+    row: ROW_CONTENT_FIELDS.map((f) => (piece[f] instanceof Date ? dateKeyOf(piece[f]) : piece[f] ?? '')),
+    flags: [piece.needsScript, piece.needsShoot, piece.needsContent, piece.calendar],
+    steps: steps.map((w) => [w.stageKey, String(w.ownerId || ''), dateKeyOf(w.dueDate), Boolean(w.isSkipped)]),
+  });
 }
 
 /** Apply a saved edit of an approved row to its steps, and tell the people working on it. */
@@ -666,15 +745,18 @@ export function rowUpdatesToGridCells(updates = {}, piece = {}) {
 
 /**
  * POST grid rows: create/update rows from cells or pasted text.
- * body: { calendar, month, planId?, rows?: [{ clientKey?, rowId?, cells }], tsv?, startColumn?, dryRun? }
+ * body: { calendar, month, planId?, rows?: [{ clientKey?, rowId?, cells, reason? }], tsv?, startColumn?, dryRun?, reason? }
+ *
+ * Only the SM Manager saves rows (editsPlans). A change to an approved row is not saved: it is
+ * checked with the same rules and stored as an edit request (pendingEdit, with a required reason)
+ * for the calendar's approver; nothing on the row or its steps changes. `applyEditRequest` (a row
+ * id) is internal: the approver approving that request, which applies it to the row and steps.
  */
-export async function saveGridRows(body = {}, user, { planKind = 'monthly' } = {}) {
+export async function saveGridRows(body = {}, user, { planKind = 'monthly', applyEditRequest = null } = {}) {
   const calendar = body.calendar || 'sm';
   const month = body.month;
-  const perms = await gridPermissions(user, CALENDAR_KEYS.includes(calendar) ? calendar : 'sm');
-  // Planners edit every row; this calendar's approvers may edit approved rows only.
-  if (!perms.canEdit && !perms.canReview) {
-    throw httpError(403, 'FORBIDDEN_ROLE', 'Only SM Manager and Admin can create or edit plans.');
+  if (!applyEditRequest && !editsPlans(user)) {
+    throw httpError(403, 'FORBIDDEN_ROLE', 'Only the SM Manager edits plan rows. Approvers approve them or request changes.');
   }
   assertCalendarAndMonth(calendar, month);
 
@@ -688,6 +770,13 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly' } = {
     inputs = body.rows.map((r, i) => ({ clientKey: r.clientKey || `row-${i + 1}`, rowId: r.rowId || null, cells: r.cells || {} }));
   }
   if (inputs.length === 0) throw httpError(400, 'NO_ROWS', 'Send rows or pasted text.');
+  if (applyEditRequest && (inputs.length !== 1 || String(inputs[0].rowId) !== String(applyEditRequest))) {
+    throw httpError(400, 'EDIT_REQUEST_INVALID', 'An edit request applies to its own row only.');
+  }
+  const perRowReason = new Map((Array.isArray(body.rows) ? body.rows : []).map((r, i) => [i, r?.reason]));
+  inputs.forEach((input, i) => {
+    input.reason = String(perRowReason.get(i) ?? body.reason ?? '').trim();
+  });
   if (inputs.length > GRID_MAX_ROWS) throw httpError(400, 'TOO_MANY_ROWS', `Paste at most ${GRID_MAX_ROWS} rows at a time.`);
 
   // Target plan: given, the only one for the month, or none yet. Never pick between duplicates.
@@ -710,9 +799,12 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly' } = {
   const people = (await activeOwnerCandidates()).map((p) => ({ _id: String(p._id), name: p.name }));
   const existingRows = plan ? await ContentPiece.find({ planId: plan._id }).lean() : [];
   const existingById = new Map(existingRows.map((r) => [String(r._id), r]));
-  // An approver (not a planner) may only change rows that are already approved.
-  if (!perms.canEdit && inputs.some((i) => existingById.get(String(i.rowId || ''))?.rowStatus !== 'approved')) {
-    throw httpError(403, 'FORBIDDEN_ROLE', 'Only SM Manager and Admin can add or edit rows that are not approved yet.');
+  // A change to an approved row goes to the approver as a request: it needs a reason.
+  if (!applyEditRequest && !body.dryRun) {
+    const short = inputs.find((i) => existingById.get(String(i.rowId || ''))?.rowStatus === 'approved' && i.reason.length < EDIT_REQUEST_REASON_MIN);
+    if (short) {
+      throw httpError(400, 'REASON_REQUIRED', `This post is approved, so the change goes to the approver. Give a reason of at least ${EDIT_REQUEST_REASON_MIN} characters.`);
+    }
   }
   const posterInfo = await access.postersFor({ calendar: plan?.calendar || calendar });
   const defaultPoster = posterInfo.defaultPoster;
@@ -734,10 +826,18 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly' } = {
         continue;
       }
     }
-    if (!perms.canEdit && existing?.rowStatus !== 'approved') {
+    if (existing?.pendingEdit?.status === 'applying' && !applyEditRequest) {
       result.status = 'locked';
-      result.cellErrors.row = ['Only SM Manager and Admin can add or edit rows that are not approved yet.'];
+      result.cellErrors.row = ['An approver is applying the edit request on this post. Try again in a moment.'];
       continue;
+    }
+    // A new request on a row that has one replaces it: the open request's cells are kept unless
+    // this edit changes them (a delete request is replaced by the edit).
+    if (existing?.rowStatus === 'approved' && !applyEditRequest && existing.pendingEdit?.kind === 'edit' && existing.pendingEdit.cells) {
+      const prev = existing.pendingEdit.cells || {};
+      const merged = { ...prev, ...input.cells };
+      if (prev.deadlines || input.cells.deadlines) merged.deadlines = { ...(prev.deadlines || {}), ...(input.cells.deadlines || {}) };
+      input.cells = merged;
     }
     // An approved row starts from its real steps: their owners and deadlines are kept as they are
     // unless this edit changes them (automatic deadlines are never spread again).
@@ -785,6 +885,8 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly' } = {
       result,
       existing,
       approvedEdit,
+      cells: input.cells,
+      reason: input.reason,
       doc: {
         postingDate: new Date(`${draft.postingDate}T00:00:00.000Z`),
         postingTime: draft.publishTime,
@@ -855,7 +957,24 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly' } = {
       planCreated = true;
     }
     for (const b of valid) {
-      if (b.existing && b.approvedEdit) {
+      if (b.existing && b.approvedEdit && !applyEditRequest) {
+        // The SM Manager's change to an approved row: stored as a request, nothing applied yet.
+        if (!describeApprovedChanges(b.existing, b.doc, b.approvedEdit, people).length) {
+          b.result.status = 'unchanged';
+          b.result.rowId = String(b.existing._id);
+          delete b.result.input;
+          continue;
+        }
+        b.result.editRequest = await storeRowEditRequest(
+          b.existing,
+          { kind: 'edit', cells: b.cells, changes: describeApprovedChanges(b.existing, b.doc, b.approvedEdit, people), reason: b.reason, source: body.source || 'grid' },
+          user
+        );
+        b.result.rowId = String(b.existing._id);
+        b.result.status = 'edit_requested';
+        delete b.result.input;
+        continue;
+      } else if (b.existing && b.approvedEdit) {
         await ContentPiece.updateOne({ _id: b.existing._id }, { $set: b.doc });
         b.result.rowId = String(b.existing._id);
         try {
@@ -918,6 +1037,8 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly' } = {
       valid: results.filter((r) => r.status === 'valid').length,
       invalid: results.filter((r) => r.status === 'invalid').length,
       locked: results.filter((r) => r.status === 'locked').length,
+      // Changes to approved rows sent to the approver as edit requests.
+      requested: results.filter((r) => r.status === 'edit_requested').length,
     },
     results,
     warnings: batchWarnings,
@@ -961,9 +1082,8 @@ export async function fileToGridRows(buffer, mimetype = '') {
  * Same results shape as saveGridRows; use dryRun first to show the preview.
  */
 export async function uploadGridFile({ buffer, mimetype = '', calendar = 'sm', month, planId, dryRun = false }, user) {
-  const perms = await gridPermissions(user);
-  if (!perms.canEdit) {
-    throw httpError(403, 'FORBIDDEN_ROLE', 'Only SM Manager and Admin can create or edit plans.');
+  if (!editsPlans(user)) {
+    throw httpError(403, 'FORBIDDEN_ROLE', 'Only the SM Manager edits plan rows. Approvers approve them or request changes.');
   }
   const { parsed, rows } = await fileToGridRows(buffer, mimetype);
   const result = await saveGridRows({ calendar, month, planId, dryRun, rows }, user);

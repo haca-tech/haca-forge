@@ -197,7 +197,17 @@ export function cleanSuggestions(row: GridRow, value: PlanRowSuggestions): PlanR
 }
 
 interface HistoryEvent {
-  action: 'changes_requested' | 'suggestion_applied' | 'resubmitted' | 'approved' | 'edited_after_approval';
+  action:
+    | 'changes_requested'
+    | 'suggestion_applied'
+    | 'resubmitted'
+    | 'approved'
+    | 'edited_after_approval'
+    | 'edit_requested'
+    | 'edit_resubmitted'
+    | 'edit_changes_requested'
+    | 'edit_approved'
+    | 'edit_withdrawn';
   at: string;
   by: { name: string; role: string } | null;
   message: string;
@@ -207,6 +217,10 @@ interface HistoryEvent {
   withPlan: boolean;
   fields?: string[];
   stepsReplaced?: boolean;
+  /** Edit requests: the reason, what it changes, and whether it deletes the post. */
+  reason?: string;
+  changes?: { key: string; label: string; from: string; to: string }[];
+  kind?: 'edit' | 'delete' | null;
 }
 
 const EVENT_LABEL: Record<HistoryEvent['action'], string> = {
@@ -215,6 +229,11 @@ const EVENT_LABEL: Record<HistoryEvent['action'], string> = {
   resubmitted: 'Resubmitted',
   approved: 'Approved',
   edited_after_approval: 'Edited after approval',
+  edit_requested: 'Edit requested',
+  edit_resubmitted: 'Edit request sent again',
+  edit_changes_requested: 'Changes requested on the edit',
+  edit_approved: 'Edit approved',
+  edit_withdrawn: 'Edit request withdrawn',
 };
 
 const EDITED_FIELD_LABEL: Record<string, string> = {
@@ -260,7 +279,14 @@ export const RowHistory: React.FC<{ planId: string; row: GridRow; refreshKey?: s
               {e.by ? ` · ${e.by.name}` : ''}
             </p>
             <p className="text-xs text-ui-muted">{new Date(e.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</p>
-            {e.message && e.action === 'changes_requested' && <p className="text-sm text-ui-text whitespace-pre-wrap">{e.message}</p>}
+            {e.message && (e.action === 'changes_requested' || e.action === 'edit_changes_requested') && <p className="text-sm text-ui-text whitespace-pre-wrap">{e.message}</p>}
+            {(e.action === 'edit_requested' || e.action === 'edit_resubmitted') && (
+              <div className="text-sm text-ui-text">
+                {e.kind === 'delete' && <p>Delete the post.</p>}
+                {e.reason && <p className="whitespace-pre-wrap">Reason: {e.reason}</p>}
+                {e.changes?.length ? <p>{e.changes.map((c) => `${c.label}: ${c.from || '(empty)'} → ${c.to || '(empty)'}`).join('; ')}</p> : null}
+              </div>
+            )}
             {e.action === 'changes_requested' && e.suggestions && <SuggestionList row={row} suggestions={e.suggestions} before={e.before || undefined} />}
             {e.action === 'edited_after_approval' && (e.fields?.length || e.stepsReplaced) ? (
               <p className="text-sm text-ui-text">

@@ -257,11 +257,17 @@ describe('Phase E1: end-to-end permission matrix', () => {
           if (owner === 'self' && !can(u, 'calendar.plan')) continue; // cannot own a plan
           n += 1;
           const month = `2034-${String((n % 12) + 1).padStart(2, '0')}`;
-          const saved = await request(app).post('/api/calendar-plans/grid/rows').set(as(creator)).send({ calendar: cal, month, rows: [{ clientKey: `r${n}`, cells: { postingDate: `${month}-20`, topic: `Matrix ${n}`, type: 'Static Post', brief: 'Matrix plan row.' } }] });
+          // Only the SM Manager makes plans; a plan made by another role is set up as older data.
+          const saved = await request(app).post('/api/calendar-plans/grid/rows').set(as('sm_manager')).send({ calendar: cal, month, rows: [{ clientKey: `r${n}`, cells: { postingDate: `${month}-20`, topic: `Matrix ${n}`, type: 'Static Post', brief: 'Matrix plan row.' } }] });
           expect(saved.status, JSON.stringify(saved.body?.error || {})).toBe(201);
           const planId = saved.body.data.plan._id;
           const rowId = saved.body.data.results[0].rowId;
-          expect((await request(app).post(`/api/calendar-plans/${planId}/submit`).set(as(creator))).status).toBe(200);
+          expect((await request(app).post(`/api/calendar-plans/${planId}/submit`).set(as('sm_manager'))).status).toBe(200);
+          if (creator !== 'sm_manager') {
+            const { CalendarPlan } = await import('../src/modules/calendar/plan.model.js');
+            await CalendarPlan.updateOne({ _id: planId }, { $set: { createdById: U[creator]._id } });
+            await ContentPiece.updateOne({ _id: rowId }, { $set: { createdById: U[creator]._id, submittedById: U[creator]._id } });
+          }
           // Fixed rule: nobody approves their own plan.
           const expected = can(u, 'calendar.approve', { calendar: cal }, cfg) && owner !== 'self';
           const res = await request(app).post(`/api/calendar-plans/${planId}/review`).set(as(key)).send({ action: 'approve_selected', approvedRowIds: [rowId] });

@@ -10,7 +10,29 @@
    "sm_manager"
   ]
  },
+ "DELETE /api/calendar/:id/move-request": {
+  "guards": [
+   [
+    "calendar.plan"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "sm_manager"
+  ]
+ },
  "DELETE /api/calendar/:id/rows/:rowId": {
+  "guards": [
+   [
+    "calendar.plan"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "sm_manager"
+  ]
+ },
+ "DELETE /api/calendar/:id/rows/:rowId/edit-request": {
   "guards": [
    [
     "calendar.plan"
@@ -1004,14 +1026,11 @@
  "PATCH /api/calendar/:id/rows/:rowId": {
   "guards": [
    [
-    "calendar.plan",
-    "calendar.approve"
+    "calendar.plan"
    ]
   ],
   "roles": [
    "admin",
-   "creative_lead",
-   "growth_lead",
    "sm_manager"
   ]
  },
@@ -1056,13 +1075,11 @@
  "PATCH /api/content-pieces/:id/reassign": {
   "guards": [
    [
-    "assignment.override"
+    "calendar.plan"
    ]
   ],
   "roles": [
    "admin",
-   "creative_lead",
-   "growth_lead",
    "sm_manager"
   ]
  },
@@ -1275,6 +1292,18 @@
    "sm_manager"
   ]
  },
+ "POST /api/calendar/:id/move-request/decision": {
+  "guards": [
+   [
+    "calendar.approve"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "creative_lead",
+   "growth_lead"
+  ]
+ },
  "POST /api/calendar/:id/review": {
   "guards": [
    [
@@ -1307,6 +1336,18 @@
   "roles": [
    "admin",
    "sm_manager"
+  ]
+ },
+ "POST /api/calendar/:id/rows/:rowId/edit-request/decision": {
+  "guards": [
+   [
+    "calendar.approve"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "creative_lead",
+   "growth_lead"
   ]
  },
  "POST /api/calendar/:id/rows/:rowId/submit": {
@@ -1367,14 +1408,11 @@
  "POST /api/calendar/grid/rows": {
   "guards": [
    [
-    "calendar.plan",
-    "calendar.approve"
+    "calendar.plan"
    ]
   ],
   "roles": [
    "admin",
-   "creative_lead",
-   "growth_lead",
    "sm_manager"
   ]
  },

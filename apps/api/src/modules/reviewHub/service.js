@@ -128,8 +128,9 @@ export async function reviewInbox(user, { tab, q = '', calendar = '' } = {}) {
   if (kind !== 'worker') {
     const pauses = await listPauseRequests(user);
     pauseCount = pauses.filter((r) => (!calendar || r.workItem.calendar === calendar) && (!search || `${r.workItem.title} ${r.owner.name}`.toLowerCase().includes(search.toLowerCase()))).length;
-    const waitingRows = await ContentPiece.aggregate([{ $match: { rowStatus: 'submitted' } }, { $group: { _id: '$planId' } }]);
-    const plans = await CalendarPlan.find({ _id: { $in: waitingRows.map((r) => r._id) } }).select('calendar title').lean();
+    // Plans waiting on an approver: submitted rows, edit requests on approved rows, move requests.
+    const waitingRows = await ContentPiece.aggregate([{ $match: { $or: [{ rowStatus: 'submitted' }, { 'pendingEdit.status': 'pending' }] } }, { $group: { _id: '$planId' } }]);
+    const plans = await CalendarPlan.find({ $or: [{ _id: { $in: waitingRows.map((r) => r._id) } }, { 'pendingMove.status': 'pending' }] }).select('calendar title').lean();
     const allowed = kind === 'lead' ? await access.decisionCalendars(user) : null;
     planCount = plans.filter((p) => (!allowed || allowed.includes(p.calendar || 'sm')) && (!calendar || (p.calendar || 'sm') === calendar)).length;
   }

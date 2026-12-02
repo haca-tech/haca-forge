@@ -156,27 +156,76 @@ describe('Marketing Head review in the grid', () => {
     expect(screen.getByRole('button', { name: 'Approve whole plan' })).toBeDisabled(); // a row was sent back
   });
 
-  it('the approver can edit an approved row (steps follow), but not delete it; other rows stay read-only', async () => {
+  it('the approver never edits an approved row: it is read-only, with no delete', async () => {
     const approvedRow: GridRow = { ...base, rowId: 'r3', topic: 'Approved reel', rowStatus: 'approved', editable: true };
-    await show({ rows: [approvedRow, draftRow], permissions: { canEdit: false, canEditApproved: true, canReview: true, readOnly: false }, people });
+    await show({ rows: [approvedRow, draftRow], permissions: { canEdit: false, canReview: true, readOnly: false }, people });
     fireEvent.click(screen.getByLabelText(/Only rows waiting for review/));
-
-    fireEvent.click(screen.getByRole('button', { name: 'Row details: Campus tour' }));
-    const sentBack = await screen.findByRole('dialog', { name: 'Campus tour' });
-    expect(within(sentBack).getByLabelText('Topic')).toHaveAttribute('readonly');
-    fireEvent.click(within(sentBack).getByRole('button', { name: /Close/ }));
-
     fireEvent.click(screen.getByRole('button', { name: 'Row details: Approved reel' }));
     const panel = await screen.findByRole('dialog', { name: 'Approved reel' });
-    expect(within(panel).getByTestId('approved-edit-note')).toHaveTextContent(/Saving updates them and tells their owners/);
+    expect(within(panel).queryByTestId('approved-edit-note')).not.toBeInTheDocument();
+    expect(within(panel).getByLabelText('Topic')).toHaveAttribute('readonly');
     expect(within(panel).queryByRole('button', { name: /Delete row/ })).not.toBeInTheDocument();
-    const topic = within(panel).getByLabelText('Topic');
-    expect(topic).not.toHaveAttribute('readonly');
-    fireEvent.change(topic, { target: { value: 'Approved reel v2' } });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Save row' }));
-    await waitFor(() => expect(calls.filter((c) => c.url === '/api/calendar-plans/grid/rows')).toHaveLength(1));
-    const sent = calls.find((c) => c.url === '/api/calendar-plans/grid/rows')!.body;
-    expect(sent.rows[0]).toMatchObject({ rowId: 'r3', cells: { topic: 'Approved reel v2' } });
+    expect(within(panel).queryByRole('button', { name: /Send edit for approval|Save row/ })).not.toBeInTheDocument();
+  });
+
+  it('an edit request: badge in the grid; the approver sees reason and changes, approves or requests changes (comment required)', async () => {
+    const pendingEdit = {
+      status: 'pending' as const, kind: 'edit' as const, reason: 'Client moved the shoot', requestedAt: '2031-11-01T10:00:00.000Z', requestedById: 'sm1', requestedByName: 'Sam SM',
+      changes: [{ key: 'topic', label: 'Topic', from: 'Approved reel', to: 'Approved reel v2' }], comment: null, commentAt: null,
+    };
+    const approvedRow: GridRow = { ...base, rowId: 'r3', topic: 'Approved reel', rowStatus: 'approved', editable: true, pendingEdit };
+    await show({ rows: [approvedRow], permissions: { canEdit: false, canReview: true, readOnly: false }, people });
+    expect(screen.getAllByTestId('pending-edit-badge')[0]).toHaveTextContent('Edit waiting for approval');
+    fireEvent.click(screen.getByRole('button', { name: 'Row details: Approved reel' }));
+    const panel = await screen.findByRole('dialog', { name: 'Approved reel' });
+    const req = within(panel).getByTestId('pending-edit');
+    expect(req).toHaveTextContent('Client moved the shoot');
+    expect(req).toHaveTextContent('Topic: Approved reel → Approved reel v2');
+    fireEvent.click(within(req).getByRole('button', { name: 'Request changes' }));
+    expect(await within(req).findByText(/Say what should change/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.url.includes('/edit-request/decision'))).toHaveLength(0);
+    fireEvent.change(within(req).getByLabelText('What should change in this request'), { target: { value: 'Keep the old topic' } });
+    fireEvent.click(within(req).getByRole('button', { name: 'Request changes' }));
+    await waitFor(() => expect(calls.filter((c) => c.url.includes('/edit-request/decision'))).toHaveLength(1));
+    expect(calls.find((c) => c.url.includes('/edit-request/decision'))).toMatchObject({ url: '/api/calendar-plans/plan1/rows/r3/edit-request/decision', method: 'POST', body: { action: 'request_changes', comment: 'Keep the old topic' } });
+  });
+
+  it('the approver approves an edit request', async () => {
+    const pendingEdit = { status: 'pending' as const, kind: 'edit' as const, reason: 'Client moved the shoot', requestedAt: null, requestedById: 'sm1', requestedByName: 'Sam SM', changes: [], comment: null, commentAt: null };
+    await show({ rows: [{ ...base, rowId: 'r3', topic: 'Approved reel', rowStatus: 'approved', editable: true, pendingEdit }], permissions: { canEdit: false, canReview: true, readOnly: false }, people });
+    fireEvent.click(screen.getByRole('button', { name: 'Row details: Approved reel' }));
+    const panel = await screen.findByRole('dialog', { name: 'Approved reel' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Approve edit' }));
+    await waitFor(() => expect(calls.filter((c) => c.url.includes('/edit-request/decision'))).toHaveLength(1));
+    expect(calls.find((c) => c.url.includes('/edit-request/decision'))!.body).toEqual({ action: 'approve' });
+  });
+
+  it('the SM Manager edits an approved row by request: reason required, then sent with the change', async () => {
+    role = 'sm_manager';
+    saveHandler = () => ({ counts: { saved: 0, requested: 1 }, results: [{ clientKey: 'x', rowId: 'r3', status: 'edit_requested', cellErrors: {}, warnings: [], ignoredCells: [] }], plan: null, planCreated: false });
+    const approvedRow: GridRow = {
+      ...base, rowId: 'r3', topic: 'Approved reel', rowStatus: 'approved', editable: true,
+      pendingEdit: { status: 'changes_requested', kind: 'edit', reason: 'Old reason here', requestedAt: null, requestedById: 'u1', requestedByName: 'User', changes: [], comment: 'Use the new writer', commentAt: null },
+    };
+    try {
+      await show({ rows: [approvedRow], permissions: { canEdit: true, canReview: false, readOnly: false }, people });
+      expect(screen.getAllByTestId('pending-edit-badge')[0]).toHaveTextContent('Edit changes requested');
+      fireEvent.click(screen.getByRole('button', { name: 'Row details: Approved reel' }));
+      const panel = await screen.findByRole('dialog', { name: 'Approved reel' });
+      expect(within(panel).getByTestId('pending-edit')).toHaveTextContent('Use the new writer');
+      expect(within(panel).getByRole('button', { name: 'Withdraw request' })).toBeInTheDocument();
+      fireEvent.change(within(panel).getByLabelText('Topic'), { target: { value: 'Approved reel v2' } });
+      fireEvent.click(within(panel).getByRole('button', { name: 'Send edit for approval' }));
+      expect(await within(panel).findByText(/Give a reason of at least 10 characters/)).toBeInTheDocument();
+      expect(calls.filter((c) => c.url === '/api/calendar-plans/grid/rows')).toHaveLength(0);
+      fireEvent.change(within(panel).getByLabelText('Reason for the change'), { target: { value: 'The client renamed the series' } });
+      fireEvent.click(within(panel).getByRole('button', { name: 'Send edit for approval' }));
+      await waitFor(() => expect(calls.filter((c) => c.url === '/api/calendar-plans/grid/rows')).toHaveLength(1));
+      const sent = calls.find((c) => c.url === '/api/calendar-plans/grid/rows')!.body;
+      expect(sent).toMatchObject({ reason: 'The client renamed the series', rows: [{ rowId: 'r3', cells: { topic: 'Approved reel v2' } }] });
+    } finally {
+      role = 'creative_lead';
+    }
   });
 
   it('whole-plan approval uses approve_all after confirmation', async () => {

@@ -36,6 +36,11 @@ export const isProtectedAccount = (user) => hasPermission(user, 'people.manage_o
 export const isOperationalManager = (user) => hasPermission(user, 'people.manage_operational') && !isSuperuser(user);
 /** Roles that can be named as a step owner in plans: those that take steps, plus the locked admin. */
 export const ownerCandidateRoles = () => ROLE_KEYS.filter((role) => takesSteps({ role }) || isSuperuser(role));
+/**
+ * Edits plan rows: plans (calendar.plan) and does not approve them (calendar.approve). Today the
+ * SM Manager only. Approvers and Admin approve or request changes; they never edit rows.
+ */
+export const editsPlans = (user) => hasPermission(user, 'calendar.plan') && !hasPermission(user, 'calendar.approve');
 /** Planners other than the locked admin (today: the SM Manager), for plan notices. */
 export const plannerRoles = () => ROLE_KEYS.filter((role) => hasPermission(role, 'calendar.plan') && !isSuperuser(role));
 /** Acts on deliverables (reviews or posts): admin, the leads and the SM Manager by default. */

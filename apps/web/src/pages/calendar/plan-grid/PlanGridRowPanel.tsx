@@ -32,7 +32,7 @@ import {
 import { OWNER_FIELD_BY_STAGE, STAGE_LABEL } from './columns';
 import { ownerOptionLabel, useTeamWorkload } from '../../../lib/workload';
 import { ChangeRequestBanner, RowHistory, SuggestFields, cleanSuggestions } from './PlanRowChangeRequest';
-import { rowCanBeDeleted, type GridCellInput, type GridLine, type GridPerson } from './types';
+import { EDIT_REASON_MIN, pendingEditBadge, rowCanBeDeleted, type GridCellInput, type GridLine, type GridPerson } from './types';
 
 const ROW_STATUS: Record<string, { tone: string; label: string }> = {
   draft: { tone: 'status-not-started', label: 'Draft' },
@@ -55,12 +55,19 @@ interface Props {
   isSaving: boolean;
   /** A failed save/review shown inside the panel (the grid's notice is behind the drawer). */
   actionError?: string | null;
-  onSave: (cells: GridCellInput) => void;
+  /** reason: an approved row's change is an edit request for the approver (reason required). */
+  onSave: (cells: GridCellInput, reason?: string) => void;
   onDelete: () => void;
   onSubmitRow?: () => void;
   onReview?: (action: 'approve' | 'changes', comment?: string, suggestions?: PlanRowSuggestions) => void;
   /** SM Manager: apply the lead's suggested values to a row sent back (Phase 13). */
   onApplySuggestion?: () => void;
+  /** Approver: approve or request changes on an approved row's edit request. */
+  onDecideEdit?: (action: 'approve' | 'request_changes', comment?: string) => void;
+  /** SM Manager: withdraw the open edit request. */
+  onWithdrawEdit?: () => void;
+  /** The viewer: nobody decides an edit request they sent. */
+  viewerId?: string;
   onClose: () => void;
 }
 
@@ -122,16 +129,27 @@ export const PlanGridRowPanel: React.FC<Props> = ({
   onSubmitRow,
   onReview,
   onApplySuggestion,
+  onDecideEdit,
+  onWithdrawEdit,
+  viewerId = '',
   onClose,
 }) => {
+  const me = viewerId;
   const teamWorkload = useTeamWorkload(canEdit);
   const ref = useRef<HTMLDivElement>(null);
   useDialogFocus(ref, true, onClose);
   const row = line.saved;
   const editable = canEdit && (!row || row.editable);
-  const canDelete = rowCanBeDeleted(row, canDeleteRows ?? canEdit);
-  // An approved row has steps: saving changes them too (owners and deadlines through the Tracker rules).
+  const pendingEdit = row?.pendingEdit || null;
+  // Not while an edit request waits (withdraw it first).
+  const canDelete = rowCanBeDeleted(row, canDeleteRows ?? canEdit) && !(pendingEdit && pendingEdit.kind === 'edit');
+  // An approved row: the change is an edit request with a reason; the approver decides it.
   const editingApproved = editable && row?.rowStatus === 'approved';
+  const [reason, setReason] = useState('');
+  const [reasonError, setReasonError] = useState<string | null>(null);
+  const [editComment, setEditComment] = useState('');
+  const [editCommentError, setEditCommentError] = useState<string | null>(null);
+  const decidesEdit = Boolean(canReview && onDecideEdit && pendingEdit?.status === 'pending' && pendingEdit.requestedById !== me);
   const d = line.draft;
 
   const initial = useMemo(
@@ -260,6 +278,18 @@ export const PlanGridRowPanel: React.FC<Props> = ({
       else if (s.dueDateSource !== 'manual' && before?.dueDateSource === 'manual') deadlines[s.stageKey] = '';
     }
     if (Object.keys(deadlines).length) cells.deadlines = deadlines;
+    if (editingApproved) {
+      if (!Object.keys(cells).length) {
+        onSave(cells);
+        return;
+      }
+      if (reason.trim().length < EDIT_REASON_MIN) {
+        setReasonError(`Give a reason of at least ${EDIT_REASON_MIN} characters. The approver reads it.`);
+        return;
+      }
+      onSave(cells, reason.trim());
+      return;
+    }
     onSave(cells);
   };
 
@@ -366,6 +396,79 @@ export const PlanGridRowPanel: React.FC<Props> = ({
                 <MessageSquare className="w-4 h-4" aria-hidden="true" />
                 Request changes
               </button>
+            </section>
+          )}
+
+          {pendingEdit && (
+            <section aria-labelledby="pending-edit-title" className="glass-card rounded-ui-card p-3 space-y-3" data-testid="pending-edit">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 id="pending-edit-title" className="text-sm font-semibold text-ui-ink">{pendingEdit.kind === 'delete' ? 'Delete request' : 'Edit request'}</h3>
+                {pendingEditBadge(row) && <span className={`status-chip ${pendingEditBadge(row)!.tone} text-[11px]`}>{pendingEditBadge(row)!.label}</span>}
+              </div>
+              <p className="text-xs text-ui-muted">
+                {pendingEdit.requestedByName || 'The SM Manager'} asked{pendingEdit.requestedAt ? ` on ${formatGridDate(String(pendingEdit.requestedAt).slice(0, 10))}` : ''}. Nothing changes until it is approved.
+              </p>
+              <div>
+                <p className="text-xs font-semibold text-ui-text">Reason</p>
+                <p className="text-sm text-ui-ink whitespace-pre-wrap">{pendingEdit.reason}</p>
+              </div>
+              {pendingEdit.changes.length > 0 && (
+                <ul className="space-y-1 text-sm text-ui-ink" aria-label="Requested changes">
+                  {pendingEdit.changes.map((c) => (
+                    <li key={c.key}>
+                      <span className="font-semibold">{c.label}:</span> {c.from || '(empty)'} → {c.to || '(empty)'}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {pendingEdit.status === 'changes_requested' && pendingEdit.comment && (
+                <div className="status-tint status-changes rounded-ui-control p-2">
+                  <p className="text-xs font-semibold text-ui-ink">Approver asked for changes</p>
+                  <p className="text-sm text-ui-text whitespace-pre-wrap">{pendingEdit.comment}</p>
+                  {editable && <p className="text-xs text-ui-muted mt-1">Change the fields below and send the edit again, or withdraw it.</p>}
+                </div>
+              )}
+              {decidesEdit && (
+                <div className="space-y-2">
+                  <button type="button" className="ui-btn ui-btn-primary h-11 w-full" disabled={isSaving} onClick={() => onDecideEdit!('approve')}>
+                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                    {pendingEdit.kind === 'delete' ? 'Approve delete' : 'Approve edit'}
+                  </button>
+                  <label htmlFor="edit-changes" className="block text-xs font-semibold text-ui-text">What should change in this request</label>
+                  <textarea
+                    id="edit-changes"
+                    className="ui-input ui-textarea w-full min-h-[72px]"
+                    value={editComment}
+                    aria-invalid={editCommentError ? true : undefined}
+                    aria-describedby={editCommentError ? 'edit-changes-error' : undefined}
+                    onChange={(e) => {
+                      setEditComment(e.target.value);
+                      setEditCommentError(null);
+                    }}
+                  />
+                  {editCommentError && <p id="edit-changes-error" className="text-xs text-ui-ink status-tint status-changes rounded-ui-control px-2 py-1">{editCommentError}</p>}
+                  <button
+                    type="button"
+                    className="ui-btn ui-btn-secondary h-11 w-full"
+                    disabled={isSaving}
+                    onClick={() => {
+                      if (!editComment.trim()) {
+                        setEditCommentError('Say what should change before sending the request back.');
+                        return;
+                      }
+                      onDecideEdit!('request_changes', editComment.trim());
+                    }}
+                  >
+                    <MessageSquare className="w-4 h-4" aria-hidden="true" />
+                    Request changes
+                  </button>
+                </div>
+              )}
+              {editable && onWithdrawEdit && pendingEdit.status !== 'applying' && (
+                <button type="button" className="ui-btn ui-btn-secondary h-11" disabled={isSaving} onClick={onWithdrawEdit}>
+                  Withdraw request
+                </button>
+              )}
             </section>
           )}
 
@@ -484,9 +587,24 @@ export const PlanGridRowPanel: React.FC<Props> = ({
         </div>
 
         {editingApproved && (
-          <p className="mx-5 mb-0 mt-2 rounded-ui-card border border-ui-line bg-ui-canvas p-3 text-xs text-ui-text" data-testid="approved-edit-note">
-            This row is approved and its steps exist. Saving updates them and tells their owners. Finished steps keep their owner and deadline, and the type or workflow can change only before any step starts.
-          </p>
+          <div className="mx-5 mb-0 mt-2 space-y-2 rounded-ui-card border border-ui-line bg-ui-canvas p-3" data-testid="approved-edit-note">
+            <p className="text-xs text-ui-text">
+              This post is approved. Your changes go to the approver as an edit request; the post and its steps stay as they are until it is approved. Started steps keep their owner and deadline, and the type or workflow can change only before any step starts.
+            </p>
+            <label htmlFor="edit-reason" className="block text-xs font-semibold text-ui-text">Reason for the change</label>
+            <textarea
+              id="edit-reason"
+              className="ui-input ui-textarea w-full min-h-[64px]"
+              value={reason}
+              aria-invalid={reasonError ? true : undefined}
+              aria-describedby={reasonError ? 'edit-reason-error' : undefined}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setReasonError(null);
+              }}
+            />
+            {reasonError && <p id="edit-reason-error" className="text-xs text-ui-ink status-tint status-changes rounded-ui-control px-2 py-1">{reasonError}</p>}
+          </div>
         )}
         {/* A read-only row can still be deleted until any of its steps has started. */}
         {!editable && canDelete && (
@@ -514,7 +632,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
             )}
             <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary h-11">Cancel</button>
             <button type="button" onClick={save} className="ui-btn ui-btn-primary h-11" disabled={isSaving}>
-              {isSaving ? 'Saving…' : 'Save row'}
+              {isSaving ? 'Saving…' : editingApproved ? 'Send edit for approval' : 'Save row'}
             </button>
           </div>
         )}

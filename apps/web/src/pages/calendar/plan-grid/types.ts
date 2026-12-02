@@ -7,6 +7,31 @@ export interface RowChangeRequest {
   requestedAt: string | null;
 }
 
+/** One change in an edit request, as the approver sees it. */
+export interface PendingEditChange {
+  key: string;
+  label: string;
+  from: string;
+  to: string;
+}
+
+/**
+ * The SM Manager's open edit request on an approved row (null when none). Nothing on the row or
+ * its steps changes until the calendar's approver approves it.
+ */
+export interface PendingRowEdit {
+  status: 'pending' | 'changes_requested' | 'applying';
+  kind: 'edit' | 'delete';
+  reason: string;
+  changes: PendingEditChange[];
+  requestedAt: string | null;
+  requestedById: string | null;
+  requestedByName: string;
+  /** The approver's request for changes on it. */
+  comment: string | null;
+  commentAt: string | null;
+}
+
 /** One row as returned by GET /api/calendar-plans/grid (see planGrid.service.js toGridRow). */
 export interface GridRow {
   rowId: string;
@@ -50,6 +75,8 @@ export interface GridRow {
   contentLink: string;
   reviewFeedback: string;
   changeRequest?: RowChangeRequest | null;
+  /** An approved row's open edit request. */
+  pendingEdit?: PendingRowEdit | null;
   stepDeadlines: Partial<Record<StageKey, string>>;
   ownerSources: Partial<Record<StageKey, { owner: 'manual' | 'suggested'; deadline: 'manual' | 'auto'; reason?: string | null; warning?: string | null }>>;
   ownerIds: Partial<Record<StageKey, string | null>>;
@@ -95,8 +122,8 @@ export interface GridData {
   selectionRequired: boolean;
   plan: GridPlanSummary | null;
   rows: GridRow[];
-  /** canEditApproved: may change approved rows (planners, and this calendar's approvers). */
-  permissions: { canEdit: boolean; canEditApproved?: boolean; canReview: boolean; readOnly: boolean };
+  /** canEdit: the SM Manager (approved rows by edit request). Approvers and Admin only review. */
+  permissions: { canEdit: boolean; canReview: boolean; readOnly: boolean };
   /** Names of the people who approve this calendar's plans now (from its settings). */
   planApprovers?: string[];
   people: GridPerson[];
@@ -122,7 +149,8 @@ export type GridCellInput = Partial<Record<PlanGridColumnKey, string>> & {
 export interface GridRowResult {
   clientKey: string;
   rowId: string | null;
-  status: 'saved' | 'valid' | 'invalid' | 'locked';
+  /** edit_requested: a change to an approved row, sent to the approver (nothing applied yet). */
+  status: 'saved' | 'valid' | 'invalid' | 'locked' | 'edit_requested' | 'unchanged';
   cellErrors: Record<string, string[]>;
   warnings: { field: string; code: string; message: string }[];
   ignoredCells: string[];
@@ -143,7 +171,7 @@ export interface GridSaveResponse {
   plan: GridPlanSummary | null;
   paste: { headerDetected: boolean; unknownHeaders: string[]; rowCount: number } | null;
   upload?: { layout: 'grid' | 'legacy'; rowCount: number };
-  counts: { total: number; saved: number; valid: number; invalid: number; locked: number };
+  counts: { total: number; saved: number; valid: number; invalid: number; locked: number; requested?: number };
   results: GridRowResult[];
   warnings: { code: string; message: string }[];
 }
@@ -182,8 +210,19 @@ export const STATUS_STAGE: Partial<Record<PlanGridColumnKey, StageKey>> = {
   editDoneDate: 'Edit',
 };
 
-/** SM Manager / Admin can delete a saved row until any of its steps has started. */
+/** The SM Manager can delete a saved row until any of its steps has started (an approved row: by request). */
 export function rowCanBeDeleted(row: GridRow | null | undefined, canEdit: boolean): boolean {
   if (!row || !canEdit) return false;
   return row.deletable ?? row.editable;
+}
+
+/** Shortest reason accepted for an edit request (the API checks it too: REASON_REQUIRED). */
+export const EDIT_REASON_MIN = 10;
+
+/** The badge for an approved row's open edit request, or null. */
+export function pendingEditBadge(row: GridRow | null | undefined): { tone: string; label: string } | null {
+  const pe = row?.pendingEdit;
+  if (!pe) return null;
+  if (pe.status === 'changes_requested') return { tone: 'status-changes', label: 'Edit changes requested' };
+  return { tone: 'status-waiting', label: pe.kind === 'delete' ? 'Delete waiting for approval' : 'Edit waiting for approval' };
 }

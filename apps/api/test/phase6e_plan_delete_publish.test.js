@@ -89,15 +89,18 @@ describe('Phase 6e: plan delete and publishing an invalid piece', () => {
       expect(await exists(plan, piece)).toEqual({ plan: false, piece: false, steps: 0 });
     });
 
-    it('an approved plan whose steps have not started deletes with its unstarted steps', async () => {
+    it('a plan with approved rows is not deleted, even before work starts (approved posts go by delete request)', async () => {
       const { plan, piece } = await makePlan('approved');
       await makeStep(piece, 'Script', 1);
       await makeStep(piece, 'Shoot', 2);
       const detail = await request(app).get(`/api/calendar-plans/${plan._id}`).set(as('sm'));
       expect(detail.body.data.hasStartedWork).toBe(false);
-      const res = await del(plan, 'admin');
-      expect(res.status).toBe(200);
-      expect(await exists(plan, piece)).toEqual({ plan: false, piece: false, steps: 0 });
+      const res = await del(plan);
+      expect(res.status).toBe(409);
+      expect(res.body.error.code).toBe('PLAN_HAS_APPROVED_ROWS');
+      expect(await exists(plan, piece)).toEqual({ plan: true, piece: true, steps: 2 });
+      // Admin does not delete plans (approvers approve or request changes).
+      expect((await del(plan, 'admin')).status).toBe(403);
     });
 
     const startedCases = [
@@ -122,8 +125,9 @@ describe('Phase 6e: plan delete and publishing an invalid piece', () => {
       });
     }
 
-    it('only SM Manager and Admin can delete', async () => {
+    it('only the SM Manager can delete', async () => {
       const { plan, piece } = await makePlan('draft');
+      expect((await del(plan, 'admin')).status).toBe(403);
       expect((await del(plan, 'head')).status).toBe(403);
       expect((await del(plan, 'worker')).status).toBe(403);
       expect(await exists(plan, piece)).toEqual({ plan: true, piece: true, steps: 0 });

@@ -46,9 +46,11 @@ router.patch(
   contentPieceController.skipStage
 );
 
+// Tracker writes: SM Manager only (approvers and Admin get 403 in the controller). On an approved
+// post each one is an edit request with a reason, decided by the calendar's approver.
 router.patch(
   '/:id/reassign',
-  requirePermission('assignment.override'),
+  requirePermission('calendar.plan'),
   contentPieceController.reassignStage
 );
 

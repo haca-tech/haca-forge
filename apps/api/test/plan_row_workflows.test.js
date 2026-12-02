@@ -164,7 +164,7 @@ describe('Row workflows', () => {
       const before = { status: first.status, startedAt: first.startedAt };
       await WorkItem.updateOne({ _id: first._id }, { $set: { status: 'In Progress', startedAt: new Date() } });
       try {
-        const res = await saveRows(MONTH, [{ clientKey: 'x', rowId: rows.full.rowId, cells: { workflow: 'Edit only', sourceVideoLink: DRIVE } }], { planId });
+        const res = await saveRows(MONTH, [{ clientKey: 'x', rowId: rows.full.rowId, cells: { workflow: 'Edit only', sourceVideoLink: DRIVE } }], { planId, reason: 'Footage arrived from the client' });
         expect(byKey(res).x.status).toBe('invalid');
         expect(byKey(res).x.cellErrors.workflow[0]).toMatch(/Work has started on this post/);
         const piece = await ContentPiece.findById(rows.full.rowId).lean();

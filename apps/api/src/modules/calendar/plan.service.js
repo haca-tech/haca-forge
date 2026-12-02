@@ -44,6 +44,7 @@ import { validatePlanAndRows } from './validation.js';
 import { ownerProblem } from '../workItems/ownerRule.js';
 import * as access from '../../lib/accessResolver.js';
 import { hasPermission, isSuperuser, plannerRoles } from '../../lib/roleAccess.js';
+import { assertPlanEditor, requireReason, storeRowEditRequest, requestPlanMove } from './editRequest.service.js';
 
 /**
  * Generate sequential unique plan code: PLAN-YYYY-MM-001
@@ -360,12 +361,8 @@ export async function createPlan(data, user) {
   const scope = await resolveScope(user);
   const userRole = normalizeRole(user.role);
 
-  if (!hasPermission(user, 'calendar.plan')) {
-    const error = new Error('Only SM Manager and Admin can create calendar plans.');
-    error.statusCode = 403;
-    error.code = 'FORBIDDEN_ROLE';
-    throw error;
-  }
+  // Only the SM Manager plans (a plan carries rows); approvers and Admin approve or request changes.
+  assertPlanEditor(user, 'Only the SM Manager creates calendar plans. Approvers approve them or request changes.');
 
   const calendar = data.calendar || 'sm';
   const period = resolvePlanPeriod({
@@ -516,6 +513,7 @@ export async function updatePlan(id, updates, user) {
  * New rows start as 'draft'
  */
 export async function addRowsToPlan(id, rows, user) {
+  assertPlanEditor(user, 'Only the SM Manager edits plan rows. Approvers approve them or request changes.');
   const plan = await CalendarPlan.findById(id);
   if (!plan) {
     const error = new Error('Calendar plan not found');
@@ -663,11 +661,12 @@ export async function addRowsToPlan(id, rows, user) {
 }
 
 /**
- * An approved row edited from the Plans tab: the same save as the grid (planGrid.service), so its
- * steps follow the edit with the same rules (owners told, finished steps kept, type or workflow
- * only before work starts). Only fields the form changed are sent (see rowUpdatesToGridCells).
+ * An approved row edited from the Plans tab: the same check as the grid (planGrid.service), sent
+ * to the calendar's approver as an edit request with the given reason (`updates.reason`). Nothing
+ * changes until it is approved. Only fields the form changed are sent (see rowUpdatesToGridCells).
  */
 async function updateApprovedRow(planId, piece, updates, user) {
+  const reason = requireReason(updates.reason);
   const plan = await CalendarPlan.findById(planId).select('calendar kind periodStart').lean();
   if (!plan) {
     const error = new Error('Calendar plan not found');
@@ -685,12 +684,12 @@ async function updateApprovedRow(planId, piece, updates, user) {
   const cells = rowUpdatesToGridCells(updates, piece.toObject ? piece.toObject() : piece);
   if (Object.keys(cells).length) {
     const res = await saveGridRows(
-      { calendar: plan.calendar || 'sm', month: planMonthKey(plan.periodStart), planId: String(plan._id), rows: [{ clientKey: 'row', rowId: String(piece._id), cells }] },
+      { calendar: plan.calendar || 'sm', month: planMonthKey(plan.periodStart), planId: String(plan._id), source: 'plans_tab', reason, rows: [{ clientKey: 'row', rowId: String(piece._id), cells }] },
       user,
       { planKind: plan.kind === 'individual' ? 'individual' : 'monthly' }
     );
     const result = res.results[0];
-    if (!result || result.status !== 'saved') {
+    if (!result || !['edit_requested', 'unchanged'].includes(result.status)) {
       const messages = Object.values(result?.cellErrors || {}).flat();
       const error = new Error(messages.join(' ') || 'This row could not be saved.');
       error.statusCode = result?.status === 'locked' ? 403 : 400;
@@ -714,13 +713,10 @@ export async function updateRow(planId, rowId, updates, user) {
     throw error;
   }
 
+  // Only the SM Manager edits rows (draft, submitted, sent back or approved). Approvers and Admin
+  // approve or request changes.
+  assertPlanEditor(user, 'Only the SM Manager edits plan rows. Approvers approve them or request changes.');
   if (piece.rowStatus === 'approved') return updateApprovedRow(planId, piece, updates, user);
-  if (!hasPermission(user, 'calendar.plan')) {
-    const error = new Error('Only SM Manager and Admin can edit rows that are not approved yet.');
-    error.statusCode = 403;
-    error.code = 'FORBIDDEN_ROLE';
-    throw error;
-  }
 
   // A row always has its plan's calendar: approval is routed by the plan's calendar, so a single
   // row cannot move to another one (it would be approved by the wrong calendar's approvers).
@@ -799,45 +795,36 @@ export const DELETION_NOTICE_ROLES = [...APPROVER_ROLES, ...READ_ONLY_VIEWER_ROL
  * Tell every active head (DELETION_NOTICE_ROLES) that approved posts were deleted. The person
  * deleting is not told. `posts`: [{ topic, postingDate }] of the approved rows removed.
  */
-async function notifyHeadsOfDeletedPosts(plan, posts, actor, { wholePlan = false } = {}) {
+async function notifyHeadsOfDeletedPosts(plan, posts, actor, { requestedById = null } = {}) {
   if (!posts.length) return;
   const actorId = String(actor._id || actor.id || actor.userId || '');
   const heads = await Person.find({ role: { $in: DELETION_NOTICE_ROLES }, status: 'active' }).select('_id').lean();
-  const who = actor.name || 'An SM Manager';
-  const list = posts
-    .slice(0, 5)
-    .map((p) => `"${p.topic}" (${formatGridDate(istDateKey(p.postingDate) || '')})`)
-    .join(', ');
-  const more = posts.length > 5 ? ` and ${posts.length - 5} more` : '';
-  const message = wholePlan
-    ? `${who} deleted the plan ${plan.title}, with ${posts.length} approved ${posts.length === 1 ? 'post' : 'posts'}: ${list}${more}. No work had started.`
-    : `${who} removed the approved post ${list} from ${plan.title}. No work had started on it.`;
+  // An approved delete request is named as the requester's, approved by the approver.
+  const requester = requestedById ? await Person.findById(requestedById).select('name').lean() : null;
+  const who = requester ? `${requester.name || 'The SM Manager'} (approved by ${actor.name || 'the approver'})` : actor.name || 'An SM Manager';
+  const list = posts.map((p) => `"${p.topic}" (${formatGridDate(istDateKey(p.postingDate) || '')})`).join(', ');
+  const message = `${who} removed the approved post ${list} from ${plan.title}. No work had started on it.`;
   for (const head of heads) {
     if (String(head._id) === actorId) continue;
     await createNotification({
       recipient: head._id,
       type: 'approved_post_deleted',
-      title: wholePlan ? 'Plan with approved posts deleted' : 'Approved post removed from the plan',
+      title: 'Approved post removed from the plan',
       message,
-      link: wholePlan ? '/calendar?tab=plans' : `/calendar?tab=plans&planId=${plan._id}`,
-      metadata: { planId: plan._id, planCode: plan.code, posts: posts.map((p) => ({ topic: p.topic, postingDate: istDateKey(p.postingDate) })), wholePlan },
+      link: `/calendar?tab=plans&planId=${plan._id}`,
+      metadata: { planId: plan._id, planCode: plan.code, posts: posts.map((p) => ({ topic: p.topic, postingDate: istDateKey(p.postingDate) })) },
     });
   }
 }
 
 /**
- * Delete one row (SM Manager and Admin). An unapproved row is simply removed. An approved
- * row can be removed only while none of its steps has started (same rule as plan delete,
- * Phase 6): its unstarted steps go with it, and their owners are told the post was removed.
+ * Delete one row (SM Manager only). An unapproved row is simply removed. An approved row is a
+ * delete request with a reason, decided by the calendar's approver (editRequest.service.js): only
+ * while none of its steps has started, and not while an edit request on it is open. On approval
+ * performRowDelete removes it: its unstarted steps go with it, their owners and every head are told.
  */
-export async function deleteRow(planId, rowId, user) {
-  const userRole = normalizeRole(user.role);
-  if (!hasPermission(user, 'calendar.plan')) {
-    const error = new Error('Only SM Manager and Admin can delete plan rows.');
-    error.statusCode = 403;
-    error.code = 'FORBIDDEN_ROLE';
-    throw error;
-  }
+export async function deleteRow(planId, rowId, user, { reason } = {}) {
+  assertPlanEditor(user, 'Only the SM Manager deletes plan rows.');
   const plan = await CalendarPlan.findById(planId);
   if (!plan) {
     const error = new Error('Calendar plan not found');
@@ -851,6 +838,37 @@ export async function deleteRow(planId, rowId, user) {
     throw error;
   }
 
+  if (piece.rowStatus === 'approved') {
+    const open = piece.pendingEdit && ['pending', 'changes_requested', 'applying'].includes(piece.pendingEdit.status) ? piece.pendingEdit : null;
+    if (open && open.kind !== 'delete') {
+      const error = new Error('An edit request on this post is waiting. Withdraw it before asking to delete the post.');
+      error.statusCode = 409;
+      error.code = 'EDIT_REQUEST_OPEN';
+      throw error;
+    }
+    if ((await planWorkState([piece._id])).started > 0) {
+      const error = new Error(ROW_STARTED_MESSAGE);
+      error.statusCode = 409;
+      error.code = 'ROW_HAS_STARTED_WORK';
+      throw error;
+    }
+    const text = requireReason(reason);
+    const pendingEdit = await storeRowEditRequest(
+      piece.toObject(),
+      { kind: 'delete', changes: [{ key: 'delete', label: 'Post', from: 'In the plan', to: 'Deleted' }], reason: text, source: 'delete' },
+      user
+    );
+    return { ...(await getPlanById(planId, user)), editRequested: true, pendingEdit };
+  }
+  return performRowDelete(plan, piece, user);
+}
+
+/**
+ * Remove a row and its unstarted steps (an unapproved row, or an approved row whose delete request
+ * was approved). Refused once any of its steps has started.
+ */
+export async function performRowDelete(plan, piece, user, { requestedById = null } = {}) {
+  const planId = plan._id;
   // Steps exist only once a row is approved; checked for every row so none is ever left behind.
   const work = await planWorkState([piece._id]);
   if (work.started > 0) {
@@ -885,13 +903,13 @@ export async function deleteRow(planId, rowId, user) {
 
   // An approved post going away: every head hears it (Creative Manager, Marketing Growth Manager,
   // Marketing Head, Admin), not only the people who had steps on it.
-  if (piece.rowStatus === 'approved') await notifyHeadsOfDeletedPosts(plan, [piece], user);
+  if (piece.rowStatus === 'approved') await notifyHeadsOfDeletedPosts(plan, [piece], user, { requestedById });
 
-  // One notice per owner of a removed step (the person deleting is not notified).
+  // One notice per owner of a removed step (not the person deleting, nor the one who asked for it).
   const actorId = String(user._id || user.id || user.userId || '');
   const stepsByOwner = new Map();
   for (const st of steps) {
-    if (!st.ownerId || String(st.ownerId) === actorId) continue;
+    if (!st.ownerId || String(st.ownerId) === actorId || (requestedById && String(st.ownerId) === String(requestedById))) continue;
     const k = String(st.ownerId);
     if (!stepsByOwner.has(k)) stepsByOwner.set(k, []);
     stepsByOwner.get(k).push(st.stageKey);
@@ -1686,13 +1704,7 @@ export async function planWorkState(pieceIds) {
 }
 
 export async function deletePlan(id, user) {
-  const userRole = normalizeRole(user.role);
-  if (!hasPermission(user, 'calendar.plan')) {
-    const error = new Error('Only SM Manager and Admin can delete calendar plans.');
-    error.statusCode = 403;
-    error.code = 'FORBIDDEN_ROLE';
-    throw error;
-  }
+  assertPlanEditor(user, 'Only the SM Manager deletes calendar plans.');
 
   const plan = await CalendarPlan.findById(id);
   if (!plan) {
@@ -1708,6 +1720,14 @@ export async function deletePlan(id, user) {
     const error = new Error('This plan has work that has already started, so it cannot be deleted.');
     error.statusCode = 409;
     error.code = 'PLAN_HAS_STARTED_WORK';
+    throw error;
+  }
+  // Approved posts leave the plan only by an approved delete request, one post at a time.
+  const approvedCount = rows.filter((r) => r.rowStatus === 'approved').length;
+  if (approvedCount > 0) {
+    const error = new Error(`This plan has ${approvedCount} approved ${approvedCount === 1 ? 'post' : 'posts'}. Ask the approver to delete ${approvedCount === 1 ? 'it' : 'them'} first (Delete row sends a request), then delete the plan.`);
+    error.statusCode = 409;
+    error.code = 'PLAN_HAS_APPROVED_ROWS';
     throw error;
   }
 
@@ -1732,8 +1752,6 @@ export async function deletePlan(id, user) {
     },
   });
 
-  // Approved posts went with the plan: the heads are told (as for one deleted row).
-  await notifyHeadsOfDeletedPosts(plan, rows.filter((r) => r.rowStatus === 'approved'), user, { wholePlan: true });
 
   return { _id: plan._id, code: plan.code, title: plan.title };
 }
@@ -1814,8 +1832,13 @@ export async function repairInconsistentPlanStatuses() {
  * If Draft or Changes requested: SM Manager, Admin, or creator can move.
  * If Approved: strictly SM Manager and Admin only (logged and notified).
  */
-export async function movePlanCalendar(id, newCalendar, user) {
-  const userRole = normalizeRole(user.role);
+/**
+ * Move a plan to another calendar (SM Manager only). A plan with approved rows moves only by a
+ * request with a reason (`reason`), decided by its current calendar's approver; on approval
+ * performPlanMove moves it. A plan with no approved rows moves at once.
+ */
+export async function movePlanCalendar(id, newCalendar, user, { reason } = {}) {
+  assertPlanEditor(user, 'Only the SM Manager moves plans to another calendar.');
   const plan = await CalendarPlan.findById(id);
   if (!plan) {
     const error = new Error('Calendar plan not found');
@@ -1829,21 +1852,18 @@ export async function movePlanCalendar(id, newCalendar, user) {
     throw error;
   }
 
-  const rows = await ContentPiece.find({ planId: plan._id }).lean();
-  const derivedStats = computePlanRowStats(rows, plan);
-  const isApproved = derivedStats.status === 'Approved' || derivedStats.status === 'Approved with pending rows';
-
-  if (isApproved && !hasPermission(user, 'calendar.plan')) {
-    const error = new Error('Only SM Manager and Admin can move an approved plan to another calendar.');
-    error.statusCode = 403;
-    error.code = 'FORBIDDEN_MOVE';
-    throw error;
+  if ((plan.calendar || 'sm') === newCalendar) return getPlanById(plan._id, user);
+  if (await ContentPiece.exists({ planId: plan._id, rowStatus: 'approved' })) {
+    const pendingMove = await requestPlanMove(plan, newCalendar, reason, user);
+    return { ...(await getPlanById(plan._id, user)), editRequested: true, pendingMove };
   }
+  return performPlanMove(plan, newCalendar, user);
+}
 
+/** Move the plan, its rows and steps to another calendar, and tell the approvers of both. */
+export async function performPlanMove(plan, newCalendar, user) {
   const oldCalendar = plan.calendar || 'sm';
-  if (oldCalendar === newCalendar) {
-    return getPlanById(plan._id, user);
-  }
+  if (oldCalendar === newCalendar) return getPlanById(plan._id, user);
 
   plan.calendar = newCalendar;
   await plan.save();

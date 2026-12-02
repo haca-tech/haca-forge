@@ -224,17 +224,25 @@ describe('SCOPE RESET R3: Calendar Plans, Marketing Head Approval and Assignment
       expect(editRes.status).toBe(200);
       expect(editRes.body.data.topic).toBe('R3 Updated Draft Topic');
 
-      // Approved -> still editable; the row stays approved (its steps follow the edit).
+      // Approved -> the change is an edit request (reason required); the row is unchanged until approved.
       row1.rowStatus = 'approved';
       await row1.save();
+
+      const noReason = await request(app)
+        .patch(`/api/calendar-plans/${plan._id}/rows/${row1._id}`)
+        .set('Authorization', `Bearer ${smToken}`)
+        .send({ topic: 'R3 Edit Approved' });
+      expect(noReason.status).toBe(400);
+      expect(noReason.body.error.code).toBe('REASON_REQUIRED');
 
       const approvedRes = await request(app)
         .patch(`/api/calendar-plans/${plan._id}/rows/${row1._id}`)
         .set('Authorization', `Bearer ${smToken}`)
-        .send({ topic: 'R3 Edit Approved' });
+        .send({ topic: 'R3 Edit Approved', reason: 'Topic renamed by the client' });
 
       expect(approvedRes.status, JSON.stringify(approvedRes.body)).toBe(200);
-      expect(approvedRes.body.data).toMatchObject({ topic: 'R3 Edit Approved', rowStatus: 'approved' });
+      expect(approvedRes.body.data).toMatchObject({ topic: 'R3 Updated Draft Topic', rowStatus: 'approved' });
+      expect(approvedRes.body.data.pendingEdit).toMatchObject({ status: 'pending', reason: 'Topic renamed by the client' });
     });
   });
 

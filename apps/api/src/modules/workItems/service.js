@@ -414,11 +414,48 @@ function useEditLiveLink() {
   return error;
 }
 
+/** Plan fields of a step: on an approved post they change only by an approved edit request. */
+const PLAN_LOCKED_FIELDS = ['ownerId', 'deadline', 'dueDate', 'isSkipped', 'stageKey', 'stageOrder', 'contentPieceId'];
+
+/**
+ * A step of an approved plan post: its owner, deadline, skip and place in the post are not
+ * patched here. The SM Manager sends an edit request from the plan (409 USE_PLAN_EDIT_REQUEST);
+ * anyone else gets 403. Filling a step that has no owner yet is allowed for the SM Manager.
+ */
+async function assertPlanStepPatch(id, body, user) {
+  const touched = Object.keys(body || {}).filter((k) => PLAN_LOCKED_FIELDS.includes(k));
+  if (!touched.length || !mongoose.isValidObjectId(String(id))) return;
+  const stored = await WorkItem.findById(id).select('contentPieceId ownerId isSkipped').lean();
+  if (!stored?.contentPieceId) return;
+  const piece = await ContentPiece.findById(stored.contentPieceId).select('rowStatus').lean();
+  if (piece?.rowStatus !== 'approved') return;
+  const changes = touched.filter((k) => {
+    if (k === 'ownerId') return String(body.ownerId || '') !== String(stored.ownerId || '');
+    if (k === 'isSkipped') return Boolean(body.isSkipped) !== Boolean(stored.isSkipped);
+    return true;
+  });
+  if (!changes.length) return;
+  const fillsOwner = changes.length === 1 && changes[0] === 'ownerId' && !stored.ownerId && body.ownerId;
+  if (!editsPlans(user)) {
+    const error = new Error("Steps of approved posts change only by the SM Manager's edit request, which the calendar's approver decides.");
+    error.statusCode = 403;
+    error.code = 'FORBIDDEN_ROLE';
+    throw error;
+  }
+  if (fillsOwner) return;
+  const error = new Error("This step's post is approved. Change its owner, deadline or steps from the plan row: the change goes to the approver.");
+  error.statusCode = 409;
+  error.code = 'USE_PLAN_EDIT_REQUEST';
+  error.details = { fields: changes };
+  throw error;
+}
+
 export async function assertCanPatchWorkItem(id, body, user) {
   const role = normalizeRole(user.role);
   if (hasPermission(user, 'work.manage_steps')) {
     // Access first (others keep their 403/404); then the live link goes through Edit live link.
     if (body && Object.prototype.hasOwnProperty.call(body, 'publishedUrl')) throw useEditLiveLink();
+    await assertPlanStepPatch(id, body, user);
     return;
   }
 
@@ -780,7 +817,7 @@ import { approvedOutputOf } from './access.js';
 import { attachTimeLabels } from './timeLabels.js';
 import { markAwaitingReview, revisionNoteFor } from './reviewState.js';
 import { hasTimeLabel, compareUrgentThenDue } from '@mmp/shared';
-import { handlesDeliverables, hasPermission, isOwnScope } from '../../lib/roleAccess.js';
+import { editsPlans, handlesDeliverables, hasPermission, isOwnScope } from '../../lib/roleAccess.js';
 
 /** Same rule as the WorkItem isOverdue virtual, which .lean() results do not carry. */
 function isPastDeadline(deadline, status) {

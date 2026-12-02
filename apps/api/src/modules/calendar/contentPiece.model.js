@@ -121,6 +121,38 @@ const contentPieceSchema = new mongoose.Schema(
       ),
       default: null,
     },
+    // The SM Manager's edit request on an approved row (editRequest.service.js). Nothing on the
+    // row or its steps changes until the calendar's approver approves it. Cleared on approve or
+    // withdraw; the row history keeps every step.
+    pendingEdit: {
+      type: new mongoose.Schema(
+        {
+          // applying: an approver claimed it and its changes are being applied (one approval only).
+          status: { type: String, enum: ['pending', 'changes_requested', 'applying'], required: true },
+          // edit: grid cells and/or step ops; delete: remove the post.
+          kind: { type: String, enum: ['edit', 'delete'], default: 'edit' },
+          // Grid cells as POST /grid/rows takes them (merged when the request is replaced).
+          cells: { type: mongoose.Schema.Types.Mixed, default: () => ({}) },
+          // Step actions that are not grid cells: [{ kind: 'skip_stage', stageKey, isSkipped }].
+          ops: { type: [mongoose.Schema.Types.Mixed], default: [] },
+          // What the approver sees: [{ key, label, from, to }].
+          changes: { type: [mongoose.Schema.Types.Mixed], default: [] },
+          reason: { type: String, trim: true, required: true },
+          source: { type: String, default: 'grid' },
+          requestedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
+          requestedAt: { type: Date, default: Date.now },
+          // The row and its steps when the request was sent (stale guard on approval).
+          baseline: { type: String, default: '' },
+          // The approver's request for changes on it.
+          comment: { type: String, trim: true, default: null },
+          commentById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
+          commentAt: { type: Date, default: null },
+          claimedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     stagePlan: [
       {
         stageKey: {

@@ -544,19 +544,37 @@ export const WorkDetailPage: React.FC = () => {
 
   const handleSkipStep = async () => {
     if (!item) return;
+    // A plan step: skipping it is an edit request on its approved post (the approver decides).
+    if (item.contentPieceId) {
+      const reason = await promptDialog({
+        title: `Ask to skip the ${item.stageKey || 'step'} step?`,
+        label: `"${item.title}" is on an approved post, so skipping it goes to the approver. Reason (the approver reads it):`,
+        confirmLabel: 'Send for approval',
+        required: true,
+        validate: (v) => (v.trim().length < 10 ? 'Give a reason of at least 10 characters.' : null),
+      });
+      if (reason === null) return;
+      try {
+        await apiFetch(`/api/content-pieces/${item.contentPieceId}/stages/${item._id}/skip`, {
+          method: 'PATCH',
+          body: JSON.stringify({ isSkipped: true, reason: reason.trim() }),
+        });
+        toast.success('Skip request sent to the approver. The step stays until it is approved.');
+        await fetchItemData();
+      } catch (err: any) {
+        toast.error(err?.message || 'Could not send the skip request');
+      }
+      return;
+    }
     if (!(await confirmDialog({ title: `Skip the ${item.stageKey || 'step'} step?`, message: `"${item.title}" will be marked as not needed.`, confirmLabel: 'Skip step', danger: true }))) return;
     try {
-      await apiFetch(`/api/content-pieces/${item.contentPieceId}/stages/${item._id}/skip`, {
-        method: 'PATCH',
-        body: JSON.stringify({ isSkipped: true }),
-      });
-      await fetchItemData();
-    } catch {
       await apiFetch(`/api/work/${item._id}`, {
         method: 'PATCH',
         body: JSON.stringify({ isSkipped: true }),
       });
       await fetchItemData();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not skip the step');
     }
   };
 

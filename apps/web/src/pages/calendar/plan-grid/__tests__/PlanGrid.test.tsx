@@ -472,17 +472,19 @@ describe('Grid basics kept from PG-2', () => {
 describe('Delete a row', () => {
   const deleteCalls = () => calls.filter((c) => c.method === 'DELETE');
 
-  it('each deletable row has a delete action; the confirm names its date and title, then deletes', async () => {
+  it('each deletable row has a delete action; an approved row asks for a reason and sends a delete request', async () => {
     await renderGrid({ rows: [reel, { ...approvedRow, deletable: true }] });
     expect(screen.getByRole('button', { name: 'Delete row: Founder reel' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete row: Approved reel' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Delete this row?' });
-    expect(dialog).toHaveTextContent('12 Nov 2031: "Approved reel" will be removed from this plan.');
-    expect(dialog).toHaveTextContent(/None of its steps has started/);
+    const dialog = await screen.findByRole('alertdialog', { name: 'Ask to delete this approved post?' });
+    expect(dialog).toHaveTextContent('12 Nov 2031: "Approved reel" is approved, so deleting it goes to the approver.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send delete request' }));
+    expect(await within(dialog).findByText(/Give a reason of at least 10 characters/)).toBeInTheDocument();
     expect(deleteCalls()).toHaveLength(0);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete row' }));
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'The campaign was cancelled' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send delete request' }));
     await waitFor(() => expect(deleteCalls()).toHaveLength(1));
-    expect(deleteCalls()[0].url).toBe('/api/calendar-plans/plan1/rows/r3');
+    expect(deleteCalls()[0]).toMatchObject({ url: '/api/calendar-plans/plan1/rows/r3', body: { reason: 'The campaign was cancelled' } });
   });
 
   it('cancel deletes nothing', async () => {
@@ -504,15 +506,16 @@ describe('Delete a row', () => {
     expect(within(panel).queryByRole('button', { name: 'Delete row' })).not.toBeInTheDocument();
   });
 
-  it('the side panel of an approved, unstarted row offers delete with the same confirm', async () => {
+  it('the side panel of an approved, unstarted row offers the same delete request', async () => {
     await renderGrid({ rows: [{ ...approvedRow, deletable: true }] });
     fireEvent.click(screen.getByRole('button', { name: 'Row details: Approved reel' }));
     const panel = await screen.findByRole('dialog', { name: /Approved reel/ });
     expect(within(panel).queryByRole('button', { name: 'Save row' })).not.toBeInTheDocument();
     fireEvent.click(within(panel).getByRole('button', { name: 'Delete row' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Delete this row?' });
-    expect(dialog).toHaveTextContent(/Marketing Head, Production Head and Admin are also told that an approved post was removed/);
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete row' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Ask to delete this approved post?' });
+    expect(dialog).toHaveTextContent(/every head is told an approved post was removed/);
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'The campaign was cancelled' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send delete request' }));
     await waitFor(() => expect(deleteCalls()).toHaveLength(1));
     expect(deleteCalls()[0].url).toBe('/api/calendar-plans/plan1/rows/r3');
     await waitFor(() => expect(screen.queryByRole('dialog', { name: /Approved reel/ })).not.toBeInTheDocument());

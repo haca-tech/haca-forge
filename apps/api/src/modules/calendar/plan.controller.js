@@ -4,6 +4,7 @@ import * as planService from './plan.service.js';
 import * as workingCopyService from './workingCopy.service.js';
 import * as rowChanges from './rowChanges.js';
 import * as planGridService from './planGrid.service.js';
+import * as editRequestService from './editRequest.service.js';
 import { CALENDAR_LIST } from '@mmp/shared';
 
 const CALENDAR_LIST_KEYS = CALENDAR_LIST.map((c) => c.id);
@@ -54,7 +55,8 @@ export async function uploadGridFile(req, res, next) {
 export async function saveGridRows(req, res, next) {
   try {
     const data = await planGridService.saveGridRows(req.body || {}, req.user);
-    res.status(data.counts.saved > 0 ? 201 : 200).json({ data });
+    // 201: rows saved; 202: only edit requests on approved rows (nothing applied yet).
+    res.status(data.counts.saved > 0 ? 201 : data.counts.requested > 0 ? 202 : 200).json({ data });
   } catch (err) {
     next(err);
   }
@@ -141,12 +143,10 @@ export async function updateRow(req, res, next) {
 
 export async function deleteRow(req, res, next) {
   try {
-    const plan = await planService.deleteRow(
-      req.params.id,
-      req.params.rowId,
-      req.user
-    );
-    res.json({ data: plan, message: 'Row deleted successfully' });
+    // An approved row: a delete request with a reason (body or ?reason=), decided by the approver.
+    const reason = req.body?.reason ?? req.query?.reason;
+    const plan = await planService.deleteRow(req.params.id, req.params.rowId, req.user, { reason });
+    res.json({ data: plan, message: plan?.editRequested ? 'Delete request sent to the approver' : 'Row deleted successfully' });
   } catch (err) {
     next(err);
   }
@@ -266,8 +266,8 @@ export async function validatePlan(req, res, next) {
 
 export async function moveCalendar(req, res, next) {
   try {
-    const { calendar } = req.body;
-    const plan = await planService.movePlanCalendar(req.params.id, calendar, req.user);
+    const { calendar, reason } = req.body;
+    const plan = await planService.movePlanCalendar(req.params.id, calendar, req.user, { reason });
     res.json({ success: true, data: plan });
   } catch (err) {
     next(err);
@@ -319,6 +319,40 @@ export async function saveReadyRows(req, res, next) {
   try {
     const { planId, keys } = req.body || {};
     res.json({ data: await workingCopyService.saveReadyRows({ ...wcParams(req), planId, keys }, req.user) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ── Edit requests on approved rows, and plan move requests (editRequest.service.js) ──────────
+
+export async function decideRowEdit(req, res, next) {
+  try {
+    res.json({ data: await editRequestService.decideRowEdit(req.params.id, req.params.rowId, req.body || {}, req.user) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function withdrawRowEdit(req, res, next) {
+  try {
+    res.json({ data: await editRequestService.withdrawRowEdit(req.params.id, req.params.rowId, req.user) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function decidePlanMove(req, res, next) {
+  try {
+    res.json({ data: await editRequestService.decidePlanMove(req.params.id, req.body || {}, req.user) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function withdrawPlanMove(req, res, next) {
+  try {
+    res.json({ data: await editRequestService.withdrawPlanMove(req.params.id, req.user) });
   } catch (err) {
     next(err);
   }

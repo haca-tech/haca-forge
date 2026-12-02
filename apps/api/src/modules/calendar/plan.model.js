@@ -22,6 +22,24 @@ const calendarPlanSchema = new mongoose.Schema(
       default: 'sm',
       index: true,
     },
+    // The SM Manager's request to move a plan with approved rows to another calendar. Decided by
+    // the current calendar's approver (editRequest.service.js); cleared on approve or withdraw.
+    pendingMove: {
+      type: new mongoose.Schema(
+        {
+          status: { type: String, enum: ['pending', 'changes_requested', 'applying'], required: true },
+          calendar: { type: String, enum: CALENDAR_KEYS, required: true },
+          reason: { type: String, trim: true, required: true },
+          requestedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
+          requestedAt: { type: Date, default: Date.now },
+          comment: { type: String, trim: true, default: null },
+          commentById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
+          commentAt: { type: Date, default: null },
+        },
+        { _id: false }
+      ),
+      default: null,
+    },
     kind: {
       type: String,
       enum: CALENDAR_PLAN_KINDS,

@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { CALENDAR_KEYS, isMonthKey } from '@mmp/shared';
 import { ImportDraft } from './importDraft.model.js';
 import { saveGridRows, fileToGridRows, GRID_MAX_ROWS } from './planGrid.service.js';
+import { assertPlanEditor } from './editRequest.service.js';
 import { hasPermission } from '../../lib/roleAccess.js';
 
 /**
@@ -110,6 +111,8 @@ export async function uploadToWorkingCopy({ buffer, mimetype = '', calendar = 's
  * and leave the working copy; rows with errors stay, with the API's messages.
  */
 export async function saveReadyRows({ calendar = 'sm', month, planId = null, keys = null } = {}, user) {
+  // Only the SM Manager saves rows into a plan (approvers and Admin: 403).
+  assertPlanEditor(user, 'Only the SM Manager edits plan rows. Approvers approve them or request changes.');
   assertScope(user, calendar, month);
   const filter = filterOf(user, calendar, month);
   const current = await ImportDraft.findOne(filter).lean();
