@@ -1,0 +1,1050 @@
+# HACA Marketing OS: Current State (code-derived snapshot)
+
+This document is generated from the code, not from the older docs. Where the code and another document disagree, the code wins. Anything not confirmed from code is marked **VERIFY**.
+
+## 0. Snapshot
+
+| Item | Value |
+|---|---|
+| Snapshot date | 2 December 2026 |
+| Branch / commit | `develop` = `main` = `e5ae1dd` |
+| Working tree | clean when the snapshot was taken (this file is the only change) |
+| `npm run typecheck` | pass, 0 errors (`@mmp/shared` and `@mmp/web` run `tsc --noEmit`; the API is plain JS) |
+| `npm run build --workspace=@mmp/web` | pass (exit 0; Vite built in 30.23s; one chunk-size warning) |
+| Web tests (`apps/web`, Vitest) | 619 passed (619) tests; 78 passed (78) test files |
+| API tests (`apps/api`, Vitest, local test DB) | 2007 passed (2007) tests; 128 passed (128) test files |
+| Shared package build (`packages/shared`, tsup) | pass (exit 0) |
+
+How the numbers were taken: each command was run once on this commit, one after another (the API suite alone, since its files share one test database).
+
+**Stack (from `package.json` files and `render.yaml`):** npm workspaces (`packages/shared` = `@mmp/shared`, `apps/api` = `@mmp/api`, `apps/web` = `@mmp/web`). API: Node ≥ 22, Express 5 (ESM), Mongoose 8, Socket.IO, `node-cron`, CASL. Web: React 18 + Vite + TypeScript + Tailwind, React Query. Hosting: API on Render (`render.yaml`: service `mmp-api`, plan `starter`, region `oregon`, health check `/api/health`, start `npm run start -w apps/api`); web on Cloudflare Pages with a Pages Function proxying `/api/*` to the API (`functions/api/[[path]].js`, same file in `apps/web/functions/api/[[path]].js`). Files on Bunny.net (`STORAGE_DRIVER=bunny`) or local disk. Email through `console`, `smtp` or `resend` drivers. **No Redis and no BullMQ** since `9d0cbb4` (24 Nov 2026).
+
+---
+
+## 1. Changes since 3 Nov 2026 (`git log --since="2026-11-03 00:00 +0530"`)
+
+177 commits, 2487 file changes, +162838 / −44491 lines in total. Newest first. Numbers come from `git log --shortstat` (`—` = merge commit with no own diff).
+
+### 1.1 The changes that matter most for diagnosing live behaviour
+
+| When | Commit(s) | What changed in behaviour |
+|---|---|---|
+| 2 Dec | `e5ae1dd` | Approved plan rows are editable (grid, row panel, Plans tab); edits sync to the steps. Deleting an approved row, or a plan with approved rows, notifies every Creative Manager, Marketing Growth Manager, Marketing Head, Production Head and Admin. `POST grid/rows`, `PATCH :id/rows/:rowId`, `GET owner-choices` now also admit `calendar.approve`. |
+| 2 Dec | `155396d` | Output and submission links accept any `https` link (Zoho, Dropbox, …), not only Google Drive / Docs. |
+| 1 Dec | `54ca285`, `c9aece6` | Approving plan rows creates their steps or approves nothing; a row with no steps reads "Planned", not "Approved". |
+| 1 Dec | `4f2dc22`, `544ecd1`, `b88d54a`, `31f330f` | Mobile layout fixes and the mobile check script. |
+| 30 Nov | `0584eb9`, `d34b711`, `aabff32`, `c74a3c2`, `5805872` | One shared plan-row validator (IST dates, deadlines never in the past), working copy for unsaved/uploaded rows, quick fixes, Print Poster type label, template detail columns. |
+| 30 Nov | `61fa47b`, `95e0828` | Bunny-only uploads; one storage key per file (`backfill-file-keys`). |
+| 28 Nov | `3e6cf9e`, `465fce6`, `bd0160f` | Login on Safari/iPhone: first-party cookie through the Cloudflare Pages Function proxy. |
+| 28 Nov | `d0018f7` | Admin Live Status page (presence + activity feed over Socket.IO). |
+| 24 Nov | `9d0cbb4` | Redis and BullMQ removed; scheduled jobs on `node-cron` inside the API process; email sent directly. |
+| 24 Nov | `c789ec1` | Gmail SMTP replaced by the Resend driver (SMTP still available). |
+| 24 Nov | `a16de34` | Temporary-password flow (`/set-password`, `mustChangePassword`). |
+| 23 Nov | `29d8697` | Bunny.net storage adapter; Cloudinary removed. |
+| 23 Nov | `d6e63b5` | Viewer role (8 roles), role labels, fresh-database setup script. |
+| 21–22 Nov | `72bd64c` … `4052b02` | Access Phases B–E: permission catalog v2, one resolver, per-calendar WorkflowConfig, Access & Approvals page, route-guard snapshot. |
+| 18–20 Nov | `34b4139`, `b3ab683`, `37f8a6c`, `404aa81`, `1f5e07f` | Roles (Phase 12b), approval routing by calendar (Ads → Marketing Growth Manager), pause with lead approval, Review Hub redesign, workload by step counts. |
+| 12 Nov | `39bfe5e` | Workspaces locked; every step submitted with links (`submit-link`); Start rework. |
+
+### 1.2 Every commit
+
+| Commit | Date | Subject | Diff |
+|---|---|---|---|
+| e5ae1dd | 2026-12-02 | feat(calendar): edit approved plan rows; notify heads when approved posts are deleted | 19 files changed, 895 insertions(+), 74 deletions(-) |
+| 155396d | 2026-12-02 | feat(links): accept any https link for submissions, not only Google Drive/Docs | 24 files changed, 134 insertions(+), 87 deletions(-) |
+| c9aece6 | 2026-12-01 | fix(calendar): a plan row without work steps is Planned, not Approved | 4 files changed, 38 insertions(+), 1 deletion(-) |
+| 54ca285 | 2026-12-01 | fix(calendar): approving plan rows creates their steps or approves nothing | 2 files changed, 301 insertions(+), 46 deletions(-) |
+| 31f330f | 2026-12-01 | docs(mobile): mobile rules, the mobile check script and the real-device check | 3 files changed, 304 insertions(+), 5 deletions(-) |
+| b88d54a | 2026-12-01 | fix(mobile): page-specific fixes from the mobile audit | 8 files changed, 18 insertions(+), 11 deletions(-) |
+| 544ecd1 | 2026-12-01 | fix(mobile): shared components for phones and tablets | 14 files changed, 263 insertions(+), 33 deletions(-) |
+| 4f2dc22 | 2026-12-01 | fix(mobile): global foundation for phones and tablets | 5 files changed, 56 insertions(+), 4 deletions(-) |
+| 565664e | 2026-11-30 | test(calendar): answer the row-save call in the working-copy test mock | 1 file changed, 1 insertion(+) |
+| 5805872 | 2026-11-30 | fix(calendar): keep the working copy across a late grid load; docs for the upload workspace | 5 files changed, 325 insertions(+), 190 deletions(-) |
+| c74a3c2 | 2026-11-30 | feat(calendar): Print Poster, template detail columns, individual workflow, job-role warnings | 25 files changed, 377 insertions(+), 998 deletions(-) |
+| aabff32 | 2026-11-30 | feat(calendar): quick fixes for past and close posting dates, pre-submit warning | 4 files changed, 287 insertions(+) |
+| d34b711 | 2026-11-30 | feat(calendar): working copy for uploads and unsaved rows, with live checks | 13 files changed, 1436 insertions(+), 53 deletions(-) |
+| 0584eb9 | 2026-11-30 | feat(calendar): one shared plan-row validator, IST dates, deadlines never in the past | 17 files changed, 1702 insertions(+), 799 deletions(-) |
+| adf9f20 | 2026-11-30 | docs: calendar preparation guide | 1 file changed, 538 insertions(+) |
+| 95e0828 | 2026-11-30 | fix(storage): split backfill-file-keys into an importable core | 3 files changed, 131 insertions(+), 100 deletions(-) |
+| c021b66 | 2026-11-30 | Merge branch 'develop' into feat/bunny-only-storage | — |
+| 61fa47b | 2026-11-30 | fix(storage): Bunny-only uploads and one storage key field per file | 25 files changed, 752 insertions(+), 62 deletions(-) |
+| 5e76362 | 2026-11-30 | fix(plan-grid): offer workers by job role when they have no work preferences | 6 files changed, 26 insertions(+), 6 deletions(-) |
+| d0018f7 | 2026-11-28 | feat(admin): Live Status page with who is online and a recent activity feed | 21 files changed, 1236 insertions(+), 2 deletions(-) |
+| 465fce6 | 2026-11-28 | fix(auth): forward /api through a Cloudflare Pages Function (iPhone login) | 7 files changed, 174 insertions(+), 7 deletions(-) |
+| bd0160f | 2026-11-28 | fix(web): call the API host directly again (restore login on Cloudflare Pages) | 4 files changed, 11 insertions(+), 10 deletions(-) |
+| 3e6cf9e | 2026-11-28 | fix(auth): keep users signed in on Safari/iPhone (first-party login cookie) | 15 files changed, 250 insertions(+), 24 deletions(-) |
+| 9d41b43 | 2026-11-28 | fix(auth): ignore spaces at the start and end of passwords | 6 files changed, 88 insertions(+), 14 deletions(-) |
+| 132ccc0 | 2026-11-27 | fix(plan-grid): download the Excel template through the API helper | 3 files changed, 122 insertions(+), 4 deletions(-) |
+| d61a6b5 | 2026-11-26 | feat: implement calendar planning, team management, and dashboard modules with API and UI components | 34 files changed, 2936 insertions(+), 898 deletions(-) |
+| a16de34 | 2026-11-24 | feat(auth): implement temporary password flow and fix CLI script test compatibility | 22 files changed, 958 insertions(+), 329 deletions(-) |
+| 0fceec6 | 2026-11-24 | fix(auth): configure cross-site cookies consistently | 4 files changed, 127 insertions(+), 21 deletions(-) |
+| 0eb4ef6 | 2026-11-24 | fix(deployment): configure production API and CI validation | 10 files changed, 165 insertions(+), 21 deletions(-) |
+| c789ec1 | 2026-11-24 | feat(email): replace Gmail SMTP with Resend email driver and SDK | 9 files changed, 173 insertions(+), 34 deletions(-) |
+| 9f216c3 | 2026-11-24 | fix(automation): add pause_reminders to AUTOMATION_RULE_KEYS and resolve Mongoose duplicate status index warning | 3 files changed, 6 insertions(+), 1 deletion(-) |
+| 9d0cbb4 | 2026-11-24 | refactor: completely remove Redis and BullMQ; replace with direct async SMTP and node-cron scheduler | 20 files changed, 445 insertions(+), 713 deletions(-) |
+| fbdc465 | 2026-11-24 | chore: cleanup dead code, old migrations, and obsolete planning docs for hosting | 28 files changed, 9 insertions(+), 4965 deletions(-) |
+| 119e674 | 2026-11-23 | Dashboard KPI cards match the Tracker; dot-matrix loader; profile save fixes | 61 files changed, 1185 insertions(+), 442 deletions(-) |
+| 6916348 | 2026-11-23 | Email through Gmail SMTP with branded templates; phone verification by email OTP | 36 files changed, 3209 insertions(+), 557 deletions(-) |
+| 29d8697 | 2026-11-23 | feat: implement Bunny.net storage adapter, remove Cloudinary, and add migration script | 72 files changed, 1864 insertions(+), 519 deletions(-) |
+| 131231c | 2026-11-23 | Remove the dev quick sign-in from the login page and the profile menu | 12 files changed, 3 insertions(+), 544 deletions(-) |
+| d6e63b5 | 2026-11-23 | Role labels, Viewer role, fresh-database setup script | 162 files changed, 1945 insertions(+), 802 deletions(-) |
+| 80d11ca | 2026-11-23 | Fix: grid autofill, import suggestions and owner validation follow the one owner rule | 9 files changed, 168 insertions(+), 33 deletions(-) |
+| bb23918 | 2026-11-23 | Fix: notification delete works, unused preferences route removed; owner suggestions follow the owner rule | 6 files changed, 154 insertions(+), 28 deletions(-) |
+| 19876fb | 2026-11-23 | Review follow-ups: browser-check fixes and docs/PROGRESS.md | 5 files changed, 42 insertions(+), 4 deletions(-) |
+| 4052b02 | 2026-11-22 | Review follow-up 4: tests that prove the rules | 10 files changed, 608 insertions(+), 142 deletions(-) |
+| a616c59 | 2026-11-22 | Review follow-up 3: who is told, admins as final fallback, versioned restore, one write per person, own rows, stable poster | 15 files changed, 468 insertions(+), 64 deletions(-) |
+| 1096b63 | 2026-11-22 | Review follow-up 2: one owner rule on every path that sets a step's owner | 16 files changed, 348 insertions(+), 33 deletions(-) |
+| 84a0f1e | 2026-11-22 | Review follow-up 1: plan row batch decisions claim first, then follow up only the rows won | 7 files changed, 349 insertions(+), 53 deletions(-) |
+| b0826e9 | 2026-11-21 | Final access fix: docs/ACCESS.md and docs/PROGRESS.md | 2 files changed, 55 insertions(+), 8 deletions(-) |
+| 078a613 | 2026-11-21 | Final access fix 4: tests that prove the rules; test database hygiene | 21 files changed, 2324 insertions(+), 1308 deletions(-) |
+| 1457b21 | 2026-11-21 | Final access fix 3 (L1-L4): help routing, 404 for workers, no role names, sign-out only when the session ends | 17 files changed, 255 insertions(+), 71 deletions(-) |
+| e73cfeb | 2026-11-21 | Final access fix 2 (M1-M10): routing and races | 27 files changed, 607 insertions(+), 99 deletions(-) |
+| d01572b | 2026-11-21 | Final access fix 1 (H1-H3): somebody can always act on every calendar | 11 files changed, 461 insertions(+), 76 deletions(-) |
+| 01abf1b | 2026-11-21 | Phase E7: docs/ACCESS.md, CONTEXT and ROLES_AND_FEATURES updated, PROGRESS | 5 files changed, 150 insertions(+), 15 deletions(-) |
+| 71f9cbf | 2026-11-21 | Phase E4/E5: cache TTL and rollback tests; local admin recovery script | 3 files changed, 242 insertions(+) |
+| 32e481d | 2026-11-21 | Phase E3: one end-to-end test per fixed rule | 2 files changed, 264 insertions(+), 1 deletion(-) |
+| daf76cd | 2026-11-21 | Fix: the team performance endpoint no longer lists people's scores side by side (Phase E defect 5) | 2 files changed, 7 insertions(+), 11 deletions(-) |
+| 58e7b5e | 2026-11-21 | Phase E2: routing scenarios and exact notification recipients | 1 file changed, 261 insertions(+) |
+| 5b52c42 | 2026-11-21 | Fix: revision-flag alerts respect calendar limits; access-request notices use the resolver (Phase E defect 4) | 2 files changed, 10 insertions(+), 8 deletions(-) |
+| 433cb3b | 2026-11-21 | Fix: review, pause, help and plan notices reach the fallback when no reviewer is active (Phase E defect 3) | 2 files changed, 7 insertions(+), 4 deletions(-) |
+| 2664d00 | 2026-11-21 | Fix: a poster change keeps in-progress Post steps with their owner (Phase E defect 2) | 1 file changed, 6 insertions(+), 5 deletions(-) |
+| 3d9b43d | 2026-11-21 | Phase E1: end-to-end permission matrix test | 2 files changed, 266 insertions(+), 4 deletions(-) |
+| 88820bc | 2026-11-21 | Fix: nobody approves their own plan (Phase E defect 1) | 8 files changed, 99 insertions(+), 7 deletions(-) |
+| a79e3c0 | 2026-11-21 | Access Phase D: Access & Approvals admin page | 16 files changed, 1968 insertions(+), 11 deletions(-) |
+| 03cceb9 | 2026-11-21 | PROGRESS: Access Phase C (resolver everywhere, live refresh, fixes, regression) | 1 file changed, 35 insertions(+), 1 deletion(-) |
+| 80e27a8 | 2026-11-21 | Access C5: no classifying your own step; overdue escalation to every SM Manager | 8 files changed, 146 insertions(+), 25 deletions(-) |
+| 2f38431 | 2026-11-21 | Access C4: live access refresh, resolver-chosen socket rooms, one access-change path | 17 files changed, 586 insertions(+), 50 deletions(-) |
+| 02a0aae | 2026-11-21 | Access C3: the web decides by permission, fed by /auth/me | 35 files changed, 430 insertions(+), 252 deletions(-) |
+| 909a7ee | 2026-11-21 | Access C2: route guards use catalog v2 keys through the resolver | 14 files changed, 1359 insertions(+), 107 deletions(-) |
+| a8e426f | 2026-11-21 | Access C1: API services use the resolver instead of role checks | 45 files changed, 395 insertions(+), 283 deletions(-) |
+| 72bd64c | 2026-11-21 | Access Phase B: catalog v2, system roles, WorkflowConfig, resolver, parity | 11 files changed, 1225 insertions(+), 2 deletions(-) |
+| 9d41f72 | 2026-11-20 | Quick role sign-in and Switch account (dev only) | 13 files changed, 555 insertions(+), 184 deletions(-) |
+| 9aec670 | 2026-11-20 | Quick sign-in build switch: never in a production build; build test always runs | 6 files changed, 105 insertions(+), 25 deletions(-) |
+| a10bda3 | 2026-11-20 | Request help modal and help requests; app dialogs and toasts replace browser popups | 47 files changed, 2034 insertions(+), 151 deletions(-) |
+| 9912690 | 2026-11-20 | Header: standard search field and one-line Team Chat; quick sign-in switch for builds | 6 files changed, 50 insertions(+), 45 deletions(-) |
+| 9c16f2f | 2026-11-20 | Revision request comments carry kind 'revision_request' | 8 files changed, 104 insertions(+), 21 deletions(-) |
+| 5a66509 | 2026-11-20 | Owner review: label the revision request; link to it from the bar | 5 files changed, 134 insertions(+), 5 deletions(-) |
+| db615cc | 2026-11-20 | PROGRESS: Review Studio for the step owner | 1 file changed, 28 insertions(+), 1 deletion(-) |
+| 34cc639 | 2026-11-20 | Owner review (web): "my review" mode in Review Studio; threaded replies | 10 files changed, 712 insertions(+), 75 deletions(-) |
+| 20ab89b | 2026-11-20 | Owner review (API): owners read and reply; notifications per comment | 2 files changed, 231 insertions(+), 21 deletions(-) |
+| 81b4fdf | 2026-11-20 | PROGRESS: plan grid owner select fix | 1 file changed, 1 insertion(+) |
+| e931024 | 2026-11-20 | Plan grid owner select: name and band dot when closed | 2 files changed, 23 insertions(+), 8 deletions(-) |
+| 487b2f8 | 2026-11-20 | PROGRESS: Simple workload (step counts) | 1 file changed, 28 insertions(+), 1 deletion(-) |
+| e5e771c | 2026-11-20 | Plan grid: owner-cell chips wrap under the select | 1 file changed, 2 insertions(+), 2 deletions(-) |
+| 1f5e07f | 2026-11-20 | Simple workload C: screens on step counts; old hours fields removed | 35 files changed, 770 insertions(+), 1408 deletions(-) |
+| 45eb18e | 2026-11-19 | Simple workload B: API and suggestions on step counts | 21 files changed, 785 insertions(+), 364 deletions(-) |
+| d1ee41a | 2026-11-19 | Simple workload A: shared workloadFor and pickOwner (step counts) | 2 files changed, 347 insertions(+) |
+| b2a083e | 2026-11-19 | PROGRESS: Review Hub redesign | 1 file changed, 33 insertions(+), 1 deletion(-) |
+| 404aa81 | 2026-11-19 | Review Hub: inbox and timeline; round-4 flags on every revision path | 36 files changed, 1892 insertions(+), 1323 deletions(-) |
+| 807ede8 | 2026-11-19 | Published page tests: wait for lazy frames before asserting | 1 file changed, 9 insertions(+), 3 deletions(-) |
+| cae88c4 | 2026-11-19 | Hourly job cancels pause requests left pending on moved steps | 3 files changed, 72 insertions(+), 3 deletions(-) |
+| 82feae9 | 2026-11-19 | Submitting withdraws a pending pause request | 4 files changed, 91 insertions(+), 2 deletions(-) |
+| e1e691e | 2026-11-19 | Pause work with lead approval: progress notes | 1 file changed, 80 insertions(+), 1 deletion(-) |
+| 37f8a6c | 2026-11-19 | Pause work with lead approval | 31 files changed, 1929 insertions(+), 42 deletions(-) |
+| 03d2f95 | 2026-11-19 | Published cards: fixed media box, equal heights, one Open original | 3 files changed, 226 insertions(+), 69 deletions(-) |
+| 2ce5957 | 2026-11-19 | Generic PATCH refuses publishedUrl: use Edit live link | 2 files changed, 43 insertions(+), 18 deletions(-) |
+| 0587895 | 2026-11-19 | Published page live view fixes: progress notes | 1 file changed, 49 insertions(+), 1 deletion(-) |
+| 82125a6 | 2026-11-19 | Published page: Edit live link, Drive preview, final asset fallback | 12 files changed, 568 insertions(+), 59 deletions(-) |
+| c32a1f4 | 2026-11-19 | Published page: progress notes | 1 file changed, 57 insertions(+), 1 deletion(-) |
+| 6d58030 | 2026-11-19 | Published page: Open original on every card | 2 files changed, 15 insertions(+) |
+| 8fd86bf | 2026-11-19 | Published page: live deliverables showcase | 16 files changed, 1454 insertions(+), 16 deletions(-) |
+| 0b69fdc | 2026-11-18 | Phase 13: progress notes | 1 file changed, 31 insertions(+), 1 deletion(-) |
+| b3ab683 | 2026-11-18 | Phase 13: approval routing by calendar; plan row Request changes | 35 files changed, 1748 insertions(+), 139 deletions(-) |
+| 1760e28 | 2026-11-18 | Phase 12b: PROGRESS entry, test counts, and the role rename in two remaining files | 3 files changed, 53 insertions(+), 21 deletions(-) |
+| 34b4139 | 2026-11-18 | Phase 12b: Roles. 7 roles, permission matrix, read-only heads, job-role eligibility, migration script | 209 files changed, 2834 insertions(+), 1761 deletions(-) |
+| 3a121ec | 2026-11-12 | PROGRESS: correct the new API test file count (41) | 1 file changed, 1 insertion(+), 1 deletion(-) |
+| b9a9cb5 | 2026-11-12 | Phase 12: PROGRESS entry (locked workspaces, link submission, Start rework) and test counts | 1 file changed, 40 insertions(+), 1 deletion(-) |
+| 39bfe5e | 2026-11-12 | Lock workspaces; submit every step with Drive links; Start rework | 60 files changed, 2583 insertions(+), 1099 deletions(-) |
+| b9a98ba | 2026-11-11 | Workflow cards: a submitted step shows Waiting for approval, not Changes requested | 3 files changed, 34 insertions(+), 3 deletions(-) |
+| ae6f808 | 2026-11-10 | Tracker: last initial when owners shown share a first name | 5 files changed, 72 insertions(+), 3 deletions(-) |
+| 506a86f | 2026-11-10 | Phase 11: PROGRESS entry (calendar picker, account menu, Tracker) and doc counts | 3 files changed, 27 insertions(+), 11 deletions(-) |
+| 54dae0d | 2026-11-10 | Tracker (11c): cleaner rows, one filter bar, filters in the URL | 6 files changed, 1093 insertions(+), 541 deletions(-) |
+| e63391a | 2026-11-10 | Tracker (11b): fix the Needs owner and Waiting for approval flags | 2 files changed, 25 insertions(+), 2 deletions(-) |
+| 770dc5e | 2026-11-09 | Tracker (11a): shared short date format; month filter by IST publish date | 3 files changed, 110 insertions(+), 9 deletions(-) |
+| 2c85e57 | 2026-11-09 | Account menu: standard neutral styles | 2 files changed, 43 insertions(+), 31 deletions(-) |
+| 375955d | 2026-11-09 | Create plan: calendar picker matches the Step 2 cards | 2 files changed, 37 insertions(+), 27 deletions(-) |
+| 3c7340f | 2026-11-09 | Phase 10: PROGRESS entry, CONTEXT workflow and calendar notes, doc counts | 3 files changed, 30 insertions(+), 11 deletions(-) |
+| d5b2672 | 2026-11-09 | Row workflows (10b): grid, row panel, labels and "From the plan" | 12 files changed, 390 insertions(+), 92 deletions(-) |
+| b9c444a | 2026-11-09 | Calendars: rename to SM Calendar, Sales Calendar, Ads Calendar, Academics & Management Calendar | 4 files changed, 15 insertions(+), 15 deletions(-) |
+| 5161b7b | 2026-11-09 | Row workflows (10a): shared rules, API, Excel and "From the plan" | 15 files changed, 574 insertions(+), 44 deletions(-) |
+| cba1979 | 2026-11-09 | Plan rows: delete until work starts, from the grid and the side panel | 7 files changed, 405 insertions(+), 30 deletions(-) |
+| 9ab848f | 2026-11-09 | Plans tab: remove the unused posting time from the Individual Work row form | 2 files changed, 25 insertions(+), 32 deletions(-) |
+| d2999d8 | 2026-11-09 | Plan grid: remove the unused Publish time field from the row panel | 2 files changed, 7 insertions(+), 10 deletions(-) |
+| f4d720b | 2026-11-09 | Plan upload: unreadable Excel files return 400 instead of 500 | 2 files changed, 146 insertions(+), 21 deletions(-) |
+| e382850 | 2026-11-09 | Phase 9: PROGRESS entry, CONTEXT seed notes and doc counts | 3 files changed, 33 insertions(+), 12 deletions(-) |
+| 5945fc0 | 2026-11-09 | Phase 9b: password guard test no longer names a password | 1 file changed, 12 insertions(+), 2 deletions(-) |
+| b556708 | 2026-11-09 | Phase 9a: reset script with safety guards, env-only seed passwords, quick sign-in by role | 9 files changed, 599 insertions(+), 388 deletions(-) |
+| 003dd57 | 2026-11-09 | Phase 8: PROGRESS entry and doc counts (browser test 41/41, clean-worktree gate) | 3 files changed, 30 insertions(+), 11 deletions(-) |
+| 7d76e9a | 2026-11-09 | Phase 8d: profile report print layout one chart per row; singular revision round | 2 files changed, 4 insertions(+), 4 deletions(-) |
+| 39e14b4 | 2026-11-09 | Phase 8c: profile KPI cards, charts, Creative Head Reviews tab, PDF and CSV report | 8 files changed, 731 insertions(+), 4 deletions(-) |
+| 8b96687 | 2026-11-08 | Phase 8b: profile KPI and report endpoints; profile figure fixes | 10 files changed, 715 insertions(+), 80 deletions(-) |
+| 83f0988 | 2026-11-08 | Phase 8a: shared profile period, review, reviewer and queue helpers | 2 files changed, 251 insertions(+), 1 deletion(-) |
+| 3dae1d5 | 2026-11-08 | Phase 7 close-out: overdue notice, revision flag, Normal/Urgent priority | 25 files changed, 509 insertions(+), 184 deletions(-) |
+| 633703e | 2026-11-08 | Phase 7: PROGRESS entry and doc counts (browser test 49/49, clean-worktree gate) | 3 files changed, 71 insertions(+), 28 deletions(-) |
+| f3ac77a | 2026-11-08 | Phase 7g: profile overdue and blocked counts; on-time rate by the new rule | 3 files changed, 161 insertions(+), 23 deletions(-) |
+| 3a07bf3 | 2026-11-08 | Phase 7f: time labels and filters on Tracker, Work Items, My Work, Work Detail and the profile Work tab | 10 files changed, 337 insertions(+), 44 deletions(-) |
+| 20885c6 | 2026-11-08 | Phase 7e: remove report definitions, generation, scheduling, HTML export and the automation API | 17 files changed, 125 insertions(+), 1753 deletions(-) |
+| c49212f | 2026-11-08 | Phase 7d: Reports page with 5 live reports, CSV and print layout; Project KPI page | 11 files changed, 1130 insertions(+), 787 deletions(-) |
+| 4afd138 | 2026-11-08 | Phase 7c: live reports API and Project KPI endpoint | 6 files changed, 818 insertions(+) |
+| 745fcbd | 2026-11-08 | Phase 7b: retire the report-email jobs; startup never deletes or edits rule records | 7 files changed, 169 insertions(+), 104 deletions(-) |
+| 71f6a57 | 2026-11-08 | Phase 7a: shared IST time labels and project KPI calculations | 2 files changed, 458 insertions(+), 3 deletions(-) |
+| 669a271 | 2026-11-08 | Phase 6: PROGRESS entry (browser test 40/40, clean-worktree gate, real DB unchanged) | 1 file changed, 40 insertions(+), 1 deletion(-) |
+| 3cd4726 | 2026-11-08 | Phase 6g: test counts and outdated statuses in CONTEXT, WORKSPACES and PROGRESS | 3 files changed, 28 insertions(+), 21 deletions(-) |
+| 47dc987 | 2026-11-08 | Phase 6f: executive My Work redirect, fallback text, chat, roles, work time | 9 files changed, 277 insertions(+), 17 deletions(-) |
+| b6e9096 | 2026-11-08 | Phase 6e: plan delete until work starts, validate the piece before posting | 5 files changed, 250 insertions(+), 19 deletions(-) |
+| ea23f19 | 2026-11-08 | Phase 6d: content piece read, approved output on Work Detail, Shoot heading | 11 files changed, 233 insertions(+), 22 deletions(-) |
+| 2cbec11 | 2026-11-08 | phase 6c: reopen a finished review step, pausing later steps until it is approved again | 8 files changed, 406 insertions(+), 4 deletions(-) |
+| dd87c5f | 2026-11-08 | phase 6b: resolve blockers from My Work and Work Detail | 12 files changed, 358 insertions(+), 26 deletions(-) |
+| 3d544e5 | 2026-11-08 | phase 6a: stable route test, test-only JWT secrets, anchored uploads ignore | 3 files changed, 24 insertions(+), 5 deletions(-) |
+| abe658d | 2026-11-08 | phase 5d: move caption and hashtags from the script to the Post step | 22 files changed, 486 insertions(+), 401 deletions(-) |
+| 23630eb | 2026-11-07 | phase 5c: show handed-over assets and accept Drive links in every workspace | 17 files changed, 682 insertions(+), 134 deletions(-) |
+| ca01bd7 | 2026-11-07 | phase 5b: hand approved outputs to the next step, and notify design handover | 10 files changed, 545 insertions(+) |
+| a90692d | 2026-11-07 | phase 5a: save outputs only as app uploads or Google Drive links | 16 files changed, 375 insertions(+), 63 deletions(-) |
+| baf8dbd | 2026-11-07 | phase 4e: scope reports, team-only digest, safe metadata and clip file cleanup | 10 files changed, 529 insertions(+), 171 deletions(-) |
+| 74598d1 | 2026-11-07 | phase 4d: check socket access and keep contact details out of live events | 12 files changed, 421 insertions(+), 81 deletions(-) |
+| 69f290b | 2026-11-07 | phase 4b: keep login tokens only in httpOnly cookies | 11 files changed, 412 insertions(+), 165 deletions(-) |
+| 208f884 | 2026-11-07 | phase 4a: make uploads, chat links and report HTML safe | 17 files changed, 795 insertions(+), 72 deletions(-) |
+| 55b3691 | 2026-11-07 | phase 3.5 group 14: record final counts and the Sentry removal in progress notes | 1 file changed, 686 insertions(+) |
+| 3acb0eb | 2026-11-07 | phase 3.5 group 13: replace hard-coded login helpers with dev-only quick sign-in | 5 files changed, 142 insertions(+), 143 deletions(-) |
+| 174d7a8 | 2026-11-07 | phase 3.5 group 12: retheme chat, settings and account screens | 14 files changed, 1687 insertions(+), 1450 deletions(-) |
+| aa52f41 | 2026-11-07 | phase 3.5 group 11: retheme team and reports, and restore admin account actions | 11 files changed, 1638 insertions(+), 703 deletions(-) |
+| 52587e7 | 2026-11-06 | phase 3.5 group 10: retheme Writing Studio | 7 files changed, 582 insertions(+), 408 deletions(-) |
+| 699c07c | 2026-11-06 | phase 3.5 group 9: retheme production workspaces | 13 files changed, 991 insertions(+), 717 deletions(-) |
+| 8620857 | 2026-11-06 | phase 3.5 group 8: retheme review screens and limit root causes to the canonical 7 | 21 files changed, 1965 insertions(+), 1206 deletions(-) |
+| 092fc78 | 2026-11-06 | phase 3.5 group 7: add the plan grid screens | 16 files changed, 3601 insertions(+), 589 deletions(-) |
+| 3edfc8b | 2026-11-06 | phase 3.5 group 6: retheme work and planning screens | 10 files changed, 1636 insertions(+), 1502 deletions(-) |
+| fe5062a | 2026-11-06 | phase 3.5 group 5: add the UI foundation | 8 files changed, 645 insertions(+), 227 deletions(-) |
+| eb2b102 | 2026-11-06 | phase 3.5 group 4: add the plan grid API | 11 files changed, 2422 insertions(+), 67 deletions(-) |
+| af960a2 | 2026-11-06 | phase 3.5 group 3: add step times, individual work and department data to the API | 7 files changed, 380 insertions(+), 9 deletions(-) |
+| 0962ddf | 2026-11-06 | phase 3.5 group 2: hide leadership pages and team records from team members | 7 files changed, 209 insertions(+), 9 deletions(-) |
+| 422cd76 | 2026-11-06 | phase 3.5 group 1: remove Sentry and handle API restarts | 14 files changed, 123 insertions(+), 117 deletions(-) |
+| 0f18313 | 2026-11-06 | fix: enforce deliverable access boundaries across the API and screens | 34 files changed, 1354 insertions(+), 130 deletions(-) |
+| 17f0319 | 2026-11-06 | fix: close out review decisions, send-back flow and round timing | 13 files changed, 313 insertions(+), 60 deletions(-) |
+| c79dbbe | 2026-11-06 | fix: make every review decision apply to the latest submitted version | 23 files changed, 1853 insertions(+), 587 deletions(-) |
+| 9c4748d | 2026-11-06 | fix(api): enforce ownership on PATCH /api/work/:id | 5 files changed, 368 insertions(+), 2 deletions(-) |
+| 642a5df | 2026-11-04 | feat(web): UI retheme phases UI-1 and UI-2 (rollback point) | 31 files changed, 1203 insertions(+), 519 deletions(-) |
+| 6a56d3a | 2026-11-03 | docs: remove outdated root duplicates of docs/ files | 2 files changed, 927 deletions(-) |
+| 11ed385 | 2026-11-03 | chore(web): remove unrouted pages and duplicate logo asset | 3 files changed, 1827 deletions(-) |
+| 6319a5e | 2026-11-03 | chore(api): remove unreferenced modules | 3 files changed, 214 deletions(-) |
+| 54b194b | 2026-11-03 | feat: initial implementation of api backend application and tests(Commit before cleanup) | 252 files changed, 70491 insertions(+), 5612 deletions(-) |
+
+---
+
+## 2. Doc-vs-code mismatches
+
+The four documents named in the brief were last changed on: `CONTEXT.md` 24 Nov (`9d0cbb4`), `WORKFLOW.md` 23 Nov (`d6e63b5`), `WORKSPACES.md` 24 Nov (`9d0cbb4`), `PROGRESS.md` 1 Dec (`31f330f`, mobile section only; its newest feature entry is from 23 Nov). File:line references on the doc side point at the doc; on the code side at the source.
+
+### 2.1 `docs/CONTEXT.md`
+
+| # | Doc says (line) | Code does | Code reference |
+|---|---|---|---|
+| C1 | 1765 tests in 118 files (API 1427/71, web 338/47) (L6–8) | See §0 for today's numbers. | §0 |
+| C2 | "Current as of 10 November 2026 (after Phase 11)" (L3) | Phases 12–13, Access B–E, Viewer, storage, email, hosting and calendar work came later. | §1 |
+| C3 | Phone verified by 6-digit **SMS** OTP (L53) | The code goes by email; `PHONE_OTP_CHANNEL=sms` is refused at startup. Verification is **switched off**: `PHONE_VERIFICATION_REQUIRED = false`, the number is saved unverified. | `apps/api/src/config/env.js:40`, `:84`; `packages/shared/src/index.ts:1285` |
+| C4 | Edit only needs a Google Drive / Docs source link (L90) | Any `https` link or an app upload. | `packages/shared/src/index.ts` `isWebLink`, `isAllowedOutputUrl`, `sourceVideoLinkError` |
+| C5 | 15 types = Reel + Static Post, Carousel Post, Story, Cover Image, Thumbnail, Meta Ads Creative, Class Announcement, … (L91) | The 15 types are Reel, Static Post, Carousel Post, Story, Poster (shown "Print Poster"), Brochure, Flyer, Banner, Standee, Certificate, ID Card, Presentation, Newsletter, Merchandise, Other. The older names survive only as legacy aliases. | `packages/shared/src/index.ts:1716` (`DELIVERABLE_TYPES_CONFIG`), `:1752` (legacy list) |
+| C6 | Autofill: step preference, workload under 85 %, fewest revisions in 90 days, earliest availability (L100) | One owner rule: eligible (job role ∩ preferences; Post = this calendar's posters), then fewest steps due in the target week, then fewest in progress, then name. Nobody is excluded for load; an over-limit pick carries a warning. Default limit 4 active steps. | `packages/shared/src/index.ts` `pickOwner` (`:4666`), `DEFAULT_ACTIVE_STEP_LIMIT` `:4519` |
+| C7 | Role workspaces (Writing Studio, Shoot clip upload, Edit/Design upload, Post workspace with required caption) described as the way work is done (L114–119) | `WORKSPACES_LOCKED = true`: workspace screens show a locked page, workspace-only writes are refused, and every non-Post step is submitted with links (`POST /api/work-items/:id/submit-link`). | `packages/shared/src/index.ts:892`; `apps/api/src/lib/workspaceLock.js:10`; `apps/api/src/modules/submissions/service.js:434` |
+| C8 | (No mention) | Approved plan rows can be edited, with their steps kept in sync (since `e5ae1dd`). | §3b.4 |
+
+### 2.2 `docs/WORKFLOW.md`
+
+| # | Doc says (section / line) | Code does | Code reference |
+|---|---|---|---|
+| W1 | Owner suggestion: active `executive` with the stage in `workPreferences`; workload < 85 %; default stage hours; ranking by workload %, revisions, availability (§4.1, L110–133) | Same as C6. Post steps are owned by SM Managers who post on that calendar. Default stage hours exist but are internal only. | `pickOwner`; `effectiveStepsFor` (`packages/shared/src/index.ts:279`); `apps/api/src/modules/workItems/ownerRule.js` |
+| W2 | Required fields include `forTeam` (§5.1 #1) | No `forTeam` field. A row's calendar is its plan's calendar; it cannot move alone (`ROW_CALENDAR_CHANGE`). | `packages/shared/src/planRows.ts:709` (`validatePlanRows`); `apps/api/src/modules/calendar/plan.service.js:680`, `:732` (`ROW_CALENDAR_CHANGE`) |
+| W3 | Missing source video = link blank (§5.1 #6) | Blank **or** not an app upload / `https` link (`MISSING_SOURCE_VIDEO`). | `planRows.ts` (source video check in `validatePlanRows`) |
+| W4 | Invalid owner = not an active `executive` or missing the work preference (§5.1 #8) | The owner rule: active, job role allows the step, preferences narrow it, Post = calendar posters. | `planRows.ts:193` `ownerProblemFor`; `apps/api/src/modules/workItems/ownerRule.js` |
+| W5 | Review action "Reject Whole Plan" (§6.2 #4) | `reject` is retired (400). The whole-plan send-back is `request_changes_all`; other actions `approve_all`, `approve_selected`, `request_changes`. | `apps/api/src/modules/calendar/plan.service.js:1394` (`reviewPlan`) |
+| W6 | "Approved rows remain locked and untouched" (§6.3); Topic and Type immutable after approval (§7.1) | Approved rows are editable by planners and the calendar's approvers. Topic, details, owners, deadlines and publish date sync to the steps; type/workflow can change only while no step has started (steps are then replaced). | `apps/api/src/modules/calendar/planGrid.service.js` (`approvedRowBaseline`, `checkApprovedEdit`, `applyApprovedEdit`); `plan.service.js:670` |
+| W7 | Mid-flight changes alert "the affected worker and the Creative Manager" (§7.1) | Owner change → new owner (and previous owner when edited from the plan); deadline change → step owner; detail change → step owners. Heads are notified only when an approved post is deleted. **VERIFY** whether the Tracker reschedule/reassign paths notify the Creative Manager (code found none). | `apps/api/src/modules/calendar/contentPiece.service.js:430`, `:543`, `:597`; `plan.service.js` `notifyHeadsOfDeletedPosts` |
+| W8 | Revision Required → "returns to In Progress with vN prefilled" (§8, §8.2) | The step stays `Feedback` with its latest version `changes_requested`; the owner must click **Start rework** (Feedback → In Progress) before resubmitting (`REWORK_NOT_STARTED`). | `apps/api/src/modules/submissions/reviewDecision.js:70`, `:83`, `:88` |
+| W9 | Typed submissions from workspaces; uploads up to 500 MB (§8.1, §13.1) | Workspaces locked (C7); steps submitted with links; Design may send several links (max 20). | `packages/shared/src/index.ts:892`, `:895` `MAX_SUBMIT_LINKS`, `stepAllowsManyLinks` |
+| W10 | Review Studio for `creative_lead`, `admin` (§13.1) | Decisions are routed by calendar: Marketing Growth Manager decides Ads, Creative Manager the other calendars, Admin all (backup), editable per calendar in WorkflowConfig. Nobody decides on their own work. | `packages/shared/src/index.ts:84` (`decisionCalendarsFor`); `apps/api/src/modules/accessConfig/workflowConfig.model.js:48` |
+| W11 | At Risk = due within 2 days and Not Started / Pending / Blocked (§9) | `AT_RISK_DAYS = 3`; any unfinished, unlocked step not waiting for review and not already overdue, due in 0–2 days. | `packages/shared/src/index.ts:5127`, `:5161` |
+| W12 | Inactivity reminder notifies the owner on day 3 and the SM Manager on day 4 (§10) | `todo_escalation` (daily 09:00 IST) notifies the **owner only**, for steps in `Not Started`, `In Progress` or `Pending` whose `updatedAt` is older than 3 days. Steps in `Feedback` are not included. | `apps/api/src/modules/automation/runner.js:275` |
+| W13 | 7 root causes incl. Skill gap, Feedback inconsistency, Excessive scope change, Client/business requirement changed (§11.2) | Canonical list: Brief unclear, Creative direction unclear, Technical error, Brand guideline deviation, Scope change, Approval delay, Other (+ legacy values accepted on old records). | `packages/shared/src/index.ts:653` |
+| W14 | Import template: 24 columns; owners matched by registered email (§12) | Template = the 18 grid columns + extra + detail columns (`PLAN_TEMPLATE_HEADERS`). New files match owners by exact name; older files with owner emails still work. | `packages/shared/src/index.ts:3768`; `apps/api/src/modules/calendar/planGrid.service.js` (`fileToGridRows`) |
+
+### 2.3 `docs/WORKSPACES.md`
+
+| # | Doc says (line) | Code does | Code reference |
+|---|---|---|---|
+| S1 | 1765/1765 tests, after Phase 11 (L6) | See §0. | §0 |
+| S2 | "replaced by 7 roles" (L9, L16) | 8 roles (Viewer added). | `packages/shared/src/index.ts:13` (`ROLE_KEYS`), `:4840` (`SYSTEM_ROLES`) |
+| S3 | Workspace features (clip upload ≤ 500 MB, master cut upload, design dimension checks, Post workspace) as live | Locked (C7). The documented behaviour stays in code behind the switch. | `packages/shared/src/index.ts:892` |
+| S4 | "nodemailer-style mailer adapter" (L70) | Drivers `console` / `smtp` / `resend`. | `apps/api/src/config/env.js:30`; `apps/api/src/lib/email/drivers.js` |
+| S5 | Mobile SMS OTP (§5.2, L409–420) | Email OTP, currently switched off (C3). | as C3 |
+| S6 | Report-email jobs "and their queue schedules are removed at startup" (L520) | No queue at all; retired jobs are no-ops; the scheduler has 5 cron tasks. | `apps/api/src/lib/scheduler.js:13`; `apps/api/src/modules/jobs/processors.js:26`, `:31` |
+
+### 2.4 `docs/PROGRESS.md`
+
+| # | Doc says (line) | Code / repo does | Reference |
+|---|---|---|---|
+| P1 | Every entry "committed locally, not pushed" | Everything is on `origin/main` and `origin/develop` (`e5ae1dd`). | git |
+| P2 | Email: `resend` "refused at startup until it is built"; `RESEND_API_KEY` gone (L35, L60) | Resend driver implemented and the default in `render.yaml`; `RESEND_API_KEY` is a setting again. | `c789ec1`; `apps/api/src/config/env.js:30–31` |
+| P3 | BullMQ email jobs with 2 attempts (L37); pause reminders run "in the worker, through BullMQ or its in-memory fallback" (L438) | No BullMQ/Redis. `lib/queue.js` keeps stub exports; email sent directly with retry; reminders run in the API process via `node-cron` (`apps/api/src/worker.js` remains as an optional standalone scheduler). | `9d0cbb4`; `apps/api/src/lib/queue.js`; `apps/api/src/server.js:292` |
+| P4 | No entries after 23 Nov (except the mobile notes) | Missing: Redis removal, Resend, Bunny-only storage, Cloudflare proxy / Safari login, temporary passwords, Live Status, calendar preparation (validator, working copy, quick fixes), mobile fixes, approval-creates-steps fix, any-https links, edit-after-approval. | §1 |
+| P5 | Phase 12b "migration NOT run" (L641) | **VERIFY** in production whether `apps/api/scripts/migrate-roles.js` was run (code refuses `team_member` with `403 ROLE_MIGRATION_PENDING`). | — |
+
+---
+
+## 3a. API routes
+
+240 route definitions (each listed once, under its main `/api` mount; aliases below). Guards: `[router]` = applied with `router.use(...)` to the whole router; others are per-route. `authenticate` = signed-in session (`apps/api/src/middleware/auth.js`). `requirePermission(k)` / `requireAnyPermission(...)` ask the shared resolver (`apps/api/src/middleware/requirePermission.js`). Routes added by `attachWorkItemSubmissionRoutes` / `attachWorkItemMediaRoutes` (defined in `submissions/routes.js` and `media/routes.js`) live on the work-items router and inherit its `[router] authenticate`. Many services check more (ownership, calendar, read-only role); those checks are in the handlers, not listed here.
+
+Also: `GET /api/dev/emails` (email previews) is mounted by `mountDevRoutes` only when `NODE_ENV` is not `production` (`apps/api/src/modules/dev/routes.js:19`; `apps/api/src/server.js:270`). The root 404 handler is at `apps/api/src/server.js:276`, the error handler at `:286`. Static `/uploads` and `/api/uploads/files` serve local files only when `STORAGE_DRIVER=local` (`apps/api/src/server.js:232–237`).
+
+| # | Method | Path | Guards (router-level first) | Route defined | Handler |
+|---|---|---|---|---|---|
+| 1 | GET | `/api/access-admin/people` | [router] authenticate; [router] requirePermission('settings.access.manage') | apps/api/src/modules/accessConfig/accessAdmin.routes.js:14 | inline at apps/api/src/modules/accessConfig/accessAdmin.routes.js:14 |
+| 2 | POST | `/api/access-admin/people/:id/preview` | [router] authenticate; [router] requirePermission('settings.access.manage') | apps/api/src/modules/accessConfig/accessAdmin.routes.js:17 | inline at apps/api/src/modules/accessConfig/accessAdmin.routes.js:17 |
+| 3 | PATCH | `/api/access-admin/people/:id` | [router] authenticate; [router] requirePermission('settings.access.manage') | apps/api/src/modules/accessConfig/accessAdmin.routes.js:20 | inline at apps/api/src/modules/accessConfig/accessAdmin.routes.js:20 |
+| 4 | GET | `/api/access-admin/calendars` | [router] authenticate; [router] requirePermission('settings.access.manage') | apps/api/src/modules/accessConfig/accessAdmin.routes.js:24 | inline at apps/api/src/modules/accessConfig/accessAdmin.routes.js:24 |
+| 5 | POST | `/api/access-admin/calendars/:calendar/preview` | [router] authenticate; [router] requirePermission('settings.access.manage') | apps/api/src/modules/accessConfig/accessAdmin.routes.js:27 | inline at apps/api/src/modules/accessConfig/accessAdmin.routes.js:27 |
+| 6 | PUT | `/api/access-admin/calendars/:calendar` | [router] authenticate; [router] requirePermission('settings.access.manage') | apps/api/src/modules/accessConfig/accessAdmin.routes.js:30 | inline at apps/api/src/modules/accessConfig/accessAdmin.routes.js:30 |
+| 7 | GET | `/api/access-admin/history` | [router] authenticate; [router] requirePermission('settings.access.manage') | apps/api/src/modules/accessConfig/accessAdmin.routes.js:34 | inline at apps/api/src/modules/accessConfig/accessAdmin.routes.js:34 |
+| 8 | POST | `/api/access-admin/history/:id/restore` | [router] authenticate; [router] requirePermission('settings.access.manage') | apps/api/src/modules/accessConfig/accessAdmin.routes.js:37 | inline at apps/api/src/modules/accessConfig/accessAdmin.routes.js:37 |
+| 9 | GET | `/api/access-admin/role-guide` | [router] authenticate; [router] requirePermission('settings.access.manage') | apps/api/src/modules/accessConfig/accessAdmin.routes.js:41 | inline at apps/api/src/modules/accessConfig/accessAdmin.routes.js:41 |
+| 10 | GET | `/api/admin/access-requests` | [router] authenticate; [router] requirePermission('user.approve') | apps/api/src/modules/access/routes.js:13 | apps/api/src/modules/access/controller.js:16 `listRequests` |
+| 11 | PATCH | `/api/admin/access-requests/:id/approve` | [router] authenticate; [router] requirePermission('user.approve'); validate(accessRequestReviewSchema) | apps/api/src/modules/access/routes.js:14 | apps/api/src/modules/access/controller.js:25 `approveRequest` |
+| 12 | POST | `/api/admin/access-requests/:id/approve` | [router] authenticate; [router] requirePermission('user.approve'); validate(accessRequestReviewSchema) | apps/api/src/modules/access/routes.js:15 | apps/api/src/modules/access/controller.js:25 `approveRequest` |
+| 13 | PATCH | `/api/admin/access-requests/:id/reject` | [router] authenticate; [router] requirePermission('user.approve') | apps/api/src/modules/access/routes.js:16 | apps/api/src/modules/access/controller.js:47 `rejectRequest` |
+| 14 | POST | `/api/admin/access-requests/:id/reject` | [router] authenticate; [router] requirePermission('user.approve') | apps/api/src/modules/access/routes.js:17 | apps/api/src/modules/access/controller.js:47 `rejectRequest` |
+| 15 | PATCH | `/api/admin/access-requests/:id/info` | [router] authenticate; [router] requirePermission('user.approve') | apps/api/src/modules/access/routes.js:18 | apps/api/src/modules/access/controller.js:65 `requestInfo` |
+| 16 | POST | `/api/admin/access-requests/bulk-approve` | [router] authenticate; [router] requirePermission('user.approve') | apps/api/src/modules/access/routes.js:19 | apps/api/src/modules/access/controller.js:83 `bulkApproveRequests` |
+| 17 | POST | `/api/assignment/recommend` | [router] authenticate; requireAnyPermission('work.create', 'work.request'); validate(assignmentRecommendSchema) | apps/api/src/modules/assignment/routes.js:13 | apps/api/src/modules/assignment/controller.js:3 `getRecommendation` |
+| 18 | POST | `/api/assignment/override` | [router] authenticate; requirePermission('assignment.override'); validate(assignmentOverrideSchema) | apps/api/src/modules/assignment/routes.js:21 | apps/api/src/modules/assignment/controller.js:15 `recordOverride` |
+| 19 | GET | `/api/assignment/overrides` | [router] authenticate; requireAnyPermission('assignment.override', 'assignment.view') | apps/api/src/modules/assignment/routes.js:28 | apps/api/src/modules/assignment/controller.js:28 `listOverrides` |
+| 20 | POST | `/api/auth/login` | authLimiter; validate(loginSchema) | apps/api/src/modules/auth/routes.js:61 | apps/api/src/modules/auth/controller.js:30 `login` |
+| 21 | POST | `/api/auth/refresh` | — | apps/api/src/modules/auth/routes.js:62 | apps/api/src/modules/auth/controller.js:60 `refresh` |
+| 22 | POST | `/api/auth/logout` | authenticate | apps/api/src/modules/auth/routes.js:63 | apps/api/src/modules/auth/controller.js:87 `logout` |
+| 23 | GET | `/api/auth/me` | authenticate | apps/api/src/modules/auth/routes.js:64 | apps/api/src/modules/auth/controller.js:110 `me` |
+| 24 | GET | `/api/auth/direct-token` | authenticate | apps/api/src/modules/auth/routes.js:66 | apps/api/src/modules/auth/controller.js:14 `directToken` |
+| 25 | POST | `/api/auth/request-access` | requestAccessLimiter; validate(requestAccessSchema) | apps/api/src/modules/auth/routes.js:67 | apps/api/src/modules/access/controller.js:3 `submitRequest` |
+| 26 | GET | `/api/auth/verify-token` | — | apps/api/src/modules/auth/routes.js:73 | apps/api/src/modules/auth/controller.js:162 `verifyToken` |
+| 27 | POST | `/api/auth/set-password` | validate(setPasswordSchema) | apps/api/src/modules/auth/routes.js:77 | apps/api/src/modules/auth/controller.js:172 `setPassword` |
+| 28 | POST | `/api/auth/change-password` | authenticate; validate(changePasswordSchema) | apps/api/src/modules/auth/routes.js:82 | apps/api/src/modules/auth/controller.js:195 `changePassword` |
+| 29 | POST | `/api/auth/forgot-password` | forgotPasswordLimiter | apps/api/src/modules/auth/routes.js:88 | apps/api/src/modules/auth/controller.js:186 `forgotPassword` |
+| 30 | POST | `/api/blockers` | [router] authenticate; requireAnyPermission('work.request', 'work.update.own') | apps/api/src/modules/blockers/routes.js:11 | apps/api/src/modules/blockers/controller.js:4 `createBlocker` |
+| 31 | GET | `/api/blockers` | [router] authenticate; requireAnyPermission('work.request', 'work.update.own', 'work.view_all') | apps/api/src/modules/blockers/routes.js:12 | apps/api/src/modules/blockers/controller.js:35 `listBlockers` |
+| 32 | PATCH | `/api/blockers/:id/resolve` | [router] authenticate; requireAnyPermission('work.request', 'work.update.own'); requireBlockerAccess | apps/api/src/modules/blockers/routes.js:13 | apps/api/src/modules/blockers/controller.js:14 `resolveBlocker` |
+| 33 | POST | `/api/blockers/:id/notify` | [router] authenticate; requireAnyPermission('work.request', 'work.update.own'); requireBlockerAccess | apps/api/src/modules/blockers/routes.js:14 | apps/api/src/modules/blockers/controller.js:25 `notifyDependencyOwner` |
+| 34 | GET | `/api/content-pieces` | [router] authenticate; requireAnyPermission('calendar.plan', 'calendar.approve', 'calendar.view') | apps/api/src/modules/calendar/contentPiece.routes.js:10 | apps/api/src/modules/calendar/contentPiece.controller.js:3 `listPieces` |
+| 35 | GET | `/api/content-pieces/:id` | [router] authenticate | apps/api/src/modules/calendar/contentPiece.routes.js:17 | apps/api/src/modules/calendar/contentPiece.controller.js:108 `getPiece` |
+| 36 | POST | `/api/content-pieces/recommend-owners` | [router] authenticate; requireAnyPermission('calendar.plan', 'assignment.override') | apps/api/src/modules/calendar/contentPiece.routes.js:19 | apps/api/src/modules/calendar/contentPiece.controller.js:12 `recommendOwners` |
+| 37 | POST | `/api/content-pieces/assign` | [router] authenticate; requirePermission('assignment.override') | apps/api/src/modules/calendar/contentPiece.routes.js:25 | apps/api/src/modules/calendar/contentPiece.controller.js:31 `assignStages` |
+| 38 | POST | `/api/content-pieces/confirm-assignments` | [router] authenticate; requirePermission('assignment.override') | apps/api/src/modules/calendar/contentPiece.routes.js:31 | apps/api/src/modules/calendar/contentPiece.controller.js:31 `assignStages` |
+| 39 | PATCH | `/api/content-pieces/:id/reschedule` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/contentPiece.routes.js:37 | apps/api/src/modules/calendar/contentPiece.controller.js:46 `reschedulePiece` |
+| 40 | PATCH | `/api/content-pieces/:id/stages/:stageKey/skip` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/contentPiece.routes.js:43 | apps/api/src/modules/calendar/contentPiece.controller.js:65 `skipStage` |
+| 41 | PATCH | `/api/content-pieces/:id/reassign` | [router] authenticate; requirePermission('assignment.override') | apps/api/src/modules/calendar/contentPiece.routes.js:49 | apps/api/src/modules/calendar/contentPiece.controller.js:80 `reassignStage` |
+| 42 | PATCH | `/api/content-pieces/:id/deadline` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/contentPiece.routes.js:55 | apps/api/src/modules/calendar/contentPiece.controller.js:94 `changeDeadline` |
+| 43 | GET | `/api/calendar-plans/template` | [router] authenticate; requireAnyPermission('calendar.plan', 'calendar.approve', 'calendar.view') | apps/api/src/modules/calendar/plan.routes.js:24 | apps/api/src/modules/calendar/plan.controller.js:209 `downloadTemplate` |
+| 44 | POST | `/api/calendar-plans/autofill` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:30 | apps/api/src/modules/calendar/plan.controller.js:227 `autofillRow` |
+| 45 | GET | `/api/calendar-plans/grid` | [router] authenticate; requireAnyPermission('calendar.plan', 'calendar.approve', 'calendar.view') | apps/api/src/modules/calendar/plan.routes.js:45 | apps/api/src/modules/calendar/plan.controller.js:23 `getGrid` |
+| 46 | POST | `/api/calendar-plans/grid/rows` | [router] authenticate; requireAnyPermission('calendar.plan', 'calendar.approve') | apps/api/src/modules/calendar/plan.routes.js:52 | apps/api/src/modules/calendar/plan.controller.js:54 `saveGridRows` |
+| 47 | POST | `/api/calendar-plans/grid/upload` | [router] authenticate; requirePermission('calendar.plan'); upload.single('file') | apps/api/src/modules/calendar/plan.routes.js:58 | apps/api/src/modules/calendar/plan.controller.js:35 `uploadGridFile` |
+| 48 | GET | `/api/calendar-plans/owner-choices` | [router] authenticate; requireAnyPermission('calendar.plan', 'calendar.approve') | apps/api/src/modules/calendar/plan.routes.js:67 | apps/api/src/modules/calendar/plan.controller.js:11 `getOwnerChoices` |
+| 49 | GET | `/api/calendar-plans/working-copy` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:70 | apps/api/src/modules/calendar/plan.controller.js:280 `getWorkingCopy` |
+| 50 | PUT | `/api/calendar-plans/working-copy` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:71 | apps/api/src/modules/calendar/plan.controller.js:289 `putWorkingCopy` |
+| 51 | DELETE | `/api/calendar-plans/working-copy` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:72 | apps/api/src/modules/calendar/plan.controller.js:298 `discardWorkingCopy` |
+| 52 | POST | `/api/calendar-plans/working-copy/upload` | [router] authenticate; requirePermission('calendar.plan'); upload.single('file') | apps/api/src/modules/calendar/plan.routes.js:73 | apps/api/src/modules/calendar/plan.controller.js:306 `uploadToWorkingCopy` |
+| 53 | POST | `/api/calendar-plans/working-copy/save-ready` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:74 | apps/api/src/modules/calendar/plan.controller.js:318 `saveReadyRows` |
+| 54 | GET | `/api/calendar-plans` | [router] authenticate; requireAnyPermission('calendar.plan', 'calendar.approve', 'calendar.view') | apps/api/src/modules/calendar/plan.routes.js:77 | apps/api/src/modules/calendar/plan.controller.js:68 `listPlans` |
+| 55 | POST | `/api/calendar-plans` | [router] authenticate; requirePermission('calendar.plan'); validate(calendarPlanCreateSchema) | apps/api/src/modules/calendar/plan.routes.js:83 | apps/api/src/modules/calendar/plan.controller.js:86 `createPlan` |
+| 56 | GET | `/api/calendar-plans/:id` | [router] authenticate; requireAnyPermission('calendar.plan', 'calendar.approve', 'calendar.view') | apps/api/src/modules/calendar/plan.routes.js:90 | apps/api/src/modules/calendar/plan.controller.js:77 `getPlan` |
+| 57 | PATCH | `/api/calendar-plans/:id/calendar` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:96 | apps/api/src/modules/calendar/plan.controller.js:267 `moveCalendar` |
+| 58 | PATCH | `/api/calendar-plans/:id` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:102 | apps/api/src/modules/calendar/plan.controller.js:95 `updatePlan` |
+| 59 | DELETE | `/api/calendar-plans/:id` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:108 | apps/api/src/modules/calendar/plan.controller.js:104 `deletePlan` |
+| 60 | POST | `/api/calendar-plans/:id/rows` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:114 | apps/api/src/modules/calendar/plan.controller.js:113 `addRows` |
+| 61 | PATCH | `/api/calendar-plans/:id/rows/:rowId` | [router] authenticate; requireAnyPermission('calendar.plan', 'calendar.approve') | apps/api/src/modules/calendar/plan.routes.js:121 | apps/api/src/modules/calendar/plan.controller.js:128 `updateRow` |
+| 62 | DELETE | `/api/calendar-plans/:id/rows/:rowId` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:127 | apps/api/src/modules/calendar/plan.controller.js:142 `deleteRow` |
+| 63 | POST | `/api/calendar-plans/:id/rows/:rowId/submit` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:133 | apps/api/src/modules/calendar/plan.controller.js:155 `submitRow` |
+| 64 | POST | `/api/calendar-plans/:id/rows/:rowId/apply-suggestion` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:140 | apps/api/src/modules/calendar/plan.controller.js:168 `applyRowSuggestion` |
+| 65 | GET | `/api/calendar-plans/:id/rows/:rowId/history` | [router] authenticate; requireAnyPermission('calendar.plan', 'calendar.approve', 'calendar.view') | apps/api/src/modules/calendar/plan.routes.js:146 | apps/api/src/modules/calendar/plan.controller.js:177 `getRowHistory` |
+| 66 | POST | `/api/calendar-plans/:id/rows/autofill` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:152 | apps/api/src/modules/calendar/plan.controller.js:227 `autofillRow` |
+| 67 | POST | `/api/calendar-plans/:id/validate` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:158 | apps/api/src/modules/calendar/plan.controller.js:251 `validatePlan` |
+| 68 | POST | `/api/calendar-plans/:id/submit` | [router] authenticate; requirePermission('calendar.plan') | apps/api/src/modules/calendar/plan.routes.js:164 | apps/api/src/modules/calendar/plan.controller.js:186 `submitPlan` |
+| 69 | POST | `/api/calendar-plans/:id/review` | [router] authenticate; requirePermission('calendar.approve'); validate(calendarPlanReviewSchema) | apps/api/src/modules/calendar/plan.routes.js:170 | apps/api/src/modules/calendar/plan.controller.js:195 `reviewPlan` |
+| 70 | GET | `/api/chat/channels` | [router] authenticate; requireAnyPermission(['chat.use', 'chat.read']) | apps/api/src/modules/chat/routes.js:76 | apps/api/src/modules/chat/controller.js:17 `listChannels` |
+| 71 | POST | `/api/chat/channels/groups` | [router] authenticate; requirePermission('chat.group.create') | apps/api/src/modules/chat/routes.js:77 | apps/api/src/modules/chat/controller.js:35 `createGroup` |
+| 72 | POST | `/api/chat/channels/dm` | [router] authenticate; requirePermission('chat.use') | apps/api/src/modules/chat/routes.js:78 | apps/api/src/modules/chat/controller.js:96 `getOrCreateDM` |
+| 73 | GET | `/api/chat/channels/:channelId` | [router] authenticate; requireAnyPermission(['chat.use', 'chat.read']) | apps/api/src/modules/chat/routes.js:79 | apps/api/src/modules/chat/controller.js:26 `getChannel` |
+| 74 | PATCH | `/api/chat/channels/:channelId` | [router] authenticate; requirePermission('chat.group.create') | apps/api/src/modules/chat/routes.js:80 | apps/api/src/modules/chat/controller.js:45 `updateGroup` |
+| 75 | POST | `/api/chat/channels/:channelId/archive` | [router] authenticate; requirePermission('chat.group.create') | apps/api/src/modules/chat/routes.js:81 | apps/api/src/modules/chat/controller.js:55 `archiveGroup` |
+| 76 | POST | `/api/chat/channels/:channelId/unarchive` | [router] authenticate; requirePermission('chat.moderate') | apps/api/src/modules/chat/routes.js:82 | apps/api/src/modules/chat/controller.js:64 `unarchiveGroup` |
+| 77 | POST | `/api/chat/channels/:channelId/members` | [router] authenticate; requirePermission('chat.group.create') | apps/api/src/modules/chat/routes.js:83 | apps/api/src/modules/chat/controller.js:73 `addGroupMembers` |
+| 78 | DELETE | `/api/chat/channels/:channelId/members/:memberId` | [router] authenticate; requirePermission('chat.use') | apps/api/src/modules/chat/routes.js:84 | apps/api/src/modules/chat/controller.js:83 `removeGroupMember` |
+| 79 | POST | `/api/chat/channels/:channelId/mute` | [router] authenticate; requireAnyPermission(['chat.use', 'chat.read']) | apps/api/src/modules/chat/routes.js:85 | apps/api/src/modules/chat/controller.js:243 `muteChannel` |
+| 80 | GET | `/api/chat/channels/:channelId/messages` | [router] authenticate; requireAnyPermission(['chat.use', 'chat.read']) | apps/api/src/modules/chat/routes.js:88 | apps/api/src/modules/chat/controller.js:109 `listMessages` |
+| 81 | POST | `/api/chat/channels/:channelId/messages` | [router] authenticate; requirePermission('chat.use') | apps/api/src/modules/chat/routes.js:89 | apps/api/src/modules/chat/controller.js:122 `sendMessage` |
+| 82 | PATCH | `/api/chat/channels/:channelId/messages/:messageId` | [router] authenticate; requirePermission('chat.use') | apps/api/src/modules/chat/routes.js:90 | apps/api/src/modules/chat/controller.js:137 `editMessage` |
+| 83 | DELETE | `/api/chat/channels/:channelId/messages/:messageId` | [router] authenticate; requirePermission('chat.use') | apps/api/src/modules/chat/routes.js:91 | apps/api/src/modules/chat/controller.js:156 `deleteMessage` |
+| 84 | POST | `/api/chat/channels/:channelId/messages/:messageId/reactions` | [router] authenticate; requirePermission('chat.use') | apps/api/src/modules/chat/routes.js:92 | apps/api/src/modules/chat/controller.js:178 `toggleReaction` |
+| 85 | POST | `/api/chat/channels/:channelId/messages/:messageId/pin` | [router] authenticate; requirePermission('chat.use') | apps/api/src/modules/chat/routes.js:93 | apps/api/src/modules/chat/controller.js:201 `togglePin` |
+| 86 | POST | `/api/chat/channels/:channelId/read` | [router] authenticate; requireAnyPermission(['chat.use', 'chat.read']) | apps/api/src/modules/chat/routes.js:94 | apps/api/src/modules/chat/controller.js:222 `markRead` |
+| 87 | POST | `/api/chat/share` | [router] authenticate; requirePermission('chat.use') | apps/api/src/modules/chat/routes.js:97 | apps/api/src/modules/chat/controller.js:256 `shareAsset` |
+| 88 | POST | `/api/chat/share/:grantId/revoke` | [router] authenticate; requirePermission('chat.use') | apps/api/src/modules/chat/routes.js:98 | apps/api/src/modules/chat/controller.js:272 `revokeShare` |
+| 89 | GET | `/api/chat/shared-asset/:grantId` | [router] authenticate; requireAnyPermission(['chat.use', 'chat.read']) | apps/api/src/modules/chat/routes.js:99 | apps/api/src/modules/chat/controller.js:281 `getSharedAsset` |
+| 90 | GET | `/api/chat/search` | [router] authenticate; requireAnyPermission(['chat.use', 'chat.read']) | apps/api/src/modules/chat/routes.js:102 | apps/api/src/modules/chat/controller.js:299 `searchMessages` |
+| 91 | POST | `/api/chat/upload` | [router] authenticate; requirePermission('chat.use'); requireChatUploadChannel; upload.array('files', 5) | apps/api/src/modules/chat/routes.js:105 | inline at apps/api/src/modules/chat/routes.js:105 |
+| 92 | GET | `/api/departments` | [router] authenticate | apps/api/src/modules/departments/routes.js:13 | apps/api/src/modules/departments/controller.js:3 `list` |
+| 93 | POST | `/api/departments` | [router] authenticate; requirePermission('settings.manage'); validate(departmentSchema) | apps/api/src/modules/departments/routes.js:16 | apps/api/src/modules/departments/controller.js:12 `create` |
+| 94 | PATCH | `/api/departments/:id` | [router] authenticate; requirePermission('settings.manage') | apps/api/src/modules/departments/routes.js:17 | apps/api/src/modules/departments/controller.js:21 `update` |
+| 95 | DELETE | `/api/departments/:id` | [router] authenticate; requirePermission('settings.manage') | apps/api/src/modules/departments/routes.js:18 | apps/api/src/modules/departments/controller.js:33 `remove` |
+| 96 | GET | `(VERIFY mount)/emails` | — | apps/api/src/modules/dev/routes.js:19 | inline at apps/api/src/modules/dev/routes.js:19 |
+| 97 | GET | `/api/docs/openapi.json` | [router] guardDocs | apps/api/src/modules/docs/routes.js:22 | inline at apps/api/src/modules/docs/routes.js:22 |
+| 98 | GET | `/api/docs` | [router] guardDocs | apps/api/src/modules/docs/routes.js:28 | inline at apps/api/src/modules/docs/routes.js:28 |
+| 99 | GET | `/api/feedback/threads` | [router] authenticate; requireAnyPermission('feedback.view_all', 'review.read_all') | apps/api/src/modules/feedback/routes.js:13 | apps/api/src/modules/feedback/controller.js:47 `listFeedbackThreads` |
+| 100 | GET | `/api/feedback/work-item/:workItemId` | [router] authenticate; requireAnyPermission('feedback.respond', 'feedback.give', 'feedback.view_all') | apps/api/src/modules/feedback/routes.js:20 | apps/api/src/modules/feedback/controller.js:4 `getFeedbackForWorkItem` |
+| 101 | POST | `/api/feedback/work-item/:workItemId` | [router] authenticate; requireAnyPermission('feedback.give', 'feedback.respond') | apps/api/src/modules/feedback/routes.js:27 | apps/api/src/modules/feedback/controller.js:57 `retiredFeedbackWrite` |
+| 102 | POST | `/api/feedback` | [router] authenticate; requireAnyPermission('feedback.give', 'feedback.respond'); requireBodyWorkItemAccess | apps/api/src/modules/feedback/routes.js:32 | apps/api/src/modules/feedback/controller.js:57 `retiredFeedbackWrite` |
+| 103 | GET | `/api/revisions/flags` | [router] authenticate; requireAnyPermission('feedback.view_all', 'review.read_all') | apps/api/src/modules/feedback/routes.js:44 | apps/api/src/modules/feedback/controller.js:38 `listRevisionFlags` |
+| 104 | POST | `/api/revisions/flags/:id/classify` | [router] authenticate; requirePermission('revision.classify') | apps/api/src/modules/feedback/routes.js:49 | apps/api/src/modules/feedback/controller.js:27 `classifyRevisionFlag` |
+| 105 | PATCH | `/api/clips/:id` | [router] authenticate; locked; validate(mediaItemUpdateSchema) | apps/api/src/modules/media/routes.js:22 | apps/api/src/modules/media/controller.js:23 `updateClipHandler` |
+| 106 | POST | `/api/clips/:id/replace` | [router] authenticate; locked | apps/api/src/modules/media/routes.js:23 | apps/api/src/modules/media/controller.js:33 `replaceClipHandler` |
+| 107 | DELETE | `/api/clips/:id` | [router] authenticate; locked | apps/api/src/modules/media/routes.js:24 | apps/api/src/modules/media/controller.js:43 `deleteClipHandler` |
+| 108 | POST | `/api/clips/:id/review` | [router] authenticate; validate(mediaItemReviewSchema) | apps/api/src/modules/media/routes.js:25 | apps/api/src/modules/media/controller.js:105 `reviewClipHandler` |
+| 109 | GET | `/api/clips/:id/messages` | [router] authenticate | apps/api/src/modules/media/routes.js:28 | apps/api/src/modules/media/controller.js:74 `listMessagesHandler` |
+| 110 | POST | `/api/clips/:id/messages` | [router] authenticate; validate(mediaMessageCreateSchema) | apps/api/src/modules/media/routes.js:29 | apps/api/src/modules/media/controller.js:64 `postMessageHandler` |
+| 111 | POST | `/api/clips/:id/messages/seen` | [router] authenticate | apps/api/src/modules/media/routes.js:30 | apps/api/src/modules/media/controller.js:84 `markMessagesSeenHandler` |
+| 112 | PATCH | `/api/clips/:id/messages/:messageId/toggle-done` | [router] authenticate | apps/api/src/modules/media/routes.js:31 | apps/api/src/modules/media/controller.js:94 `toggleMessageDoneHandler` |
+| 113 | POST | `/api/work-items/:stageItemId/clips` | locked; validate(mediaItemCreateSchema) | apps/api/src/modules/media/routes.js:35 | apps/api/src/modules/media/controller.js:3 `createClipHandler` |
+| 114 | GET | `/api/work-items/:stageItemId/clips` | — | apps/api/src/modules/media/routes.js:36 | apps/api/src/modules/media/controller.js:13 `listClipsHandler` |
+| 115 | PUT | `/api/work-items/:stageItemId/clips/reorder` | locked; validate(reorderClipsSchema) | apps/api/src/modules/media/routes.js:37 | apps/api/src/modules/media/controller.js:53 `reorderClipsHandler` |
+| 116 | POST | `/api/work-items/:stageItemId/submit-clips` | locked | apps/api/src/modules/media/routes.js:38 | apps/api/src/modules/media/controller.js:115 `submitClipsHandler` |
+| 117 | POST | `/api/work-items/:stageItemId/shoot-review` | validate(shootStepFinishReviewSchema) | apps/api/src/modules/media/routes.js:39 | apps/api/src/modules/media/controller.js:125 `finishShootReviewHandler` |
+| 118 | GET | `/api/notifications` | [router] authenticate | apps/api/src/modules/notifications/routes.js:10 | inline at apps/api/src/modules/notifications/routes.js:10 |
+| 119 | PUT | `/api/notifications/preferences` | [router] authenticate | apps/api/src/modules/notifications/routes.js:29 | inline at apps/api/src/modules/notifications/routes.js:29 |
+| 120 | PATCH | `/api/notifications/:id/read` | [router] authenticate | apps/api/src/modules/notifications/routes.js:46 | inline at apps/api/src/modules/notifications/routes.js:46 |
+| 121 | PATCH | `/api/notifications/read-all` | [router] authenticate | apps/api/src/modules/notifications/routes.js:59 | inline at apps/api/src/modules/notifications/routes.js:59 |
+| 122 | DELETE | `/api/notifications/:id` | [router] authenticate | apps/api/src/modules/notifications/routes.js:69 | inline at apps/api/src/modules/notifications/routes.js:69 |
+| 123 | GET | `/api/people` | [router] authenticate; requireAnyPermission('user.manage', 'people.assign', 'people.view') | apps/api/src/modules/people/routes.js:16 | apps/api/src/modules/people/controller.js:4 `listPeople` |
+| 124 | GET | `/api/people/assignment-candidates` | [router] authenticate; requireAnyPermission('people.assign', 'work.create', 'people.view') | apps/api/src/modules/people/routes.js:17 | apps/api/src/modules/people/controller.js:82 `getAssignmentCandidates` |
+| 125 | GET | `/api/people/performance/team` | [router] authenticate; requireAnyPermission('analytics.team', 'people.view') | apps/api/src/modules/people/routes.js:18 | apps/api/src/modules/people/controller.js:106 `getTeamPerformance` |
+| 126 | GET | `/api/people/:id/performance` | [router] authenticate; requireAnyPermission('people.view') | apps/api/src/modules/people/routes.js:19 | apps/api/src/modules/people/controller.js:93 `getPersonPerformance` |
+| 127 | GET | `/api/people/:id/ratings` | [router] authenticate | apps/api/src/modules/people/routes.js:20 | apps/api/src/modules/submissions/controller.js:133 `ratingsSummaryHandler` |
+| 128 | GET | `/api/people/:id/profile` | [router] authenticate | apps/api/src/modules/people/routes.js:21 | apps/api/src/modules/people/controller.js:120 `getPersonProfileHandler` |
+| 129 | GET | `/api/people/:id/work-history` | [router] authenticate | apps/api/src/modules/people/routes.js:22 | apps/api/src/modules/people/controller.js:151 `getPersonWorkHistoryHandler` |
+| 130 | GET | `/api/people/:id` | [router] authenticate; requireAnyPermission('user.manage', 'people.assign', 'people.view') | apps/api/src/modules/people/routes.js:23 | apps/api/src/modules/people/controller.js:25 `getPersonById` |
+| 131 | POST | `/api/people` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/people/routes.js:26 | apps/api/src/modules/people/controller.js:34 `createPerson` |
+| 132 | PATCH | `/api/people/:id/basic-info` | [router] authenticate; requirePermission('user.manage'); validate(adminUpdatePersonBasicSchema) | apps/api/src/modules/people/routes.js:27 | apps/api/src/modules/people/controller.js:129 `adminUpdateBasicInfoHandler` |
+| 133 | DELETE | `/api/people/:id/avatar` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/people/routes.js:28 | apps/api/src/modules/people/controller.js:142 `adminRemoveAvatarHandler` |
+| 134 | PATCH | `/api/people/:id` | [router] authenticate; requireAnyPermission('user.manage', 'people.assign') | apps/api/src/modules/people/routes.js:31 | apps/api/src/modules/people/controller.js:46 `updatePerson` |
+| 135 | PUT | `/api/people/:id` | [router] authenticate; requireAnyPermission('user.manage', 'people.assign') | apps/api/src/modules/people/routes.js:32 | apps/api/src/modules/people/controller.js:46 `updatePerson` |
+| 136 | POST | `/api/people/:id/suspend` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/people/routes.js:35 | apps/api/src/modules/people/controller.js:58 `suspendPerson` |
+| 137 | POST | `/api/people/:id/reactivate` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/people/routes.js:36 | apps/api/src/modules/people/controller.js:70 `reactivatePerson` |
+| 138 | GET | `/api/me/profile` | [router] authenticate | apps/api/src/modules/profile/routes.js:68 | apps/api/src/modules/profile/controller.js:6 `getProfileHandler` |
+| 139 | PATCH | `/api/me/profile` | [router] authenticate; validate(profileUpdateSchema) | apps/api/src/modules/profile/routes.js:69 | apps/api/src/modules/profile/controller.js:15 `updateProfileHandler` |
+| 140 | POST | `/api/me/phone-otp/send` | [router] authenticate; validate(sendPhoneOtpSchema) | apps/api/src/modules/profile/routes.js:72 | apps/api/src/modules/profile/controller.js:28 `sendPhoneOtpHandler` |
+| 141 | POST | `/api/me/phone-otp/verify` | [router] authenticate; validate(verifyPhoneOtpSchema) | apps/api/src/modules/profile/routes.js:73 | apps/api/src/modules/profile/controller.js:37 `verifyPhoneOtpHandler` |
+| 142 | POST | `/api/me/avatar` | [router] authenticate; upload.fields([{ name: 'file', maxCount: 1 }, { name: 'avatar', maxCount: 1 }]) | apps/api/src/modules/profile/routes.js:76 | apps/api/src/modules/profile/controller.js:46 `uploadAvatarHandler` |
+| 143 | DELETE | `/api/me/avatar` | [router] authenticate | apps/api/src/modules/profile/routes.js:81 | apps/api/src/modules/profile/controller.js:66 `deleteAvatarHandler` |
+| 144 | GET | `/api/me/settings` | [router] authenticate | apps/api/src/modules/profile/routes.js:84 | apps/api/src/modules/profile/controller.js:75 `getSettingsHandler` |
+| 145 | PATCH | `/api/me/settings` | [router] authenticate; validate(settingsUpdateSchema) | apps/api/src/modules/profile/routes.js:85 | apps/api/src/modules/profile/controller.js:84 `updateSettingsHandler` |
+| 146 | POST | `/api/me/password` | [router] authenticate; passwordLimiter; validate(changePasswordStrictSchema) | apps/api/src/modules/profile/routes.js:88 | apps/api/src/modules/profile/controller.js:97 `changePasswordHandler` |
+| 147 | GET | `/api/me/sessions` | [router] authenticate | apps/api/src/modules/profile/routes.js:91 | apps/api/src/modules/profile/controller.js:106 `listSessionsHandler` |
+| 148 | DELETE | `/api/me/sessions/:id` | [router] authenticate | apps/api/src/modules/profile/routes.js:92 | apps/api/src/modules/profile/controller.js:116 `revokeSessionHandler` |
+| 149 | POST | `/api/me/sessions/revoke-others` | [router] authenticate | apps/api/src/modules/profile/routes.js:93 | apps/api/src/modules/profile/controller.js:133 `revokeOthersHandler` |
+| 150 | POST | `/api/me/change-request` | [router] authenticate; validate(changeRequestSchema) | apps/api/src/modules/profile/routes.js:96 | apps/api/src/modules/profile/controller.js:143 `submitChangeRequestHandler` |
+| 151 | POST | `/api/me/welcome` | [router] authenticate; validate(welcomeCompleteSchema) | apps/api/src/modules/profile/routes.js:99 | apps/api/src/modules/profile/controller.js:152 `completeWelcomeHandler` |
+| 152 | GET | `/api/published` | [router] authenticate | apps/api/src/modules/published/routes.js:9 | inline at apps/api/src/modules/published/routes.js:9 |
+| 153 | PUT | `/api/published/:pieceId/live-link` | [router] authenticate | apps/api/src/modules/published/routes.js:18 | inline at apps/api/src/modules/published/routes.js:18 |
+| 154 | GET | `/api/reference-data` | [router] authenticate | apps/api/src/modules/referenceData/routes.js:10 | apps/api/src/modules/referenceData/controller.js:3 `getAll` |
+| 155 | GET | `/api/reference-data/departments` | [router] authenticate | apps/api/src/modules/referenceData/routes.js:11 | apps/api/src/modules/referenceData/controller.js:12 `getDepartments` |
+| 156 | GET | `/api/dashboard` | [router] authenticate; [router] requireAnyPermission('analytics.team', 'report.view') | apps/api/src/modules/reports/dashboard.routes.js:12 | apps/api/src/modules/reports/controller.js:7 `getDashboardOverviewHandler` |
+| 157 | GET | `/api/dashboard/overview` | [router] authenticate; [router] requireAnyPermission('analytics.team', 'report.view') | apps/api/src/modules/reports/dashboard.routes.js:13 | apps/api/src/modules/reports/controller.js:7 `getDashboardOverviewHandler` |
+| 158 | GET | `/api/dashboard/summary` | [router] authenticate; [router] requireAnyPermission('analytics.team', 'report.view') | apps/api/src/modules/reports/dashboard.routes.js:14 | apps/api/src/modules/reports/controller.js:16 `getDashboardSummaryHandler` |
+| 159 | GET | `/api/dashboard/:role` | [router] authenticate; [router] requireAnyPermission('analytics.team', 'report.view') | apps/api/src/modules/reports/dashboard.routes.js:17 | apps/api/src/modules/reports/controller.js:16 `getDashboardSummaryHandler` |
+| 160 | GET | `/api/reports/projects/:id` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:16 | apps/api/src/modules/reports/live.controller.js:21 `projectKpiHandler` |
+| 161 | GET | `/api/reports/overview` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:21 | liveReportHandler("overview") |
+| 162 | GET | `/api/reports/overdue` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:22 | liveReportHandler("overdue") |
+| 163 | GET | `/api/reports/production` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:23 | liveReportHandler("production") |
+| 164 | GET | `/api/reports/quality` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:24 | liveReportHandler("quality") |
+| 165 | GET | `/api/reports/projects` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:25 | liveReportHandler("projects") |
+| 166 | GET | `/api/review-hub` | [router] authenticate; [router] requireAnyPermission('feedback.respond', 'feedback.view_all', 'review.read_all') | apps/api/src/modules/reviewHub/routes.js:12 | inline at apps/api/src/modules/reviewHub/routes.js:12 |
+| 167 | GET | `/api/review-hub/steps/:workItemId/timeline` | [router] authenticate; [router] requireAnyPermission('feedback.respond', 'feedback.view_all', 'review.read_all') | apps/api/src/modules/reviewHub/routes.js:20 | inline at apps/api/src/modules/reviewHub/routes.js:20 |
+| 168 | GET | `/api/status` | — | apps/api/src/modules/status/routes.js:7 | inline at apps/api/src/modules/status/routes.js:7 |
+| 169 | GET | `/api/health` | — | apps/api/src/modules/status/routes.js:18 | inline at apps/api/src/modules/status/routes.js:18 |
+| 170 | GET | `/api/ready` | — | apps/api/src/modules/status/routes.js:27 | inline at apps/api/src/modules/status/routes.js:27 |
+| 171 | GET | `/api/submissions/review-queue` | [router] authenticate | apps/api/src/modules/submissions/routes.js:23 | apps/api/src/modules/submissions/controller.js:124 `reviewQueueHandler` |
+| 172 | GET | `/api/submissions/queue` | [router] authenticate | apps/api/src/modules/submissions/routes.js:24 | apps/api/src/modules/submissions/controller.js:124 `reviewQueueHandler` |
+| 173 | POST | `/api/submissions/ratings/:id/seen` | [router] authenticate; requireRatingAccess | apps/api/src/modules/submissions/routes.js:28 | apps/api/src/modules/submissions/controller.js:106 `markRatingSeenHandler` |
+| 174 | PATCH | `/api/submissions/ratings/:id` | [router] authenticate; requireRatingAccess; validate(ratingEditSchema) | apps/api/src/modules/submissions/routes.js:29 | apps/api/src/modules/submissions/controller.js:115 `editRatingHandler` |
+| 175 | GET | `/api/submissions/ratings/summary/:personId` | [router] authenticate | apps/api/src/modules/submissions/routes.js:30 | apps/api/src/modules/submissions/controller.js:133 `ratingsSummaryHandler` |
+| 176 | PATCH | `/api/submissions/comments/:id/resolve` | [router] authenticate; requireCommentAccess | apps/api/src/modules/submissions/routes.js:33 | apps/api/src/modules/submissions/controller.js:78 `resolveCommentHandler` |
+| 177 | POST | `/api/submissions/comments/:id/resolve` | [router] authenticate; requireCommentAccess | apps/api/src/modules/submissions/routes.js:34 | apps/api/src/modules/submissions/controller.js:78 `resolveCommentHandler` |
+| 178 | GET | `/api/submissions` | [router] authenticate | apps/api/src/modules/submissions/routes.js:37 | apps/api/src/modules/submissions/controller.js:188 `listSubmissionsQueryHandler` |
+| 179 | POST | `/api/submissions` | [router] authenticate | apps/api/src/modules/submissions/routes.js:38 | apps/api/src/modules/submissions/controller.js:216 `createOrSubmitHandler` |
+| 180 | GET | `/api/submissions/:id` | [router] authenticate; requireSubmissionAccess | apps/api/src/modules/submissions/routes.js:41 | apps/api/src/modules/submissions/controller.js:51 `getSubmissionHandler` |
+| 181 | POST | `/api/submissions/:id/comments` | [router] authenticate; requireSubmissionAccess; validate(submissionCommentCreateSchema) | apps/api/src/modules/submissions/routes.js:42 | apps/api/src/modules/submissions/controller.js:60 `addCommentHandler` |
+| 182 | GET | `/api/submissions/:id/comments` | [router] authenticate; requireSubmissionAccess | apps/api/src/modules/submissions/routes.js:43 | apps/api/src/modules/submissions/controller.js:69 `listCommentsHandler` |
+| 183 | POST | `/api/submissions/:id/approve` | [router] authenticate; requireSubmissionAccess; validate(submissionReviewApproveSchema) | apps/api/src/modules/submissions/routes.js:44 | apps/api/src/modules/submissions/controller.js:88 `approveHandler` |
+| 184 | POST | `/api/submissions/:id/request-revision` | [router] authenticate; requireSubmissionAccess; validate(submissionReviewRevisionSchema) | apps/api/src/modules/submissions/routes.js:45 | apps/api/src/modules/submissions/controller.js:97 `requestRevisionHandler` |
+| 185 | GET | `/api/work-items/:id/draft` | — | apps/api/src/modules/submissions/routes.js:51 | apps/api/src/modules/submissions/controller.js:6 `getDraftHandler` |
+| 186 | PUT | `/api/work-items/:id/draft` | refuseWhenWorkspacesLocked; validate(submissionDraftSaveSchema) | apps/api/src/modules/submissions/routes.js:52 | apps/api/src/modules/submissions/controller.js:15 `saveDraftHandler` |
+| 187 | POST | `/api/work-items/:id/submit` | validate(submissionSubmitSchema) | apps/api/src/modules/submissions/routes.js:53 | apps/api/src/modules/submissions/controller.js:24 `submitHandler` |
+| 188 | POST | `/api/work-items/:id/submit-link` | validate(stepLinkSubmitSchema) | apps/api/src/modules/submissions/routes.js:55 | apps/api/src/modules/submissions/controller.js:33 `submitLinkHandler` |
+| 189 | GET | `/api/work-items/:id/submissions` | — | apps/api/src/modules/submissions/routes.js:56 | apps/api/src/modules/submissions/controller.js:42 `listVersionsHandler` |
+| 190 | POST | `/api/work-items/:id/editor-lock` | — | apps/api/src/modules/submissions/routes.js:57 | apps/api/src/modules/submissions/controller.js:143 `claimEditorLockHandler` |
+| 191 | DELETE | `/api/work-items/:id/editor-lock` | — | apps/api/src/modules/submissions/routes.js:58 | apps/api/src/modules/submissions/controller.js:152 `releaseEditorLockHandler` |
+| 192 | GET | `/api/work-items/:id/editor-lock` | — | apps/api/src/modules/submissions/routes.js:59 | apps/api/src/modules/submissions/controller.js:161 `getEditorLockHandler` |
+| 193 | GET | `/api/work-items/:id/comments` | — | apps/api/src/modules/submissions/routes.js:60 | apps/api/src/modules/submissions/controller.js:170 `listWorkItemCommentsHandler` |
+| 194 | POST | `/api/work-items/:id/comments` | validate(submissionCommentCreateSchema) | apps/api/src/modules/submissions/routes.js:61 | apps/api/src/modules/submissions/controller.js:179 `addWorkItemCommentHandler` |
+| 195 | PATCH | `/api/work-items/:id/comments/:commentId/resolve` | — | apps/api/src/modules/submissions/routes.js:62 | apps/api/src/modules/submissions/controller.js:78 `resolveCommentHandler` |
+| 196 | POST | `/api/work-items/:id/comments/:commentId/resolve` | — | apps/api/src/modules/submissions/routes.js:63 | apps/api/src/modules/submissions/controller.js:78 `resolveCommentHandler` |
+| 197 | GET | `/api/team/presence` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/team/routes.js:31 | apps/api/src/modules/team/controller.js:6 `getPresence` |
+| 198 | GET | `/api/team/activity-feed` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/team/routes.js:32 | apps/api/src/modules/team/controller.js:15 `getActivityFeed` |
+| 199 | GET | `/api/team` | [router] authenticate; notFoundForWorkers; requirePermission('team.profile.view') | apps/api/src/modules/team/routes.js:34 | apps/api/src/modules/team/controller.js:25 `getDirectory` |
+| 200 | GET | `/api/team/:id` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:37 | apps/api/src/modules/team/controller.js:34 `getBaseProfile` |
+| 201 | GET | `/api/team/:id/overview` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:38 | apps/api/src/modules/team/controller.js:43 `getOverview` |
+| 202 | GET | `/api/team/:id/work` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:39 | apps/api/src/modules/team/controller.js:52 `getWork` |
+| 203 | GET | `/api/team/:id/performance` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:40 | apps/api/src/modules/team/controller.js:61 `getPerformance` |
+| 204 | GET | `/api/team/:id/kpis` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:43 | apps/api/src/modules/team/controller.js:154 `getKpis` |
+| 205 | GET | `/api/team/:id/report` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:44 | apps/api/src/modules/team/controller.js:162 `getReport` |
+| 206 | GET | `/api/team/:id/ratings` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:45 | apps/api/src/modules/team/controller.js:70 `getRatings` |
+| 207 | GET | `/api/team/:id/activity` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:46 | apps/api/src/modules/team/controller.js:79 `getActivity` |
+| 208 | GET | `/api/team/:id/changes` | [router] authenticate; notFoundForWorkers; requirePermission('team.profile.view') | apps/api/src/modules/team/routes.js:47 | apps/api/src/modules/team/controller.js:88 `getChanges` |
+| 209 | PATCH | `/api/team/:id` | [router] authenticate; requireAnyPermission('user.manage', 'people.manage_operational') | apps/api/src/modules/team/routes.js:52 | apps/api/src/modules/team/controller.js:97 `updateDetails` |
+| 210 | POST | `/api/team/:id/reassign` | [router] authenticate; requirePermission('assignment.override') | apps/api/src/modules/team/routes.js:53 | apps/api/src/modules/team/controller.js:106 `reassign` |
+| 211 | POST | `/api/team/:id/status` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/team/routes.js:54 | apps/api/src/modules/team/controller.js:115 `toggleStatusHandler` |
+| 212 | POST | `/api/team/:id/reset-password` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/team/routes.js:55 | apps/api/src/modules/team/controller.js:124 `resetPasswordHandler` |
+| 213 | POST | `/api/team/:id/regenerate-password` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/team/routes.js:56 | apps/api/src/modules/team/controller.js:133 `regeneratePasswordHandler` |
+| 214 | POST | `/api/team/:id/force-logout` | [router] authenticate; requirePermission('user.manage') | apps/api/src/modules/team/routes.js:57 | apps/api/src/modules/team/controller.js:144 `forceLogoutHandler` |
+| 215 | POST | `/api/files/refresh` | [router] authenticate | apps/api/src/modules/uploads/files.routes.js:15 | inline at apps/api/src/modules/uploads/files.routes.js:15 |
+| 216 | POST | `/api/uploads/file` | [router] (req, _res, next) => { const uploadToken = req.get('x-upload-token'); if (uploadToken && !req.cookies?.accessToken && !req.headers.authorization) { try { const userId = verifyDirectToken(uploadToken, 'upload'); req.headers.authorization = `Bearer ${jwt.sign({ userId }, env.JWT_SECRET, { expiresIn: 120 })}`; } catch { } } next(); }; [router] authenticate; requireAnyPermission('work.create', 'work.request', 'work.update.own'); upload.single('file') | apps/api/src/modules/uploads/routes.js:60 | apps/api/src/modules/uploads/controller.js:12 `localUploadHandler` |
+| 217 | POST | `/api/uploads` | [router] (req, _res, next) => { const uploadToken = req.get('x-upload-token'); if (uploadToken && !req.cookies?.accessToken && !req.headers.authorization) { try { const userId = verifyDirectToken(uploadToken, 'upload'); req.headers.authorization = `Bearer ${jwt.sign({ userId }, env.JWT_SECRET, { expiresIn: 120 })}`; } catch { } } next(); }; [router] authenticate; requireAnyPermission('work.create', 'work.request', 'work.update.own'); upload.single('file') | apps/api/src/modules/uploads/routes.js:67 | apps/api/src/modules/uploads/controller.js:12 `localUploadHandler` |
+| 218 | POST | `/api/uploads/metadata` | [router] (req, _res, next) => { const uploadToken = req.get('x-upload-token'); if (uploadToken && !req.cookies?.accessToken && !req.headers.authorization) { try { const userId = verifyDirectToken(uploadToken, 'upload'); req.headers.authorization = `Bearer ${jwt.sign({ userId }, env.JWT_SECRET, { expiresIn: 120 })}`; } catch { } } next(); }; [router] authenticate; requireAnyPermission('work.create', 'work.request', 'work.update.own') | apps/api/src/modules/uploads/routes.js:74 | apps/api/src/modules/uploads/controller.js:3 `recordMetadataHandler` |
+| 219 | GET | `/api/work-items/my-work` | [router] authenticate; requirePermission('work.update.own') | apps/api/src/modules/workItems/routes.js:22 | apps/api/src/modules/workItems/controller.js:83 `getMyWork` |
+| 220 | GET | `/api/work-items/calendar` | [router] authenticate; requireAnyPermission('work.request', 'work.update.own', 'work.view_all') | apps/api/src/modules/workItems/routes.js:23 | apps/api/src/modules/workItems/controller.js:92 `getCalendarWorkItems` |
+| 221 | GET | `/api/work-items/todo` | [router] authenticate; requireAnyPermission('work.request', 'work.update.own', 'work.view_all') | apps/api/src/modules/workItems/routes.js:24 | apps/api/src/modules/workItems/controller.js:101 `getTodoItems` |
+| 222 | GET | `/api/work-items/pause-requests` | [router] authenticate | apps/api/src/modules/workItems/routes.js:26 | apps/api/src/modules/workItems/controller.js:131 `listPauseRequests` |
+| 223 | GET | `/api/work-items` | [router] authenticate; requireAnyPermission('work.request', 'work.update.own', 'work.view_all') | apps/api/src/modules/workItems/routes.js:29 | apps/api/src/modules/workItems/controller.js:20 `listWorkItems` |
+| 224 | GET | `/api/work-items/:id/activity` | [router] authenticate; requireAnyPermission('work.request', 'work.update.own', 'work.view_all') | apps/api/src/modules/workItems/routes.js:30 | apps/api/src/modules/workItems/controller.js:110 `getWorkItemActivities` |
+| 225 | GET | `/api/work-items/:id` | [router] authenticate; requireAnyPermission('work.request', 'work.update.own', 'work.view_all') | apps/api/src/modules/workItems/routes.js:31 | apps/api/src/modules/workItems/controller.js:29 `getWorkItem` |
+| 226 | POST | `/api/work-items` | [router] authenticate; requirePermission('work.create'); validate(workItemCreateSchema) | apps/api/src/modules/workItems/routes.js:33 | apps/api/src/modules/workItems/controller.js:7 `createWorkItem` |
+| 227 | PATCH | `/api/work-items/:id` | [router] authenticate; requirePermission('work.update.own'); workItemController.guardWorkItemPatch; validate(workItemUpdateSchema) | apps/api/src/modules/workItems/routes.js:40 | apps/api/src/modules/workItems/controller.js:48 `updateWorkItem` |
+| 228 | POST | `/api/work-items/:id/transition` | [router] authenticate; requirePermission('work.update.own'); validate(workItemTransitionSchema) | apps/api/src/modules/workItems/routes.js:49 | apps/api/src/modules/workItems/controller.js:70 `transitionWorkItem` |
+| 229 | DELETE | `/api/work-items/:id` | [router] authenticate; requirePermission('work.create') | apps/api/src/modules/workItems/routes.js:56 | apps/api/src/modules/workItems/controller.js:61 `deleteWorkItem` |
+| 230 | POST | `/api/work-items/:id/pause-request` | [router] authenticate | apps/api/src/modules/workItems/routes.js:60 | apps/api/src/modules/workItems/controller.js:127 `requestPause` |
+| 231 | POST | `/api/work-items/:id/pause-request/cancel` | [router] authenticate | apps/api/src/modules/workItems/routes.js:61 | apps/api/src/modules/workItems/controller.js:128 `cancelPauseRequest` |
+| 232 | POST | `/api/work-items/:id/pause-request/decide` | [router] authenticate | apps/api/src/modules/workItems/routes.js:62 | apps/api/src/modules/workItems/controller.js:129 `decidePauseRequest` |
+| 233 | POST | `/api/work-items/:id/resume` | [router] authenticate | apps/api/src/modules/workItems/routes.js:63 | apps/api/src/modules/workItems/controller.js:130 `resumeStep` |
+| 234 | GET | `/api/work-items/:id/help-requests` | [router] authenticate | apps/api/src/modules/workItems/routes.js:68 | apps/api/src/modules/workItems/controller.js:134 `listHelpRequests` |
+| 235 | POST | `/api/work-items/:id/help-requests` | [router] authenticate | apps/api/src/modules/workItems/routes.js:69 | apps/api/src/modules/workItems/controller.js:135 `createHelpRequest` |
+| 236 | POST | `/api/work-items/:id/help-requests/:helpId/replies` | [router] authenticate | apps/api/src/modules/workItems/routes.js:70 | apps/api/src/modules/workItems/controller.js:136 `replyToHelpRequest` |
+| 237 | POST | `/api/work-items/:id/help-requests/:helpId/resolve` | [router] authenticate | apps/api/src/modules/workItems/routes.js:71 | apps/api/src/modules/workItems/controller.js:137 `resolveHelpRequest` |
+| 238 | GET | `/api/workload` | [router] authenticate; seesWorkload | apps/api/src/modules/workload/routes.js:15 | inline at apps/api/src/modules/workload/routes.js:15 |
+| 239 | GET | `/api/workload/:personId/steps` | [router] authenticate; seesWorkload | apps/api/src/modules/workload/routes.js:23 | inline at apps/api/src/modules/workload/routes.js:23 |
+| 240 | PUT | `/api/workload/:personId/limit` | [router] authenticate; requirePermission('people.manage_operational') | apps/api/src/modules/workload/routes.js:31 | inline at apps/api/src/modules/workload/routes.js:31 |
+
+Mount aliases (same router served at several prefixes):
+
+- modules/profile/routes.js: `/api/me`, `/me`
+- modules/people/routes.js: `/api/people`, `/api/users`, `/users`
+- modules/referenceData/routes.js: `/api/reference-data`, `/api/reference`
+- modules/calendar/plan.routes.js: `/api/calendar`, `/api/calendar-plans`, `/calendar-plans`
+- modules/calendar/contentPiece.routes.js: `/api/content-pieces`, `/content-pieces`
+- modules/media/routes.js: `/api/clips`, `/clips`
+- modules/workItems/routes.js: `/api/work`, `/api/work-items`
+- modules/submissions/routes.js: `/api/submissions`, `/submissions`
+- modules/chat/routes.js (chatRouter): `/api/chat`, `/chat`
+
+---
+
+## 3b. Step (deliverable) state machine
+
+### 3b.1 Step statuses and the allowed moves
+
+Statuses (`WorkItem.status`, `apps/api/src/modules/workItems/model.js`): `Not Started`, `In Progress`, `Feedback`, `Pending`, `Blocked`, `Approved`, `Published`.
+
+Allowed moves, `ALLOWED_TRANSITIONS` (`apps/api/src/modules/workItems/transition.service.js:21–29`), enforced in `transitionWorkItem` (`:39`, invalid move → `400 INVALID_TRANSITION`, `:85`):
+
+| From | To | Action name (`:94–110`) | Who | Extra rules (file:line) |
+|---|---|---|---|---|
+| Not Started | In Progress | `start` | Step owner | Step must be unlocked and not manually paused (`assertNotManuallyPaused`, `:90`). |
+| Not Started | Blocked | `mark_blocked` | Owner | Reason from `BLOCKER_REASONS` required (`:271–277`, `BLOCKER_REASON_REQUIRED`). Also via `POST /api/blockers` (`apps/api/src/modules/blockers/service.js:18`, sets status at `:91`). |
+| In Progress | Feedback / Pending | `submit_for_approval` | Owner | Must have started (`MUST_START_BEFORE_SUBMIT`, `:248`). While workspaces are locked this route refuses it (`USE_SUBMIT_LINK`, `:235`): use **submit-link** (§3b.2). |
+| In Progress | Blocked | `mark_blocked` | Owner | As above. |
+| In Progress | Approved | (review) | Reviewer only through the review flow | Review steps refuse it here (`USE_REVIEW_FLOW`, `:189`); self-approval refused (`FORBIDDEN_SELF_APPROVAL`, `:119`); reviewer must decide on the step's calendar (`assertDecidesOn`, `:122`). |
+| In Progress | Published | `mark_as_posted` | Post step: someone with `publish.post` on the calendar (`:206`) | Needs a valid live post URL (`isLivePostUrl`). Posting effects at `:361`, `:382`. |
+| Feedback | In Progress | `start` (= **Start rework** by the owner) | Owner; a reviewer with `review.decide` who is not the owner may also move it (`:197`) | |
+| Feedback | Pending / Approved / Blocked | as above | | Approve only via review flow. |
+| Pending | Approved | `approve` | Reviewer (review flow) | `apps/api/src/modules/submissions/reviewDecision.js:224` → `transitionWorkItem(..., 'Approved', { reviewDecision: true })` (`:253`). Refused while a later-step reopen pause holds the step (`:143`). |
+| Pending | Feedback | `request_revision` | Reviewer (review flow) | `apps/api/src/modules/submissions/service.js:812` → `applyChangesRequested` (`reviewDecision.js:70`). |
+| Pending | In Progress / Blocked / Published | | Owner (own step) | An owner cannot pull a step out of review while its version waits (`assertOwnerCanLeaveReview`, `reviewDecision.js:56`, `SUBMISSION_AWAITING_REVIEW`). |
+| Blocked | In Progress | `resolve_blocker` | Owner, or `blocker.resolve.any` (`:257–263`) | Also `apps/api/src/modules/blockers/service.js:167` (`resolveBlocker`). Closes open blocked/pending intervals. |
+| Blocked | Not Started | | | |
+| Approved | Published | `mark_as_posted` | `publish.post` | |
+| Approved / Published | Feedback / In Progress | **reopen** | `review.decide`, not the owner, on the step's calendar (`:126–141`, `FORBIDDEN_REOPEN`) | Only a finished review step, never once posted or handed over (`assertCanReopen`, `apps/api/src/modules/workItems/reopen.js:34`). Later steps are paused (`pauseLaterSteps`, `reopen.js:92`) and resume when it is approved again (`resumePausedSteps`, `reopen.js:117`). |
+
+Global guards in `transitionWorkItem`: read-only roles refused (`:58–63`, `FORBIDDEN_ACTION`); own-scope users (executives) only on their own steps (`:65–70`, `FORBIDDEN_OWNERSHIP`); worker actions only by the owner (`:209–215`).
+
+### 3b.2 "Waiting for approval" vs "Changes requested" (important for bugs)
+
+A step submitted with links is saved as **`Feedback`**, not `Pending`: `submitStepLinks` (`apps/api/src/modules/submissions/service.js:434`) → `saveSubmittedVersion` (`:315`, sets `workItem.status = toStatus` with default `'Feedback'`, `:339`). The two meanings of `Feedback` are told apart by the latest version's status (`apps/api/src/modules/workItems/reviewState.js`, shared `stepReviewState`):
+
+| Step status | Latest version (`Submission.status`) | Shown as |
+|---|---|---|
+| `Feedback` or `Pending` | `submitted` (sent after the last decision) | Waiting for approval (`isAwaitingDecision`, `reviewDecision.js:44`; `AWAITING_STATUSES = ['Pending','Feedback']`, `:24`) |
+| `Feedback` | `changes_requested` | Changes requested; owner must Start rework (`REWORK_NOT_STARTED`, `reviewDecision.js:88`) |
+
+`Pending` is still written by the Shoot clip flow (`submitClipsForApproval`, `apps/api/src/modules/media/service.js:762` → `:870`) and legacy paths. Any query that filters on `status: 'Pending'` alone misses link-submitted steps waiting for review; lists use `markAwaitingReview` / `awaitingReviewIds` (`reviewState.js`).
+
+`submit-link` refusals (`submissions/service.js:434–468`): not the owner (`FORBIDDEN_OWNERSHIP`), Post step (`POST_STEP_NOT_SUBMITTED`), skipped (`STEP_SKIPPED`), locked (`STEP_LOCKED`), manually paused, `Not Started` (`MUST_START_BEFORE_SUBMIT`), `Blocked` (`STEP_BLOCKED`), already `Approved`/`Published` (`ALREADY_DECIDED`), already waiting (`SUBMISSION_AWAITING_REVIEW`), rework not started, invalid link (`INVALID_OUTPUT_URL`; any `https` link, Design up to 20, others 1).
+
+### 3b.3 Flags beside the status
+
+| Flag | Meaning | Set / cleared |
+|---|---|---|
+| `isLocked` / `unlockedAt` | Waiting for the previous step | Created locked except the first step (`apps/api/src/modules/calendar/plan.service.js:1247`); unlocked when the previous step is approved (`unlockNextStage`, `transition.service.js:665`; owner notified `stage_unlocked`, unowned → `step.needs_owner` recipients). |
+| `isSkipped` | Step not needed | `PATCH /api/content-pieces/:id/stages/:stageKey/skip`, only while `Not Started` (`apps/api/src/modules/calendar/contentPiece.service.js:484`). |
+| `pauseState` (`requested` / `paused`) | Owner-requested pause, lead approves | `apps/api/src/modules/workItems/pause.service.js:98` (request), `:212` (decide), `:298` (resume), hourly cleanup `:471`, reminders `:505`. |
+| `pausedBy` | Held because an earlier step was reopened | `reopen.js:92` / `:117`. |
+| `awaitingReview` | Computed on read, not stored | `reviewState.js`. |
+
+### 3b.4 Plan rows, plans and other state
+
+| Entity | States | Moves (file:line) |
+|---|---|---|
+| Plan row (`ContentPiece.rowStatus`) | `draft` → `submitted` → `changes_requested` / `approved` | Save: `POST /api/calendar-plans/grid/rows` (`apps/api/src/modules/calendar/planGrid.service.js` `saveGridRows`) or `PATCH /api/calendar-plans/:id/rows/:rowId` (`plan.service.js:709`). Submit: `plan.service.js:917` (row), plan submit. Decide: `reviewPlan` `plan.service.js:1394` (`approve_all`, `approve_selected`, `request_changes`, `request_changes_all`; `reject` retired). Approval generates steps all-or-nothing (`generateStagesForApprovedRow`, `:1286`). **Approved rows stay editable** (`updateApprovedRow` `:670`; grid `checkApprovedEdit` / `applyApprovedEdit`): planners any row; calendar approvers approved rows only. Delete row `:833` / plan `:1688` only while no step has started; deleting approved posts notifies the heads. |
+| Plan (`CalendarPlan`) | Derived: `Draft`, `Submitted`, `Changes requested`, `Approved`, `Approved with pending rows` | `derivePlanStatus` (`packages/shared/src/index.ts:2027`; `CALENDAR_PLAN_KINDS` `:1981`). `kind`: `monthly`, `individual` (`project` still in the enum, unused). |
+| Version (`Submission.status`) | `draft`, `submitted`, `approved`, `changes_requested` | `submissions/service.js:315`, `reviewDecision.js:183` (`claimSubmission`). |
+| Clip (`MediaItem.status`) | `uploading`, `uploaded`, `waiting_review`, `approved`, `reshoot_needed` | `apps/api/src/modules/media/service.js:707`, `:723`. |
+| Pause request | `pending`, `cancelled`, `rejected`, `approved`, `resumed` | `pause.service.js`. |
+| Help request | `open`, `resolved` | `apps/api/src/modules/workItems/helpRequest.model.js`; routes `/api/work-items/:id/help-requests…`. |
+| Blocker | `Active`, `Resolved` | `blockers/service.js:18`, `:167`. |
+| Access request | `pending`, `approved`, `rejected`, `info_needed` | `apps/api/src/modules/access/service.js:259`, `:321`, `:361`. |
+
+---
+
+## 3c. Deliverable types → steps → deadlines (`@mmp/shared`)
+
+Types: `DELIVERABLE_TYPES_CONFIG` (`packages/shared/src/index.ts:1716`). Steps: `getPipelineForContent` (`:1783`). Row workflows: `ROW_WORKFLOWS` / `workflowOptionsFor` (`:1835–1863`). Offsets: `STAGE_DUE_OFFSETS` (`:1940`), counted back in calendar days from the posting date F. Review steps: `REVIEW_STAGES` = Content, Script, Shoot, Design, Edit (`:1711`); Post is not reviewed.
+
+| Type(s) | Postable | Workflow (flags) | Pipeline key | Steps | Deadlines (F − days) |
+|---|---|---|---|---|---|
+| Reel | yes | Full (`needsScript`, `needsShoot`) — default | `reel_a` | Script → Shoot → Edit → Post | Script 8, Shoot 5, Edit 2, Post 0 |
+| Reel | yes | Shoot + Edit | `reel_b` | Shoot → Edit → Post | Shoot 5, Edit 2, Post 0 |
+| Reel | yes | Edit only (needs a source video: app upload or `https` link) | `reel_c` | Edit → Post | Edit 2, Post 0 |
+| Static Post, Carousel Post | yes | With content — default | `design` (`design_postable`) | Content → Design → Post | Content 5, Design 2, Post 0 |
+| Static Post, Carousel Post | yes | Design only (`needsContent=false`) | `design` | Design → Post | Design 2, Post 0 |
+| Story | yes | fixed | `design` | Content → Design → Post | Content 5, Design 2, Post 0 |
+| Poster ("Print Poster"), Brochure, Flyer, Banner, Standee, Certificate, ID Card, Presentation, Newsletter, Merchandise, Other | no | fixed | `design` (`design_non_postable`) | Content → Design (handover) | Content 5, Design 2 |
+
+Deadline rules:
+- Grid / validator: `normalDeadlineKeys` + `autoDeadlineKeys` (`packages/shared/src/planRows.ts:145`, `:156`). Automatic deadlines are never before today: when the usual offsets would fall in the past, the production steps are spread evenly from today to F; Post stays on F. Manual deadlines are kept.
+- Step generation falls back to `calculateStageDueDate` (`packages/shared/src/index.ts:1958`, used at `apps/api/src/modules/calendar/plan.service.js:1213`) when a row has no planned deadline. It uses `Date#setDate` in the server's time zone, while the grid works in IST date keys. **VERIFY** that the API process time zone (`TZ`) is set so the two agree.
+- "Poster" typed in the grid or an upload means Static Post; the stored print type is `Poster` (label "Print Poster").
+- Legacy work types (Cover Image, Thumbnail, Meta Ad Creative, …) are kept for old records (`:1752`, `WorkItem.workType` enum).
+
+---
+
+## 3d. Role permissions
+
+Source: `PERMISSION_CATALOG` (`packages/shared/src/index.ts:4730`) and `SYSTEM_ROLES` (`:4840`). The CASL ability (`apps/api/src/lib/permissions.js:8`) is built from the same list: the locked `admin` role gets `manage all`, every other role `can(key, 'all')` for each of its keys. Route guards call the shared resolver (`apps/api/src/lib/accessResolver.js`, `apps/api/src/lib/roleAccess.js`), which also applies per-calendar WorkflowConfig (`apps/api/src/modules/accessConfig/workflowConfig.model.js:48`: `reviewers`, `planApprovers`, `posters`, `fallbackApprovers` per calendar) and a person's calendar limit.
+
+Catalog keys (40): `calendar.view`, `calendar.plan`, `calendar.approve`, `assignment.view`, `assignment.override`, `people.assign`, `work.view_all`, `work.create`, `work.request`, `work.update.own`, `work.manage_steps`, `blocker.resolve.any`, `review.decide`, `review.read_all`, `feedback.view_all`, `feedback.give`, `feedback.respond`, `revision.classify`, `publish.post`, `publish.edit_live_link`, `people.view`, `people.manage_operational`, `team.profile.view`, `team.profile.report`, `analytics.team`, `report.view`, `report.configure`, `chat.use`, `chat.read`, `chat.group.create`, `chat.moderate`, `chat.mention_all`, `chat.share_asset`, `chat.revoke_share`, `chat.manage_groups`, `user.approve`, `user.manage`, `automation.manage`, `settings.manage`, `settings.access.manage`.
+
+| Role key (label) | Data scope | Read-only | Takes steps | Permissions |
+|---|---|---|---|---|
+| `admin` (Admin) | all | no | no | every key (locked role; CASL `manage all`) |
+| `creative_head` (Marketing Head) | all | **yes** | no | `calendar.view`, `work.view_all`, `feedback.view_all`, `assignment.view`, `people.view`, `analytics.team`, `report.view`, `chat.read`, `team.profile.view`, `review.read_all`, `team.profile.report` |
+| `production_head` (Production Head) | all | **yes** | no | same as Marketing Head |
+| `creative_lead` (Creative Manager) | all | no | no | `calendar.view`, `work.view_all`, `feedback.view_all`, `assignment.view`, `people.view`, `people.assign`, `calendar.approve`, `feedback.give`, `feedback.respond`, `revision.classify`, `assignment.override`, `work.update.own`, `analytics.team`, `report.view`, `chat.use`, `chat.group.create`, `chat.moderate`, `team.profile.view`, `review.decide`, `review.read_all`, `people.manage_operational`, `team.profile.report`, `chat.mention_all`, `chat.share_asset`, `chat.revoke_share` |
+| `growth_lead` (Marketing Growth Manager) | all | no | no | same as Creative Manager |
+| `sm_manager` (SM Manager) | all | no | **yes** | `calendar.view`, `calendar.plan`, `work.create`, `assignment.override`, `work.update.own`, `feedback.respond`, `analytics.team`, `report.view`, `people.view`, `chat.use`, `chat.group.create`, `chat.moderate`, `team.profile.view`, `work.manage_steps`, `blocker.resolve.any`, `publish.post`, `publish.edit_live_link`, `review.read_all`, `chat.mention_all`, `chat.share_asset` |
+| `executive` (Executive = production worker) | **own** | no | **yes** | `work.update.own`, `work.request`, `feedback.respond`, `chat.use` |
+| `viewer` (Viewer) | all, no contact details | **yes** | no | `calendar.view`, `work.view_all`, `analytics.team`, `report.view` |
+
+Rules applied on top (from code):
+- Decisions by calendar: `decisionCalendarsFor` (`packages/shared/src/index.ts:84`): `growth_lead` → Ads; `creative_lead` → every calendar except Ads; `admin` → all. Overridable per calendar in WorkflowConfig. **VERIFY** the live WorkflowConfig records in production (the defaults apply when none exist).
+- Never on your own work: `SELF_FORBIDDEN_PERMISSIONS` = `review.decide`, `revision.classify`, `calendar.approve` (`packages/shared/src/index.ts:4807`).
+- Read-only roles: every write refused (`403 READ_ONLY_ROLE`, `apps/api/src/middleware/auth.js:122`) except their own account.
+- Own-scope (`executive`): other people's profiles and team pages answer 404 (`notFoundForWorkers`, `apps/api/src/modules/team/routes.js:14`).
+- Step eligibility by job role (`effectiveStepsFor`): Writer → Script, Content; Cinematographer → Shoot; Graphic Designer → Design; Video Editor → Edit; All Rounder → all five; Post → SM Managers who are posters on that calendar.
+
+---
+
+## 3e. Frontend routes and navigation
+
+Routes: `apps/web/src/App.tsx`. All except `/login`, `/set-password`, `/unauthorized` are wrapped in `ProtectedRoute` (signed in). Extra guard props as written in the route:
+
+| Line | Path | Extra guard | Page |
+|---|---|---|---|
+| 176 | `/login` | — | LoginPage |
+| 177 | `/set-password` | — | SetPasswordPage |
+| 178 | `/unauthorized` | — | UnauthorizedPage |
+| 181 | `/` | — |  |
+| 184 | `/dashboard` | — | TeamDashboardPage |
+| 196 | `/my-work` | `readOnlyRedirect="/dashboard"` | MyWorkPage |
+| 209 | `/calendar` | — | CalendarPage |
+| 221 | `/published` | — | PublishedPage |
+| 233 | `/calendar/plan-grid` | `permission="calendar.view"` | PlanGridPage |
+| 247 | `/work` | — | WorkListPage |
+| 259 | `/work/:id` | — | WorkDetailPage |
+| 271 | `/work/:id/writing-studio` | — | WritingStudioPage |
+| 279 | `/work/:id/write` | — | WritingStudioPage |
+| 289 | `/work/:id/workspace` | — | MediaWorkspacePage |
+| 297 | `/work/:id/shoot` | — | MediaWorkspacePage |
+| 305 | `/work/:id/edit` | — | MediaWorkspacePage |
+| 313 | `/work/:id/design` | — | MediaWorkspacePage |
+| 321 | `/work/:id/post` | — | MediaWorkspacePage |
+| 329 | `/work/:id/review` | — | ReviewStudioPage |
+| 341 | `/feedback/review-studio` | — | ReviewStudioPage |
+| 351 | `/feedback/review` | — | ReviewStudioPage |
+| 363 | `/feedback` | — | FeedbackPage |
+| 377 | `/workload` | `permission="people.view"` | TeamWorkloadPage |
+| 391 | `/team` | `permission="people.view"` | TeamDirectoryPage |
+| 404 | `/team/:id/report` | `permission="team.profile.view"` | ProfileReportPage |
+| 414 | `/team/:id` | — | WorkerProfilePage |
+| 426 | `/team/members/:id/work` | — | Navigate |
+| 436 | `/todo` | — | Navigate |
+| 446 | `/issues` | `permission="people.view"` | IssuesBlockersPage |
+| 460 | `/reports` | `permission="report.view"` | ReportsPage |
+| 472 | `/reports/print` | `permission="report.view"` | ReportPrintPage |
+| 482 | `/reports/projects/:id` | `permission="report.view"` | ProjectKpiPage |
+| 496 | `/people` | — | Navigate |
+| 506 | `/admin/users` | — | Navigate |
+| 516 | `/admin/live` | `requiredPermission="user.manage"` | LiveStatusPage |
+| 528 | `/admin/access-requests` | `requiredPermission="user.approve"` | AccessRequestsPage |
+| 540 | `/settings/access` | `requiredPermission="settings.access.manage"` | AccessApprovalsPage |
+| 552 | `/welcome` | — | Navigate |
+| 562 | `/profile` | — | WorkerProfilePage |
+| 574 | `/settings` | — | SettingsPage |
+| 586 | `/chat` | — | ChatPage |
+| 598 | `/chat/:channelId` | — | ChatPage |
+| 612 | `/account` | — | Navigate |
+| 620 | `/my-account` | — | Navigate |
+| 630 | `/notifications` | — | NotificationsPage |
+| 642 | `*` | — | Navigate |
+
+Navigation (`apps/web/src/components/Layout.tsx:220–506`) picks one of three menus:
+
+| Menu | Who (flag, line) | Items |
+|---|---|---|
+| Worker | `access.isOwnScope` (`:184`) = `executive` | My Work (landing), Creative Calendar, Published, Review Hub, Notifications |
+| Planner | `calendar.plan` and not the locked admin (`:186`) = `sm_manager` | My Work, Creative Calendar, Published, Work · Team Workload, Issues and Blockers, Reports · Team Directory |
+| Leadership | everyone else (`admin`, `creative_lead`, `growth_lead`, `creative_head`, `production_head`, `viewer`) | Creative Calendar, Published, Work, Review Hub (if `feedback.view_all` or `review.read_all`, `:197`) · Team Workload, Issues and Blockers (if `people.view`, `:198`), Reports · Team Directory (if `people.view`), Access Requests (if `user.approve`, with pending badge), Live Status (if `user.manage`), Access & Approvals (if `settings.access.manage`) |
+
+Landing page: `/my-work` for own-scope users, `/dashboard` for everyone else (`Layout.tsx:213`). Note: the `/my-work` route comment in `App.tsx` says "Executives have no work queue"; that wording predates the Phase 12b rename (the redirect applies to read-only roles via `readOnlyRedirect`). Workspace routes (`/work/:id/shoot|edit|design|post|write|writing-studio|workspace`) show a locked screen while `WORKSPACES_LOCKED` is true.
+
+---
+
+## 3f. Mongoose models
+
+Read from the live schemas (each model file imported, `schema.eachPath()` and `schema.indexes()`; no database opened). `Embedded` = sub-document; `[X]` = array. Field-level `index`/`unique` are repeated in the index list.
+
+#### AccessChange
+
+- Defined: apps/api/src/modules/accessConfig/accessChange.model.js:26; collection `accesschanges`; timestamps: no
+- Fields: `actorId` ObjectId, →Person; `at` Date, index; `entityType` String, required, enum: person / workflow_config; `entityId` String, required, index; `field` String, required; `before` Mixed; `after` Mixed; `note` String; `configBefore` Mixed; `configAfter` Mixed; `version` Number; `_id` ObjectId
+- Indexes (schema-level): {"at":1} {"background":true}; {"entityId":1} {"background":true}
+
+#### WorkflowConfig
+
+- Defined: apps/api/src/modules/accessConfig/workflowConfig.model.js:48; collection `workflowconfigs`; timestamps: yes
+- Fields: `calendar` String, required, unique, enum: sm / sales / ads / academics_management / other; `reviewers` Embedded; `planApprovers` Embedded; `posters` Embedded; `fallbackApprovers` Embedded; `version` Number; `updatedBy` ObjectId, →Person; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"calendar":1} {"unique":true,"background":true}
+
+#### AccessRequest
+
+- Defined: apps/api/src/modules/access/model.js:108; collection `accessrequests`; timestamps: yes
+- Fields: `name` String, required; `email` String, required, index; `phone` String, required; `department` String, required; `departmentId` ObjectId, →Department; `jobRole` String, required; `requestedRole` String, required, enum: executive / sm_manager; `reason` String, required; `status` String, index, enum: pending / approved / rejected / info_needed; `reviewedBy` ObjectId, →Person; `reviewedAt` Date; `assignedRole` String, enum: admin / creative_head / production_head / creative_lead / growth_lead / sm_manager / executive / viewer; `assignedJobRole` String; `assignedDepartmentId` ObjectId, →Department; `assignedReportsToIds` [ObjectId], →Person; `assignedCapacity` Number; `rejectReason` String; `infoQuestion` String; `inviteTokenHash` String; `inviteExpiresAt` Date; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"email":1} {"background":true}; {"status":1} {"background":true}; {"email":1,"status":1} {"background":true}; {"status":1,"department":1} {"background":true}
+
+#### ActivityEvent
+
+- Defined: apps/api/src/modules/activity/model.js:59; collection `activityevents`; timestamps: yes
+- Fields: `entityType` String, required, index; `entityId` Mixed, required, index; `actorId` ObjectId, →Person, required, index; `actingAs` String; `action` String, required, index; `fromStatus` String; `toStatus` String; `metadata` Mixed; `timestamp` Date, index; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"entityType":1} {"background":true}; {"entityId":1} {"background":true}; {"actorId":1} {"background":true}; {"action":1} {"background":true}; {"timestamp":1} {"background":true}; {"timestamp":-1} {"background":true}; {"entityType":1,"entityId":1,"timestamp":-1} {"background":true}; {"actorId":1,"timestamp":-1} {"background":true}
+
+#### AssignmentOverride
+
+- Defined: apps/api/src/modules/assignment/model.js:52; collection `assignment_overrides`; timestamps: yes
+- Fields: `workItemId` ObjectId, →WorkItem, required, index; `recommendedPersonId` ObjectId, →Person, required, index; `chosenPersonId` ObjectId, →Person, required, index; `overriddenById` ObjectId, →Person, required, index; `reason` String, required; `metadata` Mixed; `_id` ObjectId; `createdAt` Date
+- Indexes (schema-level): {"workItemId":1} {"background":true}; {"recommendedPersonId":1} {"background":true}; {"chosenPersonId":1} {"background":true}; {"overriddenById":1} {"background":true}; {"workItemId":1,"createdAt":-1} {"background":true}; {"recommendedPersonId":1,"createdAt":-1} {"background":true}; {"chosenPersonId":1,"createdAt":-1} {"background":true}
+
+#### Session
+
+- Defined: apps/api/src/modules/auth/session.model.js:50; collection `sessions`; timestamps: yes
+- Fields: `userId` ObjectId, →Person, required, index; `deviceLabel` String, required; `ipHash` String, required, index; `refreshTokenHash` String, required, index; `refreshTokenFamily` String, required, index; `lastUsedAt` Date, index; `revokedAt` Date, index; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"userId":1} {"background":true}; {"ipHash":1} {"background":true}; {"refreshTokenHash":1} {"background":true}; {"refreshTokenFamily":1} {"background":true}; {"lastUsedAt":1} {"background":true}; {"revokedAt":1} {"background":true}; {"userId":1,"revokedAt":1} {"background":true}
+
+#### AutomationRule
+
+- Defined: apps/api/src/modules/automation/model.js:70; collection `automationrules`; timestamps: yes
+- Fields: `ruleKey` String, required, unique, index, enum: month_end_report / overdue_escalation / todo_escalation / blocker_dependency_alert / revision_pattern_flag / pause_reminders / weekly_report; `name` String, required; `description` String, required; `trigger` String, enum: cron / event / scheduled; `schedule` String, required; `cronExpression` String; `action` String, required; `active` Boolean, index; `lastRunAt` Date; `lastRunStatus` String, enum: idle / success / failed / running; `lastRunSummary` String; `lastRunDetails` Mixed; `config` Mixed; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"ruleKey":1} {"unique":true,"background":true}; {"active":1} {"background":true}
+
+#### Blocker
+
+- Defined: apps/api/src/modules/blockers/model.js:81; collection `blockers`; timestamps: yes
+- Fields: `workItemId` ObjectId, →WorkItem, required, index; `blockedById` ObjectId, →Person, required, index; `reason` String, required, index, enum: Waiting for feedback / Waiting for content / Waiting for data / Technical issue / Dependency / Client/business approval / Resource issue / Unclear requirement / Other / Asset delay / Brief clarification / Dependency on external team / Resource unavailable / Scope change / Client asset delay / Software or tool failure; `notes` String; `dependencyOwnerId` ObjectId, →Person, index; `status` String, index, enum: Active / Resolved; `blockedAt` Date, index; `resolvedAt` Date; `resolvedById` ObjectId, →Person; `statusBefore` String; `resolutionNotes` String; `lastNotifiedAt` Date; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"workItemId":1} {"background":true}; {"blockedById":1} {"background":true}; {"reason":1} {"background":true}; {"dependencyOwnerId":1} {"background":true}; {"status":1} {"background":true}; {"blockedAt":1} {"background":true}; {"workItemId":1,"status":1} {"background":true}; {"dependencyOwnerId":1,"status":1} {"background":true}
+
+#### ContentPiece
+
+- Defined: apps/api/src/modules/calendar/contentPiece.model.js:224; collection `contentpieces`; timestamps: yes
+- Fields: `planId` ObjectId, →CalendarPlan, required, index; `postingDate` Date, required, index; `postingTime` String; `topic` String, required; `contentType` String, required, index; `calendar` String, index, enum: sm / sales / ads / academics_management / other; `programOrEvent` String; `brief` String; `referenceLink` String; `priority` String, enum: Normal / Urgent / High / Medium / Low; `postingOwnerId` ObjectId, →Person; `sourceVideoLink` String; `needsScript` Boolean; `needsShoot` Boolean; `needsContent` Boolean; `contentLink` String; `remarks` String; `rowStatus` String, index, enum: draft / submitted / changes_requested / approved; `reviewComment` String; `changeRequest` Embedded; `stagePlan` [Mixed]; `pipeline` String, required, index, enum: design / reel_a / reel_b / reel_c; `hasPostStage` Boolean; `stagesGenerated` Boolean, index; `stageRepairClaimedAt` Date; `publishedAt` Date; `liveUrl` String; `turnaroundDays` Number; `createdById` ObjectId, →Person; `submittedById` ObjectId, →Person; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"planId":1} {"background":true}; {"postingDate":1} {"background":true}; {"contentType":1} {"background":true}; {"calendar":1} {"background":true}; {"rowStatus":1} {"background":true}; {"pipeline":1} {"background":true}; {"stagesGenerated":1} {"background":true}; {"planId":1,"rowStatus":1} {"background":true}; {"postingDate":1,"contentType":1} {"background":true}
+
+#### ImportDraft
+
+- Defined: apps/api/src/modules/calendar/importDraft.model.js:37; collection `importdrafts`; timestamps: yes
+- Fields: `userId` ObjectId, →Person, required; `calendar` String, required; `month` String, required; `planId` ObjectId, →CalendarPlan; `fileName` String; `rows` [Mixed]; `version` Number; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"userId":1,"calendar":1,"month":1} {"unique":true,"background":true}
+
+#### CalendarPlan
+
+- Defined: apps/api/src/modules/calendar/plan.model.js:87; collection `calendarplans`; timestamps: yes
+- Fields: `code` String, required, unique, index; `title` String, required; `calendar` String, required, index, enum: sm / sales / ads / academics_management / other; `kind` String, index, enum: monthly / individual / project; `periodStart` Date, required; `periodEnd` Date, required; `createdById` ObjectId, →Person, required, index; `submittedAt` Date; `approvedById` ObjectId, →Person; `approvedAt` Date; `comment` String; `rejectionConcern` String; `submissionWarnings` [Mixed]; `status` String; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"code":1} {"unique":true,"background":true}; {"calendar":1} {"background":true}; {"kind":1} {"background":true}; {"createdById":1} {"background":true}; {"periodStart":1,"periodEnd":1} {"background":true}; {"calendar":1,"periodStart":1,"periodEnd":1} {"background":true}
+
+#### Channel
+
+- Defined: apps/api/src/modules/chat/channel.model.js:75; collection `channels`; timestamps: yes
+- Fields: `type` String, required, index, enum: team / group / dm; `name` String; `description` String; `systemSlug` String, index; `createdById` ObjectId, →Person; `isArchived` Boolean, index; `archivedAt` Date; `archivedById` ObjectId, →Person; `lastMessageAt` Date, index; `lastMessageSnippet` String; `lastMessageId` ObjectId, →ChatMessage; `profileId` ObjectId, →Profile; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"type":1} {"background":true}; {"systemSlug":1} {"sparse":true,"background":true}; {"isArchived":1} {"background":true}; {"lastMessageAt":1} {"background":true}; {"type":1,"isArchived":1,"lastMessageAt":-1} {"background":true}
+
+#### ChannelMember
+
+- Defined: apps/api/src/modules/chat/channelMember.model.js:48; collection `channelmembers`; timestamps: yes
+- Fields: `channelId` ObjectId, →Channel, required, index; `userId` ObjectId, →Person, required, index; `role` String, enum: owner / member; `joinedAt` Date; `lastReadMessageId` ObjectId, →ChatMessage; `lastReadAt` Date; `isMuted` Boolean; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"channelId":1} {"background":true}; {"userId":1} {"background":true}; {"channelId":1,"userId":1} {"unique":true,"background":true}; {"userId":1,"isMuted":1} {"background":true}
+
+#### ChatMessage
+
+- Defined: apps/api/src/modules/chat/chatMessage.model.js:156; collection `chatmessages`; timestamps: yes
+- Fields: `channelId` ObjectId, →Channel, required, index; `authorId` ObjectId, →Person, required, index; `kind` String, index, enum: text / media_share; `content` String; `replyToId` ObjectId, →ChatMessage, index; `attachments` [Mixed]; `reactions` [Mixed]; `isPinned` Boolean, index; `pinnedAt` Date; `pinnedById` ObjectId, →Person; `isEdited` Boolean; `editedAt` Date; `isDeleted` Boolean; `deletedAt` Date; `deletedById` ObjectId, →Person; `sharedMedia` Embedded; `seenBy` [Mixed]; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"channelId":1} {"background":true}; {"authorId":1} {"background":true}; {"kind":1} {"background":true}; {"replyToId":1} {"background":true}; {"isPinned":1} {"background":true}; {"channelId":1,"createdAt":-1} {"background":true}
+
+#### ShareGrant
+
+- Defined: apps/api/src/modules/chat/shareGrant.model.js:82; collection `sharegrants`; timestamps: yes
+- Fields: `channelId` ObjectId, →Channel, required, index; `channel` ObjectId, →Channel; `assetId` String, required, index; `mediaItem` ObjectId, →MediaItem; `message` ObjectId, →ChatMessage; `assetType` String, required, enum: clip / finalCut / designImages / designPdf / document / submission; `contentPieceId` ObjectId, →ContentPiece, required, index; `stageKey` String, required; `sharedById` ObjectId, →Person, required; `grantedBy` ObjectId, →Person; `sharedAt` Date; `isRevoked` Boolean, index; `revokedAt` Date; `revokedById` ObjectId, →Person; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"channelId":1} {"background":true}; {"assetId":1} {"background":true}; {"contentPieceId":1} {"background":true}; {"isRevoked":1} {"background":true}; {"channelId":1,"assetId":1} {"background":true}
+
+#### Department
+
+- Defined: apps/api/src/modules/departments/model.js:53; collection `departments`; timestamps: yes
+- Fields: `name` String, required, unique; `code` String, unique, index; `type` String, index; `lead` ObjectId, →Person; `description` String; `isActive` Boolean, index; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"name":1} {"unique":true,"background":true}; {"code":1} {"unique":true,"sparse":true,"background":true}; {"type":1} {"background":true}; {"isActive":1} {"background":true}
+
+#### FeedbackEntry
+
+- Defined: apps/api/src/modules/feedback/model.js:60; collection `feedbackentries`; timestamps: yes
+- Fields: `workItemId` ObjectId, →WorkItem, required, index; `round` Number, required; `fromPersonId` ObjectId, →Person, required, index; `roundStatus` String, required, enum: Revision Required / Approved; `text` String, required; `isResponse` Boolean, index; `attachments` [Mixed]; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"workItemId":1} {"background":true}; {"fromPersonId":1} {"background":true}; {"isResponse":1} {"background":true}; {"workItemId":1,"round":1,"isResponse":1} {"background":true}; {"workItemId":1,"createdAt":-1} {"background":true}
+
+#### RevisionFlag
+
+- Defined: apps/api/src/modules/feedback/model.js:158; collection `revisionflags`; timestamps: yes
+- Fields: `workItemId` ObjectId, →WorkItem, required, unique, index; `ownerId` ObjectId, →Person, required, index; `revisionsCount` Number, required; `baselineAvg` Number; `isFlagged` Boolean, index; `flaggedAt` Date, index; `rootCause` String, index, enum: Brief unclear / Creative direction unclear / Technical error / Brand guideline deviation / Scope change / Approval delay / Other / Brief ambiguity / Script change / Visual defect / Audio issue / TL approval delay / null; `rootCauseNotes` String; `classifiedBy` ObjectId, →Person; `classifiedAt` Date; `isEscalated` Boolean, index; `cycle` Number; `previousCrossings` [Mixed]; `escalatedAt` Date; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"workItemId":1} {"unique":true,"background":true}; {"ownerId":1} {"background":true}; {"isFlagged":1} {"background":true}; {"flaggedAt":1} {"background":true}; {"rootCause":1} {"background":true}; {"isEscalated":1} {"background":true}
+
+#### MediaItem
+
+- Defined: apps/api/src/modules/media/model.js:168; collection `mediaitems`; timestamps: yes
+- Fields: `stageItemId` ObjectId, →WorkItem, required, index; `contentPieceId` ObjectId, →ContentPiece, index; `submissionId` ObjectId, →Submission, index; `uploadedBy` ObjectId, →Person, index; `kind` String, index, enum: video / image; `url` String, required; `storageKey` String; `cdnUrl` String; `storageId` String; `thumbnailUrl` String; `title` String, required; `shotRef` String; `take` Number; `tags` [String]; `notes` String; `favourite` Boolean; `order` Number, index; `version` Number; `replacesId` ObjectId, →MediaItem, index; `durationSeconds` Number; `width` Number; `height` Number; `orientationOk` Boolean; `sizeBytes` Number; `status` String, index, enum: uploading / uploaded / waiting_review / approved / reshoot_needed; `decidedById` ObjectId, →Person; `decidedAt` Date; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"stageItemId":1} {"background":true}; {"contentPieceId":1} {"background":true}; {"submissionId":1} {"background":true}; {"uploadedBy":1} {"background":true}; {"kind":1} {"background":true}; {"order":1} {"background":true}; {"replacesId":1} {"background":true}; {"status":1} {"background":true}; {"stageItemId":1,"status":1} {"background":true}; {"stageItemId":1,"order":1} {"background":true}
+
+#### MediaMessage
+
+- Defined: apps/api/src/modules/media/model.js:237; collection `mediamessages`; timestamps: yes
+- Fields: `mediaItemId` ObjectId, →MediaItem, required, index; `authorId` ObjectId, →Person, required, index; `text` String, required; `timeSeconds` Number; `replyToId` ObjectId, →MediaMessage; `seenBy` [Mixed]; `doneAt` Date; `doneById` ObjectId, →Person; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"mediaItemId":1} {"background":true}; {"authorId":1} {"background":true}; {"mediaItemId":1,"createdAt":1} {"background":true}
+
+#### Notification
+
+- Defined: apps/api/src/modules/notifications/model.js:51; collection `notifications`; timestamps: yes
+- Fields: `recipient` ObjectId, →User, required, index; `type` String, required, index; `title` String, required; `message` String, required; `link` String; `read` Boolean, index; `metadata` Mixed; `createdAt` Date, index; `_id` ObjectId; `updatedAt` Date
+- Indexes (schema-level): {"recipient":1} {"background":true}; {"type":1} {"background":true}; {"read":1} {"background":true}; {"createdAt":1} {"background":true}; {"recipient":1,"read":1,"createdAt":-1} {"background":true}
+
+#### Person
+
+- Defined: apps/api/src/modules/people/model.js:339; collection `users`; timestamps: yes
+- Fields: `name` String, required; `email` String, required, unique, index; `passwordHash` String; `role` String, required, index, enum: admin / creative_head / production_head / creative_lead / growth_lead / sm_manager / executive / viewer; `jobRole` String, enum: Writer / Cinematographer / Graphic Designer / Video Editor / All Rounder / Creative Manager (TL) / Social Media Manager / ; `departmentId` ObjectId, →Department, index; `reportsToIds` [ObjectId], →Person; `weeklyCapacityHours` Number; `activeStepLimit` Number; `workPreferences` [String], enum: Content / Script / Design / Shoot / Edit / Post; `status` String, index, enum: invited / active / suspended; `calendarScope` [String], enum: sm / sales / ads / academics_management / other; `mustSetPassword` Boolean; `mustChangePassword` Boolean; `lastLogin` Date; `lastLoginAt` Date; `lastSeenAt` Date; `avatarUrl` String; `avatarStorageKey` String; `avatarCdnUrl` String; `avatarStorageId` String; `preferredName` String; `phone` String; `phoneVerified` Boolean; `phoneVerifiedAt` Date; `phoneVerifiedVia` String, enum: email / sms / null; `whatsappNumber` String; `languages` [String]; `about` String; `preferences.startPage` String, enum: Home / My Work / Calendar; `preferences.dateFormat` String, enum: DD/MM/YYYY / MM/DD/YYYY / YYYY-MM-DD; `preferences.timeFormat` String, enum: 12h / 24h; `preferences.weekStart` String, enum: monday / sunday; `notificationPrefs.mySteps.inApp` Boolean; `notificationPrefs.mySteps.email` Boolean; `notificationPrefs.approvalsRevisions.inApp` Boolean; `notificationPrefs.approvalsRevisions.email` Boolean; `notificationPrefs.messagesComments.inApp` Boolean; `notificationPrefs.messagesComments.email` Boolean; `notificationPrefs.deadlinesOverdue.inApp` Boolean; `notificationPrefs.deadlinesOverdue.email` Boolean; `notificationPrefs.planUpdates.inApp` Boolean; `notificationPrefs.planUpdates.email` Boolean; `notificationPrefs.system.inApp` Boolean; `notificationPrefs.system.email` Boolean; `profileCompletedAt` Date; `refreshTokenHash` String; `resetPasswordTokenHash` String; `resetPasswordExpiresAt` Date; `skills` [String]; `notificationPreferences.email.requestUpdates` Boolean; `notificationPreferences.email.taskAssigned` Boolean; `notificationPreferences.email.taskBlocked` Boolean; `notificationPreferences.email.reviewDecisions` Boolean; `notificationPreferences.email.deadlineReminders` Boolean; `notificationPreferences.email.dailyDigest` Boolean; `notificationPreferences.inApp.requestUpdates` Boolean; `notificationPreferences.inApp.taskAssigned` Boolean; `notificationPreferences.inApp.taskBlocked` Boolean; `notificationPreferences.inApp.reviewDecisions` Boolean; `notificationPreferences.inApp.deadlineReminders` Boolean; `notificationPreferences.inApp.mentions` Boolean; `notificationPreferences.dailyDigest` Boolean; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"email":1} {"unique":true,"background":true}; {"role":1} {"background":true}; {"departmentId":1} {"background":true}; {"reportsToIds":1} {"background":true}; {"status":1} {"background":true}
+
+#### PhoneVerification
+
+- Defined: apps/api/src/modules/profile/phoneVerification.model.js:49; collection `phoneverifications`; timestamps: yes
+- Fields: `userId` ObjectId, →Person, required, index; `phone` String, required, index; `otp` String, required; `channel` String, enum: email / sms; `token` String, index; `verified` Boolean; `attempts` Number; `expiresAt` Date, required, index; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"userId":1} {"background":true}; {"phone":1} {"background":true}; {"token":1} {"background":true}; {"expiresAt":1} {"expireAfterSeconds":600,"background":true}
+
+#### ReportDefinition
+
+- Defined: apps/api/src/modules/reports/model.js:68; collection `reportdefinitions`; timestamps: yes
+- Fields: `reportKey` String, required, unique, index, enum: weekly_marketing / monthly_scorecard / creative_production / team_performance; `name` String, required; `description` String, required; `cadence` String, required, enum: Weekly / Monthly / On Demand; `scheduleCron` String; `scheduleDisplay` String, required; `recipients` [String]; `scope` Mixed; `lastGeneratedAt` Date; `lastGeneratedBy` ObjectId, →User; `lastGeneratedSummary` Mixed; `templateConfig` Mixed; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"reportKey":1} {"unique":true,"background":true}
+
+#### ScheduledReport
+
+- Defined: apps/api/src/modules/reports/model.js:130; collection `scheduledreports`; timestamps: yes
+- Fields: `name` String, required; `reportType` String, required, index, enum: department / team / individual / content / bottlenecks / scorecard; `frequency` String, enum: daily / weekly / monthly; `format` String, enum: xlsx / csv / pdf; `recipients` [String]; `filters` Mixed; `createdBy` ObjectId, →User, required, index; `isActive` Boolean, index; `lastSentAt` Date; `nextRunAt` Date, required, index; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"reportType":1} {"background":true}; {"createdBy":1} {"background":true}; {"isActive":1} {"background":true}; {"nextRunAt":1} {"background":true}; {"isActive":1,"nextRunAt":1} {"background":true}
+
+#### Submission
+
+- Defined: apps/api/src/modules/submissions/model.js:140; collection `submissions`; timestamps: yes
+- Fields: `workItemId` ObjectId, →WorkItem, required, index; `contentPieceId` ObjectId, →ContentPiece, index; `stageKey` String, index, enum: Content / Script / Design / Shoot / Edit / Post; `version` Number, required, index; `kind` String, required, index, enum: document / video / image / pdf / link; `document.json` Mixed; `document.htmlSnapshot` String; `document.metadata` Mixed; `files` [Mixed]; `fileUrl` String; `linkUrl` String; `notes` String; `submittedById` ObjectId, →Person, index; `submittedAt` Date, index; `status` String, index, enum: draft / submitted / approved / changes_requested; `reviewedById` ObjectId, →Person; `reviewedAt` Date; `versionToken` String, index; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"workItemId":1} {"background":true}; {"contentPieceId":1} {"background":true}; {"stageKey":1} {"background":true}; {"version":1} {"background":true}; {"kind":1} {"background":true}; {"submittedById":1} {"background":true}; {"submittedAt":1} {"background":true}; {"status":1} {"background":true}; {"versionToken":1} {"background":true}; {"workItemId":1,"version":1} {"unique":true,"background":true}; {"contentPieceId":1,"stageKey":1} {"background":true}; {"status":1,"submittedAt":1} {"background":true}
+
+#### SubmissionComment
+
+- Defined: apps/api/src/modules/submissions/model.js:243; collection `submissioncomments`; timestamps: yes
+- Fields: `submissionId` ObjectId, →Submission, required, index; `workItemId` ObjectId, →WorkItem, required, index; `authorId` ObjectId, →Person, required, index; `anchor` Embedded; `text` String, required; `parentId` ObjectId, →SubmissionComment, index; `kind` String, enum: revision_request; `resolved` Boolean, index; `resolvedById` ObjectId, →Person; `resolvedAt` Date; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"submissionId":1} {"background":true}; {"workItemId":1} {"background":true}; {"authorId":1} {"background":true}; {"parentId":1} {"background":true}; {"resolved":1} {"background":true}; {"submissionId":1,"createdAt":1} {"background":true}; {"workItemId":1,"resolved":1} {"background":true}
+
+#### Rating
+
+- Defined: apps/api/src/modules/submissions/model.js:346; collection `ratings`; timestamps: yes
+- Fields: `submissionId` ObjectId, →Submission, required, unique, index; `workItemId` ObjectId, →WorkItem, required, index; `contentPieceId` ObjectId, →ContentPiece, index; `stageKey` String, required, index, enum: Content / Script / Design / Shoot / Edit / Post; `workerId` ObjectId, →Person, required, index; `raterId` ObjectId, →Person, required, index; `score` Number, required; `feedback` String; `tags` [String], enum: Great hook / Clear message / Needs polish / Off brief; `seenAt` Date, index; `editedLog` [Mixed]; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"submissionId":1} {"unique":true,"background":true}; {"workItemId":1} {"background":true}; {"contentPieceId":1} {"background":true}; {"stageKey":1} {"background":true}; {"workerId":1} {"background":true}; {"raterId":1} {"background":true}; {"seenAt":1} {"background":true}; {"workerId":1,"createdAt":-1} {"background":true}; {"raterId":1,"createdAt":-1} {"background":true}; {"stageKey":1,"score":1} {"background":true}
+
+#### EditorLock
+
+- Defined: apps/api/src/modules/submissions/model.js:381; collection `editorlocks`; timestamps: yes
+- Fields: `workItemId` ObjectId, →WorkItem, required, unique, index; `userId` ObjectId, →Person, required; `userName` String, required; `lastHeartbeat` Date, index; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"workItemId":1} {"unique":true,"background":true}; {"lastHeartbeat":1} {"background":true}
+
+#### PersonChangeAudit
+
+- Defined: apps/api/src/modules/team/audit.model.js:44; collection `personchangeaudits`; timestamps: yes
+- Fields: `personId` ObjectId, →Person, required, index; `actorId` ObjectId, →Person, required, index; `field` String, required, enum: jobRole / departmentId / workPreferences / weeklyCapacityHours / activeStepLimit; `oldValue` Mixed; `newValue` Mixed; `reason` String; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"personId":1} {"background":true}; {"actorId":1} {"background":true}; {"personId":1,"createdAt":-1} {"background":true}
+
+#### HelpRequest
+
+- Defined: apps/api/src/modules/workItems/helpRequest.model.js:39; collection `helprequests`; timestamps: yes
+- Fields: `workItemId` ObjectId, →WorkItem, required, index; `contentPieceId` ObjectId, →ContentPiece; `askerId` ObjectId, →Person, required, index; `helperId` ObjectId, →Person, required, index; `helperKind` String, required, enum: lead / sm_manager / step_owner; `topic` String, required, enum: brief_unclear / need_files / technical_issue / other; `message` String, required; `link` String; `status` String, index, enum: open / resolved; `replies` [Mixed]; `resolvedById` ObjectId, →Person; `resolvedAt` Date; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"workItemId":1} {"background":true}; {"askerId":1} {"background":true}; {"helperId":1} {"background":true}; {"status":1} {"background":true}; {"workItemId":1,"status":1} {"background":true}
+
+#### WorkItem
+
+- Defined: apps/api/src/modules/workItems/model.js:351; collection `workitems`; timestamps: yes
+- Fields: `title` String, required; `workType` String, required, index, enum: Reel / Ad Creative / Landing Page / Carousel / Post / Blog / Email / WhatsApp Blast / Ad Set / YouTube Short/Video / SEO Audit / Copy / Video Ad / Internal Report / Static Post / Carousel Post / Story / Cover Image / Thumbnail / Meta Ad Creative / Class Announcement / Orientation Creative / Graduation Creative / Brochure / Certificate / Offer Creative / Custom Request / Placement Poster / Poster / Flyer / Banner / Standee / ID Card / Presentation / Newsletter / Merchandise / Other; `departmentId` ObjectId, →Department, required, index; `ownerId` ObjectId, →Person, index; `recommendedOwnerId` ObjectId, →Person; `deadline` Date, required, index; `estimatedEffortHrs` Number; `status` String, enum: Not Started / In Progress / Feedback / Pending / Blocked / Approved / Published; `priority` String, index, enum: Normal / Urgent / Low / Medium / High; `blockerReason` String, enum: Waiting for feedback / Waiting for content / Waiting for data / Technical issue / Dependency / Client/business approval / Resource issue / Unclear requirement / Other / Asset delay / Brief clarification / Dependency on external team / Resource unavailable / Scope change / Client asset delay / Software or tool failure; `blockerNote` String; `pausedBy` [ObjectId], →WorkItem; `postCaption` String; `postHashtags` String; `deliverableUrl` String; `publishedUrl` String; `revisions` Number; `description` String; `contentPieceId` ObjectId, →ContentPiece, index; `stageKey` String, index; `stageOrder` Number; `reviewRequired` Boolean; `assignedAt` Date; `unlockedAt` Date; `startedAt` Date; `submittedAt` Date; `decisionAt` Date; `changesRequestedAt` Date; `resubmittedAt` Date; `approvedAt` Date; `postedAt` Date; `pauseState` String, index, enum: requested / paused / null; `intervals` [Mixed]; `rounds` [Mixed]; `isSkipped` Boolean; `isLocked` Boolean, index; `calendar` String, index, enum: sm / sales / ads / academics_management / other; `calendarPlanId` ObjectId, →CalendarPlan, index; `dueDate` Date, index; `dueDateSource` String, enum: auto / manual / null; `contentLink` String; `assetsLink` String; `brief.description` String; `brief.contentLink` String; `brief.assetsLink` String; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"workType":1} {"background":true}; {"departmentId":1} {"background":true}; {"ownerId":1} {"background":true}; {"deadline":1} {"background":true}; {"priority":1} {"background":true}; {"contentPieceId":1} {"background":true}; {"stageKey":1} {"background":true}; {"pauseState":1} {"background":true}; {"isLocked":1} {"background":true}; {"calendar":1} {"background":true}; {"calendarPlanId":1} {"background":true}; {"dueDate":1} {"background":true}; {"status":1} {"background":true}; {"ownerId":1,"status":1} {"background":true}; {"departmentId":1,"status":1} {"background":true}; {"deadline":1,"status":1} {"background":true}; {"isBlocked":1} {"background":true}; {"blocker.dependencyOwnerId":1} {"background":true}; {"workType":1,"status":1} {"background":true}; {"departmentId":1,"status":1,"deadline":1} {"background":true}; {"contentPieceId":1,"stageOrder":1} {"background":true}; {"contentPieceId":1,"stageKey":1} {"background":true}
+
+#### PauseRequest
+
+- Defined: apps/api/src/modules/workItems/pauseRequest.model.js:36; collection `pauserequests`; timestamps: yes
+- Fields: `workItemId` ObjectId, →WorkItem, required, index; `ownerId` ObjectId, →Person, required, index; `reason` String, required, enum: urgent_task / other; `note` String, required; `urgentStepId` ObjectId, →WorkItem; `pauseUntil` String; `status` String, index, enum: pending / cancelled / rejected / approved / resumed; `requestedAt` Date; `cancelledAt` Date; `cancelReason` String; `decidedById` ObjectId, →Person; `decidedAt` Date; `decisionMessage` String; `resumedById` ObjectId, →Person; `resumedAt` Date; `leadRemindedAt` Date; `untilRemindedAt` Date; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
+- Indexes (schema-level): {"workItemId":1} {"background":true}; {"ownerId":1} {"background":true}; {"status":1} {"background":true}; {"workItemId":1} {"unique":true,"partialFilterExpression":{"status":"pending"},"name":"one_pending_per_step","background":true}
+
+---
+
+## 3g. Scheduled jobs and automation (no BullMQ)
+
+BullMQ and Redis were removed in `9d0cbb4`. `apps/api/src/lib/queue.js` keeps stub exports (`emailQueue = null`, `initQueues()` returns true) and sends email directly. Jobs run on `node-cron` **inside the API process**: started at `apps/api/src/server.js:292` (`startScheduler`), after which `verifyEmailOnStartup` (`:294`), `ensureAutomationRules` (`:295`) and `initDomainEventListeners` (`:296`) run. `apps/api/src/worker.js` can run the same scheduler standalone (not used by `render.yaml`).
+
+Scheduler: `apps/api/src/lib/scheduler.js` (`SCHEDULED_TASKS` `:13`, time zone `Asia/Kolkata` `:11`). Each run is guarded against overlap **within one process** (`executeGuardedJob`); a non-blocking sweep of every job runs right after start-up. Each job calls `executeAutomationRule` (`apps/api/src/modules/automation/runner.js:94`), which skips a rule whose `AutomationRule.active` is false.
+
+| Job | Cron (IST) | Rule / handler | What it does |
+|---|---|---|---|
+| `overdue_escalation` | `*/15 * * * *` | `runner.js:195` | Steps past deadline, not done, unlocked, not skipped, with the shared "overdue" label: owner notified once, plus SM Manager(s) from `access.recipientsFor('step.overdue_manager')`, once each. |
+| `todo_escalation` | `0 9 * * *` | `runner.js:275` | Steps in `Not Started` / `In Progress` / `Pending` with `updatedAt` older than `config.daysInactive` (3): reminds the owner. |
+| `blocker_dependency_alert` | `0 10 * * *` | `runner.js:327` | Reminds dependency owners of unresolved blockers (`reminderIntervalHours` 24). |
+| `revision_pattern_flag` | `0 * * * *` | `runner.js:391` | Steps with `revisions ≥ thresholdRound − 1` (4): creates/updates `RevisionFlag` via `checkAndCreateRevisionFlag`. |
+| `pause_reminders` | `0 * * * *` | `pause.service.js:505` (+ `:471` cleanup) | Working days 09:00+: reminds the lead about undecided pause requests and the worker on their "pause until" day; cancels requests still pending on steps no longer In Progress. |
+
+Retired (no-ops that log "retired"): `weekly_report`, `month_end_report` (`apps/api/src/modules/jobs/processors.js:26`, `:31`); legacy stubs `runDeadlineRemindersJob`, `runDailyDigestJob`, `runRecurringRequestsJob`, `runCapacityGapJob` (`:41–55`). `AUTOMATION_RULE_KEYS` (`packages/shared/src/index.ts:1644`) still lists both report keys.
+
+In-process domain events: `apps/api/src/lib/events.js` (EventEmitter); listeners registered by `initDomainEventListeners` (`apps/api/src/modules/notifications/service.js`). Only `EVENTS.ACCESS_REQUESTED` is emitted through it in `apps/api/src/modules`; most notifications are created directly with `createNotification`.
+
+---
+
+## 3h. Socket.IO events
+
+Connection (`apps/api/src/server.js:153–196`): the handshake must carry the `accessToken` cookie, an `auth.token`, a Bearer header, or an `auth.socketToken` direct token (`apps/api/src/lib/directTokens.js`). The user is reloaded from the database; suspended users and users who must change their password are refused. Each socket joins `user:<id>`; holders of `user.manage` also join the presence room. No role rooms.
+
+Server → client:
+
+| Event | Emitted at | Room | Client listener |
+|---|---|---|---|
+| `notification:new` | `apps/api/src/modules/notifications/service.js:70` | `user:<recipient>` | `apps/web/src/components/NotificationCenter.tsx:106`, `NotificationToast.tsx:20` |
+| `comment:new` | `apps/api/src/modules/submissions/service.js:679`, `:883` | user rooms of the step's people | `apps/web/src/pages/feedback/review-studio/ReviewStudioPage.tsx:389`, `apps/web/src/pages/work/workspaces/EditWorkspace.tsx:254` |
+| `access:changed` | `apps/api/src/modules/accessConfig/personAccess.service.js:43` | `user:<id>` | `apps/web/src/lib/accessEvents.ts:25` (reloads `/auth/me`) |
+| `presence:changed` | `apps/api/src/lib/presence.js:49` | presence room | `apps/web/src/pages/admin/LiveStatusPage.tsx:138` |
+| `activity:new` | `apps/api/src/modules/activity/service.js:32` | `presence:watchers` | `apps/web/src/pages/admin/ActivityFeed.tsx:114` |
+| `chat:message:new` / `:edited` / `:deleted` | `apps/api/src/modules/chat/socket.js:89`, `:94`, `:99` | channel room | `apps/web/src/pages/chat/ChatPage.tsx:341`, `:371`, `:377` |
+| `chat:reaction:toggled`, `chat:pin:toggled` | `chat/socket.js:104`, `:109` | channel room | `ChatPage.tsx:385`, `:389` |
+| `chat:read` | `chat/socket.js:77`, `:114` | channel room | — (**VERIFY** a web listener; none found by name) |
+| `chat:typing` | `chat/socket.js:60` | channel room | `ChatPage.tsx:397` |
+
+Client → server:
+
+| Event | Handled at | Sent from |
+|---|---|---|
+| `chat:join` (ack) | `apps/api/src/modules/chat/socket.js:34` | `apps/web/src/hooks/useSocket.ts:125` |
+| `chat:leave` | `chat/socket.js:50` | `useSocket.ts:131` |
+| `chat:typing:start` / `chat:typing:stop` | `chat/socket.js:70`, `:71` | `useSocket.ts:137` |
+| `chat:read` | `chat/socket.js:74` | `useSocket.ts:143` |
+| `presence:state` | `apps/api/src/server.js:192` | `apps/web/src/lib/presenceReporter.ts:15` |
+| `disconnect` | `apps/api/src/server.js:193` | (built-in) |
+
+Several API instances: there is no shared Socket.IO adapter, so events reach only sockets on the instance that emitted them (`render.yaml` runs one `starter` instance; **VERIFY** the live instance count).
+
+---
+
+## 4. TODO / FIXME / commented-out code
+
+Searched `apps/api/src`, `apps/web/src`, `packages/shared/src`, `functions`, `scripts` (tests excluded):
+
+- `TODO`, `FIXME`, `HACK`, `XXX`: **none**.
+- In-code `VERIFY`: `apps/api/src/modules/calendar/planGrid.service.js:191`: the grid's Approval Status/Date column is the review decision on the **last creation step** (Edit for reels, Design otherwise).
+- Commented-out code (lines that are a statement after `//`): none found. The only near-match, `apps/api/src/modules/workItems/access.js:123`, is an explanatory comment.
+
+Code that is present but unused or retired (useful context, not bugs by itself):
+
+| Item | Where | State |
+|---|---|---|
+| Workspace screens and APIs | `apps/web/src/pages/work/workspaces/*`, media/submission draft routes | Kept behind `WORKSPACES_LOCKED = true` (`packages/shared/src/index.ts:892`). |
+| `ReportDefinition`, `ScheduledReport` models | `apps/api/src/modules/reports/model.js:68`, `:130` | Report generation and scheduling removed in Phase 7e; models remain. |
+| `CalendarPlan.kind` `project` | `apps/api/src/modules/calendar/plan.model.js`; `CALENDAR_PLAN_KINDS` | Documented as removed; still in the enum. |
+| Legacy priorities `Low`/`Medium`/`High` | `WorkItem.priority`, `ContentPiece.priority` enums | Shown as Normal. |
+| Legacy blocker reasons, root causes, work types | model enums | Accepted on old records only. |
+| `lib/queue.js` | `apps/api/src/lib/queue.js` | Stub after the Redis removal; its comment still says "SMTP / console" (the Resend driver also exists). |
+| `apps/api/src/worker.js` | standalone scheduler | Not used by `render.yaml`. |
+| Phone verification | `PHONE_VERIFICATION_REQUIRED = false` (`packages/shared/src/index.ts:1285`) | Email-code flow kept behind the switch. |
+
+---
+
+## 5. Production environment (names only)
+
+No values were read; `.env` files were not opened.
+
+**API** (`apps/api/src/config/env.js` schema; `render.yaml` service `mmp-api`):
+
+| Name | In `render.yaml` | Notes from code |
+|---|---|---|
+| `NODE_ENV`, `PORT` | yes | |
+| `MONGODB_URI` | yes | `MONGODB_URI_TEST` used by tests only |
+| `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | yes | |
+| `FRONTEND_URL`, `COOKIE_DOMAIN` | yes | CORS and cookie domain |
+| `TRUST_PROXY_HOPS` | **no** | Defaults to 2 hops in production (`apps/api/src/server.js:78`); Cloudflare proxy + Render. |
+| `EMAIL_DRIVER` (`console` / `smtp` / `resend`), `RESEND_API_KEY`, `EMAIL_FROM`, `EMAIL_LOGO_URL` | yes | Startup checks: SVG logo refused; required settings per driver. |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | yes | For `EMAIL_DRIVER=smtp`. |
+| `PHONE_OTP_CHANNEL` (`email` / `sms`) | yes | `sms` refused at startup. |
+| `STORAGE_DRIVER` (`local` / `bunny`), `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_HOST`, `BUNNY_STORAGE_KEY`, `BUNNY_CDN_URL`, `BUNNY_TOKEN_KEY` | yes | With `bunny` every Bunny setting is required (`env.js:54–110`). |
+| `ADMIN_SEED_EMAIL`, `ADMIN_SEED_PASSWORD` | yes | Baseline admin seeding. |
+| `TZ` | no | Read by some scripts; see the deadline note in §3c (**VERIFY** the live value). |
+
+**Web** (Vite, build time): `VITE_API_BASE_URL`, `VITE_SOCKET_URL` (`apps/web/.env.example`).
+
+**Cloudflare Pages Function** (`functions/api/[[path]].js`): `API_ORIGIN`. If unset, the function falls back to a hard-coded Render origin in the file. It sets `X-Forwarded-Host`, `X-Forwarded-Proto`, and `X-Forwarded-For` from `CF-Connecting-IP`.
+
+**Scripts only:** `MOBILE_CHECK_BASE`, `MOBILE_CHECK_ACCOUNTS`, `MOBILE_CHECK_PASSWORD` (`apps/web/scripts/mobile-check.mjs`), `MATRIX_OUT`, `DEBUG`.
+
+---
+
+## 6. Observations for live-bug diagnosis (from code; not confirmed in production)
+
+1. **`Feedback` means two things.** Link-submitted steps wait for review as `Feedback` (§3b.2). Anything that checks `status === 'Pending'` alone (filters, counts, reminders) misses them. Example: `todo_escalation` looks at `Not Started` / `In Progress` / `Pending` only (`runner.js:275`), so steps waiting for review or sent back are never reminded, and its "inactive" test is `updatedAt`, which any save resets.
+2. **Scheduler start-up sweep.** Every API start (deploy, restart, Render spin-up) runs all five jobs once right away. The overlap guard is per process, so two instances would run each job twice. Owner/manager notices in `overdue_escalation` are "once each", which limits duplicates there; check other jobs if duplicate notifications are reported.
+3. **Time zones.** Grid deadlines are IST date keys; `calculateStageDueDate` uses server-local `setDate` (§3c). If the API runs in UTC, a row without planned deadlines can get steps one day off. **VERIFY** `TZ` on Render.
+4. **Approval routing depends on data.** Who may approve, review, or post on a calendar comes from WorkflowConfig records plus defaults (§3d). "Nobody can approve" issues should start with `/settings/access` and `GET /api/access-admin/calendars`.
+5. **Approved rows are editable** (since `e5ae1dd`), and edits change live steps (reassign, deadlines, shifted dates). Unexpected step changes after approval may come from plan edits; the row history shows "Edited after approval" and `ActivityEvent` holds the step changes.
+6. **Single-instance assumptions:** no shared Socket.IO adapter (live events only on the emitting instance) and a 5 s cache TTL for access settings (`PROGRESS.md` Access Phase E notes).
+7. **Cookies and proxy:** login relies on the Cloudflare Pages Function making the API cookie first-party. Sockets and large uploads go straight to the API with short-lived direct tokens (`apps/api/src/lib/directTokens.js`). Login issues on one browser only (Safari/iPhone) point there.
