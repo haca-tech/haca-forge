@@ -208,20 +208,20 @@ describe('Row workflows', () => {
       const s = byKey(saved);
       expect(s.reel.row).toMatchObject({ workflow: 'full', stages: ['Script', 'Shoot', 'Edit', 'Post'] });
       expect(s.static.row).toMatchObject({ workflow: 'with_content', stages: ['Content', 'Design', 'Post'] });
-      expect(s.story.row).toMatchObject({ workflow: null, stages: ['Content', 'Design', 'Post'] });
+      expect(s.story.row).toMatchObject({ workflow: 'with_content', stages: ['Content', 'Design', 'Post'] });
     });
 
     it('an invalid type + workflow pair is a cell error', async () => {
       const res = await saveRows(MONTH, [
         { clientKey: 'a', cells: { postingDate: '2032-05-13', topic: 'WF Bad pair', type: 'Reel', typeExact: true, workflow: 'Design only' } },
         { clientKey: 'b', cells: { postingDate: '2032-05-14', topic: 'WF Bad pair 2', type: 'Static Post', typeExact: true, workflow: 'Edit only' } },
-        { clientKey: 'c', cells: { postingDate: '2032-05-15', topic: 'WF Story pair', type: 'Story', typeExact: true, workflow: 'Design only' } },
+        { clientKey: 'c', cells: { postingDate: '2032-05-15', topic: 'WF Poster design only', type: 'Poster', typeExact: true, workflow: 'Design only' } },
         { clientKey: 'd', cells: { postingDate: '2032-05-16', topic: 'WF Unknown', type: 'Reel', typeExact: true, workflow: 'Quick' } },
       ], { dryRun: true });
       const by = byKey(res);
       expect(by.a.cellErrors.workflow[0]).toBe('Reel can\'t use "Design only". Use Full, Shoot + Edit, Edit only.');
       expect(by.b.cellErrors.workflow[0]).toMatch(/Static Post can't use "Edit only". Use With content, Design only/);
-      expect(by.c.cellErrors.workflow[0]).toMatch(/Story has no workflow choice/);
+      expect(by.c.cellErrors).toEqual({});
       expect(by.d.cellErrors.workflow[0]).toMatch(/Unknown workflow "Quick"/);
     });
 

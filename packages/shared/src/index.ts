@@ -1874,7 +1874,22 @@ export const ROW_WORKFLOW_LABELS: Record<RowWorkflow, string> = {
 };
 
 /** Types whose design rows may drop the Content step. */
-export const DESIGN_WORKFLOW_TYPES = ["Static Post", "Carousel Post"] as const;
+export const DESIGN_WORKFLOW_TYPES = [
+  "Static Post",
+  "Carousel Post",
+  "Story",
+  "Poster",
+  "Brochure",
+  "Flyer",
+  "Banner",
+  "Standee",
+  "Certificate",
+  "ID Card",
+  "Presentation",
+  "Newsletter",
+  "Merchandise",
+  "Other",
+] as const;
 
 export interface RowStepFlags {
   needsScript?: boolean | null;

@@ -557,16 +557,16 @@ describe('Row workflows', () => {
     ownerIds: { Design: 'p-designer', Post: 'p-poster' },
   };
 
-  it('the grid has a Workflow dropdown with the choices for the row type; other types show none', async () => {
+  it('the grid has a Workflow dropdown with the choices for the row type', async () => {
     saveHandler = (body) => okResponse([{ clientKey: body.rows[0].clientKey, rowId: 'r1', status: 'saved', cellErrors: {}, warnings: [], ignoredCells: [], row: editOnlyReel }]);
-    await renderGrid({ rows: [{ ...reel, workflow: 'full' }, { ...staticRow, workflow: 'with_content' }, { ...staticRow, rowId: 'r7', topic: 'A story', type: 'Story', workflow: null }] });
+    await renderGrid({ rows: [{ ...reel, workflow: 'full' }, { ...staticRow, workflow: 'with_content' }, { ...staticRow, rowId: 'r7', topic: 'A story', type: 'Story', workflow: 'design_only' }] });
     const reelCell = screen.getByLabelText('Workflow, row 1, Founder reel');
     expect(reelCell).toHaveValue('full');
     expect(within(reelCell).getAllByRole('option').map((o) => o.textContent)).toEqual(['Full', 'Shoot + Edit', 'Edit only']);
     const staticCell = screen.getByLabelText('Workflow, row 2, Admissions post');
     expect(within(staticCell).getAllByRole('option').map((o) => o.textContent)).toEqual(['With content', 'Design only']);
-    expect(screen.queryByLabelText('Workflow, row 3, A story')).not.toBeInTheDocument();
-    expect(screen.getByText(/Story has fixed steps/)).toBeInTheDocument();
+    const storyCell = screen.getByLabelText('Workflow, row 3, A story');
+    expect(within(storyCell).getAllByRole('option').map((o) => o.textContent)).toEqual(['With content', 'Design only']);
     fireEvent.change(reelCell, { target: { value: 'edit_only' } });
     await waitFor(() => expect(gridCalls()).toHaveLength(1));
     expect(gridCalls()[0].body.rows[0].cells).toEqual({ workflow: 'edit_only' });
@@ -638,7 +638,7 @@ describe('Row workflows', () => {
     fireEvent.change(within(panel).getByLabelText('Workflow'), { target: { value: 'design_only' } });
     expect(within(panel).queryByLabelText('Content owner')).not.toBeInTheDocument();
     fireEvent.change(within(panel).getByLabelText('Type'), { target: { value: 'Story' } });
-    expect(within(panel).queryByLabelText('Workflow')).not.toBeInTheDocument();
+    expect(within(panel).getByLabelText('Workflow')).toHaveValue('with_content');
   });
 
   it('the row panel of an approved row shows the workflow read-only', async () => {
