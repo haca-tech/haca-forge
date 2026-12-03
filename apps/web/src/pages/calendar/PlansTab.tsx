@@ -1656,7 +1656,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       {/* Create Plan Modal - 3-Step Wizard */}
       {isCreateOpen && (
         <div className="fixed inset-0 z-50 ui-scrim backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="glass-modal max-w-lg w-full p-6 animate-scaleUp">
+          <div className="glass-modal max-w-xl w-full max-h-[90vh] overflow-y-auto p-6 animate-scaleUp">
             <div className="flex items-center justify-between pb-3 border-b border-ui-line">
               <div className="flex items-center gap-2">
                 {createStep > 1 && (
