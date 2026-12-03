@@ -116,6 +116,7 @@ describe('Workflow V2 Role Journeys Verification Suite (Journeys A through G)', 
       name: 'WV2 Writer',
       email: 'writer@wv2-journey.com',
       role: 'executive',
+      jobRole: 'Writer',
       passwordHash: 'dummy',
       departmentId: deptContent._id,
       workPreferences: ['Content', 'Script'],
@@ -128,6 +129,7 @@ describe('Workflow V2 Role Journeys Verification Suite (Journeys A through G)', 
       name: 'WV2 Designer',
       email: 'designer@wv2-journey.com',
       role: 'executive',
+      jobRole: 'Graphic Designer',
       passwordHash: 'dummy',
       departmentId: deptCreative._id,
       workPreferences: ['Design'],
@@ -860,8 +862,8 @@ describe('Workflow V2 Role Journeys Verification Suite (Journeys A through G)', 
       const validPlanId = validIndPlanRes.body.data._id;
       const postingDate = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
 
-      // Add exactly 1 row
-      await request(app)
+      // Add exactly 1 row (with assigned step owners)
+      const addRes = await request(app)
         .post(`/api/calendar-plans/${validPlanId}/rows`)
         .set('Authorization', `Bearer ${smManagerToken}`)
         .send({
@@ -872,9 +874,14 @@ describe('Workflow V2 Role Journeys Verification Suite (Journeys A through G)', 
               type: 'Poster',
               forTeam: 'Academics',
               brief: 'Single page poster for engineering career fair.',
+              stagePlan: [
+                { stageKey: 'Content', dueDate: postingDate, ownerId: String(writerUser._id) },
+                { stageKey: 'Design', dueDate: postingDate, ownerId: String(designerUser._id) },
+              ],
             },
           ],
         });
+      expect(addRes.status).toBe(201);
 
       // Submit succeeds
       const submitRes = await request(app)

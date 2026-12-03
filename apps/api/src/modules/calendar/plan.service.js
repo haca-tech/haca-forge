@@ -53,7 +53,11 @@ function plannedStepsAsIstDays(stagePlan) {
   if (!Array.isArray(stagePlan)) return [];
   return stagePlan.map((sp) => {
     const key = dateToIstDateKey(sp?.dueDate);
-    return key ? { ...sp, dueDate: istDateKeyToDate(key) } : sp;
+    return {
+      ...sp,
+      ...(key ? { dueDate: istDateKeyToDate(key), dueDateSource: sp?.dueDateSource || 'manual' } : {}),
+      ...(sp?.ownerId ? { ownerSource: sp?.ownerSource || 'manual' } : {}),
+    };
   });
 }
 
@@ -425,9 +429,13 @@ export async function createPlan(data, user) {
         needsContent,
       });
 
+      const stagePlan = plannedStepsAsIstDays(r.stagePlan);
+      const postStageOwner = stagePlan.find((sp) => sp.stageKey === 'Post')?.ownerId || null;
+      const postingOwnerId = r.postingOwnerId || postStageOwner || null;
+      const postingKey = dateToIstDateKey(r.postingDate);
       const piece = await ContentPiece.create({
         planId: plan._id,
-        postingDate: new Date(r.postingDate),
+        postingDate: postingKey ? istDateKeyToDate(postingKey) : new Date(r.postingDate),
         postingTime: r.postingTime || '18:00',
         topic: r.topic,
         type: normType,
@@ -437,12 +445,12 @@ export async function createPlan(data, user) {
         brief: r.brief || '',
         referenceLink: r.referenceLink || '',
         priority: priorityInput(r.priority),
-        postingOwnerId: r.postingOwnerId || null,
+        postingOwnerId,
         needsScript,
         needsShoot,
         needsContent,
         sourceVideoLink: r.sourceVideoLink || '',
-        stagePlan: plannedStepsAsIstDays(r.stagePlan),
+        stagePlan,
         contentLink: r.contentLink || '',
         remarks: r.remarks || '',
         rowStatus: 'draft',
@@ -731,6 +739,12 @@ export async function updateRow(planId, rowId, updates, user) {
   // approve or request changes.
   assertPlanEditor(user, 'Only the SM Manager edits plan rows. Approvers approve them or request changes.');
   if (piece.rowStatus === 'approved') return updateApprovedRow(planId, piece, updates, user);
+  if (piece.rowStatus === 'submitted') {
+    const error = new Error('This row is submitted for approval; assigned owners and dates cannot be changed while awaiting review.');
+    error.statusCode = 409;
+    error.code = 'ROW_SUBMITTED_LOCKED';
+    throw error;
+  }
 
   // A row always has its plan's calendar: approval is routed by the plan's calendar, so a single
   // row cannot move to another one (it would be approved by the wrong calendar's approvers).
@@ -1076,9 +1090,10 @@ export async function submitPlan(id, user) {
       changed = true;
     }
     // Automatic deadlines that have passed since the row was saved are spread again from today
-    // (never before today); deadlines set by hand are never moved.
+    // (never before today); deadlines set by hand are never moved. Individual plans keep their
+    // planned dates as saved.
     const postingKey = dateKeyOf(row.postingDate);
-    if (postingKey && row.rowStatus !== 'approved' && !row.stagesGenerated && Array.isArray(row.stagePlan) && row.stagePlan.length) {
+    if (plan.kind !== 'individual' && postingKey && row.rowStatus !== 'approved' && !row.stagesGenerated && Array.isArray(row.stagePlan) && row.stagePlan.length) {
       const auto = autoDeadlineKeys(postingKey, rowPipeline(norm || rawType, row), todayKey());
       for (const st of row.stagePlan) {
         if (st.dueDateSource === 'manual' || !auto[st.stageKey]) continue;
@@ -1092,6 +1107,7 @@ export async function submitPlan(id, user) {
 
     const effectiveType = norm || rawType;
     if (
+      plan.kind !== 'individual' &&
       isPostableWorkType(effectiveType) &&
       !row.postingOwnerId &&
       defaultPosterId &&
@@ -1254,7 +1270,7 @@ export async function prepareStagesForRow(piece) {
 
     // The one owner rule: a planned owner who can no longer own this step (suspended, or no longer
     // a poster on this calendar) is dropped; the step waits unowned and "needs an owner" is sent.
-    let assignedOwnerId = plannedStage?.ownerId || null;
+    let assignedOwnerId = plannedStage?.ownerId || (stageKey === 'Post' ? piece.postingOwnerId : null) || null;
     if (assignedOwnerId) {
       const planned = await Person.findById(assignedOwnerId).select('name role status jobRole calendarScope').lean();
       if (await ownerProblem(planned, { stageKey, calendar })) assignedOwnerId = null;

@@ -819,6 +819,24 @@ export function validatePlanRows(rows: ValidatableRow[], ctx: ValidationContext)
       }
     }
 
+    // Individual plans cannot be submitted without an owner assigned to every step.
+    if (ctx.isSubmitting && ctx.kind === "individual" && stagesForType.length) {
+      const stageMap = new Map((Array.isArray(row.stagePlan) ? row.stagePlan : []).map((s) => [s.stageKey, s]));
+      for (const stKey of stagesForType) {
+        if (stKey === "Post") {
+          const postOwner = ownerIdOf(row.postingOwnerId) || ownerIdOf(stageMap.get("Post")?.ownerId);
+          if (!postOwner && posterOn(calendar)) {
+            err("stages.Post.ownerId", VALIDATION_ERROR_CODES.MISSING_POSTING_OWNER, "Post owner is required before submitting an individual plan.");
+          }
+          continue;
+        }
+        const stOwner = ownerIdOf(stageMap.get(stKey)?.ownerId);
+        if (!stOwner) {
+          err(`stages.${stKey}.ownerId`, VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, `${stKey} owner is required before submitting an individual plan.`);
+        }
+      }
+    }
+
     let prevKey: string | null = null;
     let lastCreationKey: string | null = null;
     for (const st of Array.isArray(row.stagePlan) ? row.stagePlan : []) {

@@ -18,7 +18,7 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { dateKeyOf, daysBetweenKeys, formatShortDate, CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey, workflowOptionsFor, defaultWorkflowFor, workflowFlags, ROW_WORKFLOW_LABELS, type RowWorkflow } from '@mmp/shared';
+import { dateKeyOf, daysBetweenKeys, formatShortDate, CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey, workflowOptionsFor, defaultWorkflowFor, workflowFlags, ROW_WORKFLOW_LABELS, type RowWorkflow, todayKey, rowPipeline } from '@mmp/shared';
 import { Avatar } from '../../components/Avatar';
 import { type StepLineState, calculateDueDateString, getExpectedStepDefs, buildDefaultSteps, applyAutofill, applyPostingDateChange, applyTypeChange, setStepDueDate, setStepOwner, validateRowSteps } from './planRowSteps';
 import { confirmDialog, promptDialog, toast } from '../../lib/uiFeedback';
@@ -202,6 +202,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   /** Workflow of the individual piece ('' = the type's default: Full / With content). */
   const [indivWorkflow, setIndivWorkflow] = useState<RowWorkflow | ''>('');
   const [indivSourceLink, setIndivSourceLink] = useState('');
+  const [indivSteps, setIndivSteps] = useState<StepLineState[]>([]);
   const [isMovingCalendar, setIsMovingCalendar] = useState(false);
   const [isSubmittingPlan, setIsSubmittingPlan] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -499,7 +500,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       const endMonth = new Date(Date.UTC(nextMonth.getUTCFullYear(), nextMonth.getUTCMonth() + 1, 0));
       setNewEnd(endMonth.toISOString().slice(0, 10));
     } else {
-      const todayStr = now.toISOString().slice(0, 10);
+      const todayStr = todayKey();
       setNewTitle(`${getCalendarDefinition(initialCal).name} Individual Work`);
       setNewStart(todayStr);
       setNewEnd(todayStr);
@@ -508,6 +509,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       setIndivBrief('');
       setIndivWorkflow('');
       setIndivSourceLink('');
+      const flags = workflowFlags(defaultWorkflowFor('Static Post') || 'with_content');
+      setIndivSteps(buildDefaultSteps('Static Post', flags.needsScript, flags.needsShoot, todayStr, stepMembers));
     }
     setIsCreateOpen(true);
   };
@@ -614,6 +617,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
         const normIndivType = normalizeWorkType(indivType) || 'Static Post';
         const chosenWorkflow = (indivWorkflow && workflowOptionsFor(normIndivType).includes(indivWorkflow) ? indivWorkflow : defaultWorkflowFor(normIndivType)) || 'with_content';
         const flags = workflowFlags(chosenWorkflow);
+        const postStep = indivSteps.find((s) => s.stageKey === 'Post');
         payload.rows = [
           {
             topic: indivTopic.trim() || 'Individual Deliverable',
@@ -624,6 +628,14 @@ export const PlansTab: React.FC<PlansTabProps> = ({
             needsShoot: flags.needsShoot,
             needsContent: flags.needsContent,
             sourceVideoLink: chosenWorkflow === 'edit_only' ? indivSourceLink.trim() : '',
+            postingOwnerId: postStep?.ownerId || null,
+            stagePlan: indivSteps.map((s) => ({
+              stageKey: s.stageKey,
+              dueDate: s.dueDate,
+              dueDateSource: s.dueDateSource || 'manual',
+              ownerId: s.ownerId || null,
+              ownerSource: s.ownerId ? 'manual' : 'suggested',
+            })),
           },
         ];
       }
@@ -645,10 +657,38 @@ export const PlansTab: React.FC<PlansTabProps> = ({
     }
   };
 
+  const indivMissingOwners = useMemo(() => {
+    if (!selectedPlan || selectedPlan.kind !== 'individual') return [] as string[];
+    const missing: string[] = [];
+    for (const r of selectedPlan.rows || []) {
+      const stages = rowPipeline(r.contentType || r.type || 'Static Post', r).stages;
+      const spMap = new Map((r.stagePlan || []).map((s) => [s.stageKey, s]));
+      for (const st of stages) {
+        if (st === 'Post') {
+          const postOwner =
+            (typeof r.postingOwnerId === 'object' ? r.postingOwnerId?._id : r.postingOwnerId) ||
+            (typeof spMap.get('Post')?.ownerId === 'object'
+              ? (spMap.get('Post')?.ownerId as any)?._id
+              : spMap.get('Post')?.ownerId);
+          if (!postOwner) missing.push('Post');
+        } else {
+          const stOwner = spMap.get(st)?.ownerId;
+          const id = typeof stOwner === 'object' ? (stOwner as any)?._id : stOwner;
+          if (!id) missing.push(st);
+        }
+      }
+    }
+    return missing;
+  }, [selectedPlan]);
+
   // Submit Plan for Approval
   const handleSubmitPlan = async (planId: string) => {
     if (!selectedPlan?.rows || selectedPlan.rows.length === 0) {
       toast.error('Add at least one row');
+      return;
+    }
+    if (selectedPlan.kind === 'individual' && indivMissingOwners.length > 0) {
+      toast.error(`Assign owners to all steps (${indivMissingOwners.join(', ')}) before submitting.`);
       return;
     }
     try {
@@ -1267,10 +1307,16 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                         <div className="flex items-center gap-2">
                           <button
                             onClick={() => handleSubmitPlan(selectedPlan._id)}
-                            disabled={isSubmittingPlan || (selectedPlan.rows || []).length === 0}
-                            title={(selectedPlan.rows || []).length === 0 ? 'Add at least one row' : undefined}
-                            className={`px-3.5 py-1.5 rounded-lg text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all ${
+                            disabled={isSubmittingPlan || (selectedPlan.rows || []).length === 0 || indivMissingOwners.length > 0}
+                            title={
                               (selectedPlan.rows || []).length === 0
+                                ? 'Add at least one row'
+                                : indivMissingOwners.length > 0
+                                ? `Assign owners for: ${indivMissingOwners.join(', ')}`
+                                : undefined
+                            }
+                            className={`px-3.5 py-1.5 rounded-lg text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-all ${
+                              (selectedPlan.rows || []).length === 0 || indivMissingOwners.length > 0
                                 ? 'opacity-50 cursor-not-allowed bg-slate-400'
                                 : selectedPlan.status === 'Changes requested' ||
                                   (selectedPlan.rows || []).some((r) => r.rowStatus === 'changes_requested')
@@ -1287,6 +1333,11 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                           {(selectedPlan.rows || []).length === 0 && (
                             <span className="text-[11px] text-ui-muted italic">
                               Add at least one row
+                            </span>
+                          )}
+                          {indivMissingOwners.length > 0 && (
+                            <span className="text-[11px] text-amber-700 font-medium">
+                              Assign owners ({indivMissingOwners.join(', ')}) before submitting
                             </span>
                           )}
                         </div>
@@ -1796,8 +1847,19 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                           required
                           value={newStart}
                           onChange={(e) => {
-                            setNewStart(e.target.value);
-                            setNewEnd(e.target.value);
+                            const val = e.target.value;
+                            setNewStart(val);
+                            setNewEnd(val);
+                            if (val) {
+                              const norm = normalizeWorkType(indivType) || 'Static Post';
+                              const wf = (indivWorkflow && workflowOptionsFor(norm).includes(indivWorkflow) ? indivWorkflow : defaultWorkflowFor(norm)) || 'with_content';
+                              const fl = workflowFlags(wf);
+                              setIndivSteps((prev) =>
+                                prev.length
+                                  ? applyPostingDateChange(prev, val)
+                                  : buildDefaultSteps(norm, fl.needsScript, fl.needsShoot, val, stepMembers)
+                              );
+                            }
                           }}
                           className="ui-input w-full"
                         />
@@ -1807,8 +1869,17 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                         <select
                           value={indivType}
                           onChange={(e) => {
-                            setIndivType(e.target.value);
+                            const val = e.target.value;
+                            setIndivType(val);
                             setIndivWorkflow('');
+                            const norm = normalizeWorkType(val) || 'Static Post';
+                            const wf = defaultWorkflowFor(norm) || 'with_content';
+                            const fl = workflowFlags(wf);
+                            if (newStart) {
+                              setIndivSteps((prev) =>
+                                applyTypeChange(prev, norm, fl.needsScript, fl.needsShoot, newStart, stepMembers)
+                              );
+                            }
                           }}
                           className="ui-select w-full"
                           aria-label="Deliverable Type"
@@ -1838,7 +1909,17 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                         <select
                           id="indiv-workflow"
                           value={indivWorkflow || defaultWorkflowFor(normalizeWorkType(indivType)) || ''}
-                          onChange={(e) => setIndivWorkflow(e.target.value as RowWorkflow)}
+                          onChange={(e) => {
+                            const wf = e.target.value as RowWorkflow;
+                            setIndivWorkflow(wf);
+                            const norm = normalizeWorkType(indivType) || 'Static Post';
+                            const fl = workflowFlags(wf);
+                            if (newStart) {
+                              setIndivSteps((prev) =>
+                                applyTypeChange(prev, norm, fl.needsScript, fl.needsShoot, newStart, stepMembers)
+                              );
+                            }
+                          }}
                           className="ui-select w-full"
                         >
                           {workflowOptionsFor(normalizeWorkType(indivType)).map((w) => (
@@ -1886,6 +1967,62 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                         className="ui-input ui-textarea w-full"
                       />
                     </div>
+
+                    {indivSteps.length > 0 && (
+                      <div className="p-3 bg-slate-50/80 rounded-xl border border-ui-line space-y-2.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-700">Step Owners &amp; Deadlines</span>
+                          <span className="text-[11px] text-ui-muted">Required before submitting</span>
+                        </div>
+                        <div className="space-y-2">
+                          {indivSteps.map((step) => {
+                            const eligible = stepMembers.filter((m) =>
+                              (m.workPreferences || []).includes(step.stageKey)
+                            );
+                            const list = eligible.length ? eligible : stepMembers;
+                            return (
+                              <div key={step.stageKey} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                                <div className="sm:col-span-3 text-xs font-bold text-ui-ink">
+                                  {step.stageKey}
+                                </div>
+                                <div className="sm:col-span-5">
+                                  <select
+                                    aria-label={`${step.stageKey} owner`}
+                                    value={step.ownerId || ''}
+                                    onChange={(e) =>
+                                      setIndivSteps((prev) =>
+                                        setStepOwner(prev, step.stageKey, e.target.value, list)
+                                      )
+                                    }
+                                    className="ui-select w-full text-xs"
+                                  >
+                                    <option value="">Assign owner...</option>
+                                    {list.map((m) => (
+                                      <option key={m._id} value={m._id}>
+                                        {m.name}
+                                      </option>
+                                    ))}
+                                  </select>
+                                </div>
+                                <div className="sm:col-span-4">
+                                  <input
+                                    type="date"
+                                    aria-label={`${step.stageKey} deadline`}
+                                    value={dueDayKey(step.dueDate)}
+                                    onChange={(e) =>
+                                      setIndivSteps((prev) =>
+                                        setStepDueDate(prev, step.stageKey, e.target.value)
+                                      )
+                                    }
+                                    className="ui-input w-full text-xs"
+                                  />
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </>
                 )}
 

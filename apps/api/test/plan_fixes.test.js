@@ -507,7 +507,7 @@ describe('PLAN LIST FIXES: Unit, API, Database Repair & Text Scan Suite', () => 
       const plan = await CalendarPlan.create({
         title: 'PF-ReelVideo Test Plan',
         code: 'PF-RV-01',
-        kind: 'individual',
+        kind: 'monthly',
         // A fixed future date: the original 2026-11-15 is now in the past and the submit refuses it.
         periodStart: new Date('2031-11-15T00:00:00.000Z'),
         periodEnd: new Date('2031-11-15T00:00:00.000Z'),
