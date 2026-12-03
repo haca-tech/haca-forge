@@ -1,4 +1,5 @@
 import { getStepStatusLabel, INTERVAL_KIND_LABELS, PAUSE_REASON_LABELS, PHONE_VERIFICATION_REQUIRED } from '@mmp/shared';
+import { dueDayText } from '../../lib/dueDay';
 import React, { useState, useEffect, useRef } from 'react';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -1110,7 +1111,7 @@ export const WorkerProfilePage: React.FC = () => {
                       </div>
                       <h4 className="text-xs font-bold text-slate-900 line-clamp-1">{item.title}</h4>
                       <div className="flex items-center justify-between text-[11px] text-ui-muted">
-                        <span>Due: {item.deadline ? new Date(item.deadline).toLocaleDateString() : '—'}</span>
+                        <span>Due: {dueDayText(item.deadline)}</span>
                         <span className="font-semibold text-slate-700">
                           {item.status === 'In Progress' && item.measures?.workTimeFormatted !== '—'
                             ? `Working for ${item.measures.workTimeFormatted}`
@@ -1170,7 +1171,7 @@ export const WorkerProfilePage: React.FC = () => {
                     </span>
                     <h4 className="text-xs font-bold text-slate-900 line-clamp-1">{item.title}</h4>
                     <p className="text-[11px] text-ui-muted">
-                      Due: {item.deadline ? new Date(item.deadline).toLocaleDateString() : '—'}
+                      Due: {dueDayText(item.deadline)}
                     </p>
                   </div>
                 ))
@@ -1229,7 +1230,7 @@ export const WorkerProfilePage: React.FC = () => {
                       <div>
                         <span className="text-ui-muted block text-[10px] font-bold">Due Date</span>
                         <span className="font-semibold text-slate-800">
-                          {item.deadline ? new Date(item.deadline).toLocaleDateString() : '—'}
+                          {dueDayText(item.deadline)}
                         </span>
                       </div>
                       <div>

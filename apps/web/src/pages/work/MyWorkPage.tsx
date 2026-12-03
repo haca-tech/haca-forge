@@ -6,6 +6,7 @@ import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips'
 import { hasTimeLabel, normalizePriority, stepReviewState } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
+import { dueDayText, stepDeadline } from '../../lib/dueDay';
 import { submitButtonLabel } from '../../lib/stepLinks';
 import { statusClass, statusTone } from '../../lib/statusTone';
 import { useDialogFocus } from '../../lib/useDialogFocus';
@@ -348,7 +349,7 @@ export const MyWorkPage: React.FC = () => {
             )}
           </div>
           <div className="mt-4 pt-3 border-t border-slate-200/60 flex items-center justify-between text-ui-muted text-xs font-medium">
-            <span>Due: {new Date(item.dueDate || item.deadline).toLocaleDateString()}</span>
+            <span>Due: {dueDayText(stepDeadline(item))}</span>
             <span className="italic text-[11px] bg-white/70 px-2 py-0.5 rounded-full">Pipeline Queue</span>
           </div>
         </div>
@@ -637,7 +638,7 @@ export const MyWorkPage: React.FC = () => {
           <div className="flex items-center gap-1 text-[11px] font-semibold text-ui-muted">
             <Calendar className="w-3.5 h-3.5 text-ui-muted" />
             <span className={isActuallyOverdue ? 'text-ui-ink font-semibold' : 'text-ui-text'}>
-              Due: {new Date(item.dueDate || item.deadline).toLocaleDateString()}
+              Due: {dueDayText(stepDeadline(item))}
             </span>
             <TimeLabelChips labels={item.timeLabels} className="ml-1" />
           </div>

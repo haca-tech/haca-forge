@@ -1,4 +1,4 @@
-import { READ_ONLY_VIEWER_ROLES } from '@mmp/shared';
+import { READ_ONLY_VIEWER_ROLES, dateToIstDateKey } from '@mmp/shared';
 import { WorkItem } from '../workItems/model.js';
 import { FeedbackEntry } from '../feedback/model.js';
 import { Person } from './model.js';
@@ -83,8 +83,8 @@ export async function calculatePersonPerformance(personId, filters = {}, actor =
     totalCompletionHours += hours;
 
     if (w.deadline) {
-      const deadline = new Date(w.deadline).getTime();
-      if (finished <= deadline) {
+      // On time when finished on or before its due day (IST days).
+      if ((dateToIstDateKey(new Date(finished)) || '') <= (dateToIstDateKey(w.deadline) || '')) {
         onTimeCount += 1;
       }
     } else {

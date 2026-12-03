@@ -37,7 +37,7 @@ export async function recommendAssignee(criteria = {}, user) {
     if (item && !effectiveStageKey && item.stageKey) {
       effectiveStageKey = item.stageKey;
     }
-    if (item && !targetDue) targetDue = item.dueDate || item.deadline || null;
+    if (item && !targetDue) targetDue = item.deadline || item.dueDate || null;
   }
 
   let candidates = [];

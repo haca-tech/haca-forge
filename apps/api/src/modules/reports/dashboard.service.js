@@ -9,7 +9,7 @@ import { CalendarPlan } from '../calendar/plan.model.js';
 import { ContentPiece } from '../calendar/contentPiece.model.js';
 import { workloadByPerson, bandCounts as workloadBandCounts } from '../workload/service.js';
 import { resolveScope } from '../../lib/scope.js';
-import { derivePlanStatus, WORKER_ROLE, isWorker, dashboardKpiCounts, isMonthKey, monthKeyInAppTz } from '@mmp/shared';
+import { derivePlanStatus, WORKER_ROLE, isWorker, dashboardKpiCounts, isMonthKey, monthKeyInAppTz, addDaysKey, todayKey, istDayStart, isPastDueDay } from '@mmp/shared';
 import { listContentPieces } from '../calendar/contentPiece.service.js';
 import { isOwnScope, stepTakingRoles } from '../../lib/roleAccess.js';
 
@@ -148,8 +148,8 @@ export async function getDashboardOverview(filters = {}, user) {
   // ----------------------------------------------------
   // SECTION 3: Today's Priorities
   // ----------------------------------------------------
-  const endOfToday = new Date();
-  endOfToday.setHours(23, 59, 59, 999);
+  // Due today or earlier (IST days): before tomorrow's IST day starts.
+  const endOfToday = new Date(istDayStart(addDaysKey(todayKey(), 1)).getTime() - 1);
 
   const prioritiesItems = await WorkItem.find({
     ...workItemQuery,
@@ -164,7 +164,7 @@ export async function getDashboardOverview(filters = {}, user) {
 
   const priorities = prioritiesItems.map((item) => ({
     ...item,
-    isOverdue: item.deadline && new Date(item.deadline) < now,
+    isOverdue: Boolean(item.deadline) && isPastDueDay(item.deadline, now),
   }));
 
   // ----------------------------------------------------

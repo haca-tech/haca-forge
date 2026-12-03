@@ -329,7 +329,7 @@ export async function stepTimeline(workItemId, user) {
       reviewState: state,
       statusLabel: getStepStatusLabel(step.status),
       version: latest?.version || null,
-      dueDate: step.dueDate || step.deadline || null,
+      dueDate: step.deadline || step.dueDate || null,
       revisions: step.revisions || 0,
       revisionsLabel: revisionsLabel(step.revisions || 0),
       publishedUrl: step.publishedUrl || '',

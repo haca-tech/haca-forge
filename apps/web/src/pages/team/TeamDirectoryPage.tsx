@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { dueDayText } from '../../lib/dueDay';
 import { Link } from 'react-router-dom';
 import {
   Users,
@@ -432,7 +433,7 @@ export const TeamDirectoryPage: React.FC = () => {
                         <span>
                           Due:{' '}
                           {member.currentStep.dueDate
-                            ? new Date(member.currentStep.dueDate).toLocaleDateString()
+                            ? dueDayText(member.currentStep.dueDate)
                             : '—'}
                         </span>
                         {member.currentStep.isLate && (

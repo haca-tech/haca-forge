@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { dueDayText } from '../../lib/dueDay';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { planGridHref } from '../calendar/PlanGridPage';
@@ -390,7 +391,7 @@ export const PlansApprovalTab: React.FC = () => {
                               </td>}
                               <td className="p-3 font-mono text-ui-muted">{rIdx + 1}</td>
                               <td className="p-3 font-semibold text-ui-text whitespace-nowrap">
-                                {new Date(row.postingDate).toLocaleDateString()}
+                                {dueDayText(row.postingDate)}
                               </td>
                               <td className="p-3 font-medium text-ui-ink max-w-[200px] truncate" title={row.topic}>
                                 {row.topic}

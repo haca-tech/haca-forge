@@ -76,6 +76,35 @@ export function keyToStoredDate(key: string): Date {
   return new Date(`${key}T00:00:00.000Z`);
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Step deadlines: ONE IST calendar date
+// ─────────────────────────────────────────────────────────────────────────────
+// A deadline (and a posting date) is one IST calendar day, written 'YYYY-MM-DD'. It is stored as
+// that day at 00:00 UTC and read back as the IST day the stored moment falls on, so it is the same
+// day on any server or browser time zone (older values stored at IST midnight, 18:30 UTC the day
+// before, read back as the same day too). Every write and read of a step date uses this pair.
+
+/** 'YYYY-MM-DD' (an IST day) → the Date stored for it (00:00 UTC that day). */
+export function istDateKeyToDate(key: string): Date {
+  return keyToStoredDate(key);
+}
+
+/** A stored date, a Date or an ISO string → its IST day 'YYYY-MM-DD' (a key stays as written). */
+export function dateToIstDateKey(value: unknown): string | null {
+  return dateKeyOf(value);
+}
+
+/** The moment an IST day starts (00:00 IST = 18:30 UTC the day before). */
+export function istDayStart(key: string): Date {
+  return new Date(Date.parse(`${key}T00:00:00.000Z`) - 330 * 60_000);
+}
+
+/** Past its due day (IST): due before today. A step due today is never past due, at any hour. */
+export function isPastDueDay(due: unknown, now: Date | string | number = new Date()): boolean {
+  const key = dateKeyOf(due);
+  return Boolean(key) && (key as string) < todayKey(now);
+}
+
 /** First and last day of a 'YYYY-MM' month. */
 export function monthKeys(month: string): { startKey: string; endKey: string } | null {
   if (!isMonthKey(month)) return null;

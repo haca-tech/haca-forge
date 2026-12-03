@@ -6,7 +6,7 @@ import { resolveScope } from '../../lib/scope.js';
 import { logActivity, listRecentActivities } from '../activity/service.js';
 import { ActivityEvent } from '../activity/model.js';
 import { Submission } from '../submissions/model.js';
-import { normalizeWorkType, normalizeRole, WORK_TYPE_DEPARTMENT_MAP, getAvailableActions, APPROVER_ROLES, isWorker, todayKey, addDaysKey, dateKeyOf } from '@mmp/shared';
+import { normalizeWorkType, normalizeRole, WORK_TYPE_DEPARTMENT_MAP, getAvailableActions, APPROVER_ROLES, isWorker, todayKey, addDaysKey, dateKeyOf, dateToIstDateKey, istDateKeyToDate, istDayStart } from '@mmp/shared';
 import { assertCanOwnStep } from './ownerRule.js';
 
 export async function createWorkItem(data, user) {
@@ -153,7 +153,8 @@ export async function listWorkItems(filters = {}, user) {
   // narrows to past-deadline unfinished steps; the label decides.
   const wantOverdue = filters.isOverdue === 'true' || filters.isOverdue === true || filters.timeLabel === 'overdue';
   if (wantOverdue) {
-    query.deadline = { $lt: new Date() };
+    // Due before today's IST day starts (the shared label then decides).
+    query.deadline = { $lt: istDayStart(todayKey()) };
     query.status = { $nin: ['Approved', 'Published'] };
   }
   if (filters.timeLabel === 'done_late') query.status = { $in: ['Approved', 'Published'] };
@@ -522,8 +523,10 @@ export async function updateWorkItem(id, data, user) {
     }
   }
   if (data.deadline) {
-    workItem.deadline = data.deadline;
-    workItem.dueDate = data.deadline;
+    // One IST calendar day (the model keeps dueDate equal to it).
+    const key = dateToIstDateKey(data.deadline);
+    workItem.deadline = key ? istDateKeyToDate(key) : data.deadline;
+    workItem.dueDate = workItem.deadline;
     workItem.dueDateSource = 'manual';
   }
   if (data.estimatedEffortHrs !== undefined) workItem.estimatedEffortHrs = data.estimatedEffortHrs;

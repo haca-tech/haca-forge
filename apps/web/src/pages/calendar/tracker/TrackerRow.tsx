@@ -121,7 +121,7 @@ export const TrackerRow: React.FC<Props> = ({ piece, now = new Date(), canAssign
         ) : (
           <span className="status-chip status-changes text-[11px] self-start">Needs owner</span>
         )}
-        <span className="text-[12px] text-ui-muted">Due {formatShortDate(st.dueDate, now) || '—'}</span>
+        <span className="text-[12px] text-ui-muted">Due {formatShortDate((st.deadline || st.dueDate) as string, now) || '—'}</span>
         {/* Pause with lead approval: the reason in the tooltip (and for screen readers). */}
         {(st.pauseState === 'paused' || st.pauseState === 'requested') && (
           <span

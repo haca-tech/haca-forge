@@ -142,7 +142,7 @@ export async function openStepsOf(personId, user) {
       status: s.status,
       paused: s.pauseState === 'paused',
       latestVersionStatus: s.latestVersionStatus,
-      dueDate: s.dueDate || s.deadline || null,
+      dueDate: s.deadline || s.dueDate || null,
       project: s.contentPieceId ? { _id: String(s.contentPieceId._id), name: s.contentPieceId.topic || s.contentPieceId.title || '', code: s.contentPieceId.code || '' } : null,
     })),
   };

@@ -1,4 +1,5 @@
 import { getStepStatusLabel, ROLE_LABELS, DASHBOARD_KPI_STATUSES, type DashboardKpiKey, type UserRole } from '@mmp/shared';
+import { dueDayText } from '../../lib/dueDay';
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
@@ -597,7 +598,7 @@ export const TeamDashboardPage: React.FC = () => {
                           {item.isOverdue ? overdueLabel(item.deadline) : getStepStatusLabel(displayStatus(item as any))}
                         </span>
                         <span className="text-[11px] text-ui-muted tabular-nums">
-                          {item.deadline ? new Date(item.deadline).toLocaleDateString() : 'No date'}
+                          {dueDayText(item.deadline, 'No date')}
                         </span>
                       </span>
                     </button>

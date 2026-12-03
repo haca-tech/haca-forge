@@ -96,7 +96,7 @@ async function loadPieces(pieceFilter, { now }) {
         reworkMs: reworkTimeMs(s, now),
         isSkipped: Boolean(s.isSkipped),
         ownerName: ownerName(s),
-        dueDate: s.dueDate || s.deadline || null,
+        dueDate: s.deadline || s.dueDate || null,
         labels: f.labels || [],
         firstSubmitted: f.firstSubmitted || null,
         firstSubmittedFromHistory: Boolean(f.firstSubmittedFromHistory),

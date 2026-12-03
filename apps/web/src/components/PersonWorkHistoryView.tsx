@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { dueDayText } from '../lib/dueDay';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -95,7 +96,7 @@ export const PersonWorkHistoryView: React.FC<PersonWorkHistoryViewProps> = ({
   const renderItemCard = (item: any) => {
     const measures: WorkItemIndividualMeasures = item.measures || {};
     const dueString = item.deadline
-      ? new Date(item.deadline).toLocaleDateString()
+      ? dueDayText(item.deadline)
       : '—';
 
     return (

@@ -35,3 +35,8 @@ jobs:
 
       - name: Run unit tests
         run: npm run test
+
+      - name: Run API date tests (TZ=UTC and TZ=Asia/Kolkata)
+        run: |
+          TZ=UTC npm run test:dates -w apps/api
+          TZ=Asia/Kolkata npm run test:dates -w apps/api

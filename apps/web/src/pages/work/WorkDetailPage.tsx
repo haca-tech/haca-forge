@@ -6,6 +6,7 @@ import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips'
 import { hasTimeLabel, formatDuration, reworkTimeMs, stepReviewState } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
+import { dueDayKey, dueDayText } from '../../lib/dueDay';
 import { InPersonWarning, NO_LINK_SUBMITTED_TEXT, NO_LINK_VERIFIED_TEXT, NoLinkNote, isNoLinkVersion, submitButtonLabel } from '../../lib/stepLinks';
 import { statusClass, statusTone } from '../../lib/statusTone';
 import { useAuth } from '../../context/AuthContext';
@@ -359,7 +360,7 @@ export const WorkDetailPage: React.FC = () => {
       setEditTitle(res.data.title);
       setEditWorkType(res.data.workType);
       setEditPriority(normalizePriority(res.data.priority));
-      setEditDeadline(res.data.deadline ? res.data.deadline.slice(0, 10) : '');
+      setEditDeadline(dueDayKey(res.data.deadline));
       setEditDescription(res.data.description || res.data.brief?.description || '');
       setEditDeliverableUrl(res.data.deliverableUrl || '');
       setEditContentLink(res.data.contentLink || res.data.brief?.contentLink || '');
@@ -1883,7 +1884,7 @@ export const WorkDetailPage: React.FC = () => {
             <div className="flex justify-between items-center text-xs">
               <span className="text-ui-muted">Target Deadline</span>
               <span className={`font-semibold ${isOverdue ? 'status-chip status-changes px-2 py-0.5' : 'text-ui-ink'}`}>
-                {new Date(item.deadline).toLocaleDateString()}
+                {dueDayText(item.deadline)}
               </span>
             </div>
 

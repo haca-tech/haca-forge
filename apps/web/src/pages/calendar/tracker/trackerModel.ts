@@ -21,6 +21,7 @@ import {
   type RowWorkflow,
   type StageKey,
   type WorkItemStatus,
+  dateKeyOf,
 } from '@mmp/shared';
 import type { TimeLabel } from '../../../components/TimeLabelChips';
 
@@ -38,6 +39,8 @@ export interface TrackerStage {
   stageOrder: number;
   status: WorkItemStatus;
   dueDate: string;
+  /** The step's deadline (the source of truth; dueDate equals it). */
+  deadline?: string | null;
   isLocked: boolean;
   isSkipped: boolean;
   revisions: number;
@@ -227,7 +230,7 @@ export function currentStepOf(p: TrackerPiece): TrackerStage | null {
 
 /** The earliest due date among steps not done yet; null when none. */
 export function nextDueOf(p: TrackerPiece): string | null {
-  const due = p.stages.filter((s) => !isStepDone(s) && s.dueDate).map((s) => s.dueDate).sort();
+  const due = p.stages.filter((s) => !isStepDone(s) && (s.deadline || s.dueDate)).map((s) => dateKeyOf(s.deadline || s.dueDate) as string).sort();
   return due[0] || null;
 }
 

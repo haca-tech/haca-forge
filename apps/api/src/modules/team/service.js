@@ -22,6 +22,7 @@ import { disconnectUserSockets } from '../../lib/socketHub.js';
 import { isStepStarted, calculateIndividualWorkMeasures, formatDuration, normalizeRole, ROLE_LABELS, submittedWorkTimeMs, hasTimeLabel, workerOnTime, ratingAverage, isFirstPassApproval, isFirstPassCandidate, ROLE_KEYS, APPROVER_ROLES, isApprover, isReadOnlyViewer, isWorker, canSeeContactDetails,
   decisionCalendarsFor,
   istDateKey,
+  isPastDueDay,
 } from '@mmp/shared';
 import * as access from '../../lib/accessResolver.js';
 import { ownerProblem } from '../workItems/ownerRule.js';
@@ -130,7 +131,7 @@ export async function getTeamDirectory(query = {}, actor) {
           stageKey: currentActiveItem.stageKey || currentActiveItem.workType || 'Stage',
           status: currentActiveItem.status,
           dueDate: currentActiveItem.deadline || null,
-          isLate: currentActiveItem.deadline ? new Date(currentActiveItem.deadline) < now : false,
+          isLate: currentActiveItem.deadline ? isPastDueDay(currentActiveItem.deadline, now) : false,
         };
       }
 
@@ -385,7 +386,7 @@ export async function getPersonOverview(targetPersonId, actor, query = {}) {
     const endKey = istDateKey(weekEnd);
     const stepsDue = allAssigned.filter((it) => {
       if (it.isSkipped) return false;
-      const key = istDateKey(it.dueDate || it.deadline);
+      const key = istDateKey(it.deadline || it.dueDate);
       return Boolean(key) && key >= startKey && key <= endKey;
     }).length;
 

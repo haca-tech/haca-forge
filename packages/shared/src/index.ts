@@ -1993,9 +1993,13 @@ export function calculateStageDueDate(
     key = hasPostStage ? "design_postable" : "design_non_postable";
   }
   const offsetDays = STAGE_DUE_OFFSETS[key]?.[stage] ?? 0;
-  const dueDate = new Date(finalDate);
-  dueDate.setDate(dueDate.getDate() - offsetDays);
-  return dueDate;
+  // In IST calendar days (never the process time zone): the posting day minus the offset, stored
+  // at 00:00 UTC like every other step date (istDateKeyToDate).
+  const postingKey = istDateKey(finalDate);
+  if (!postingKey) return new Date(NaN);
+  const d = new Date(`${postingKey}T00:00:00.000Z`);
+  d.setUTCDate(d.getUTCDate() - offsetDays);
+  return d;
 }
 
 export const DISPLAY_WORDS = {
@@ -4168,8 +4172,9 @@ export interface TimedStep {
 
 export const isFinishedStepStatus = (status?: string | null) => status === "Approved" || status === "Published";
 
+/** A step's deadline: `deadline` is the one source of truth (`dueDate` is kept in sync with it). */
 export function stepDueDate(step: TimedStep): DateLike {
-  return step.dueDate || step.deadline || null;
+  return step.deadline || step.dueDate || null;
 }
 
 /**
@@ -5198,7 +5203,7 @@ const trackerStepDone = (s: TrackerRowStep) => Boolean(s.isSkipped) || isFinishe
 export function stepIsAtRisk(step: TrackerRowStep, now: DateLike = new Date()): boolean {
   if (!step || trackerStepDone(step) || step.isLocked || step.awaitingReview) return false;
   if (step.timeLabels?.some((l) => l.kind === "overdue")) return false;
-  const due = step.dueDate || step.deadline;
+  const due = step.deadline || step.dueDate;
   if (!due) return false;
   const daysLeft = istDayDiff(due, now);
   return daysLeft !== null && daysLeft >= 0 && daysLeft < AT_RISK_DAYS;

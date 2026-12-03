@@ -1,6 +1,14 @@
 # HACA Marketing OS — Conversion Progress
 
-**Current test count (after dashboard KPI links, the dot-matrix loader and the profile fixes):** API 1886 passing (113 files); web 528 passing (67 files). Typecheck 0 errors; web build clean.
+**Current test count (after IST step-deadline timezone fix):** API 2035 passing (131 files); web 658 passing (81 files). Typecheck 0 errors; web build clean.
+
+## IST Step Deadlines & Timezone Consistency (Status: COMPLETE; committed on `develop`)
+
+- **Shared IST date helpers (`packages/shared/src/planRows.ts`, `packages/shared/src/index.ts`):** Added `istDateKeyToDate(key)`, `dateToIstDateKey(value)`, `istDayStart(key)`, and `isPastDueDay(due, now)`. Fixed `calculateStageDueDate` to compute offsets in IST calendar days using `istDateKey` + `setUTCDate` instead of server-local `Date#setDate`.
+- **Single source of truth (`apps/api/src/modules/workItems/model.js`, `apps/web/src/lib/dueDay.ts`):** Standardized `WorkItem.deadline` as the canonical deadline field with `dueDate` kept in sync on every write path and in the `pre('validate')` hook. Updated `isOverdue` virtual and all API/web readers and formatters (`dueDayKey`, `dueDayText`, `stepDeadline`) to read `deadline` in IST.
+- **Approval & edit paths (`plan.service.js`, `contentPiece.service.js`, `editRequest.service.js`):** Approval (`prepareStagesForRow`) copies planned `stagePlan` deadlines as-is without recalculating against approval-day "today" (past planned deadlines remain overdue). Approved-row edit requests, publish date shifts (`rescheduleContentPiece`), and Tracker deadline changes (`changeStageDeadline`) all write via `istDateKeyToDate` / `dateToIstDateKey` and keep `deadline` and `dueDate` in sync.
+- **Repair script (`apps/api/scripts/repair-step-deadlines.js`):** Dry-run by default, requires explicit `--db-name=<dbName>`, checks `ActivityEvent` / row history to skip intentionally edited steps, prints a before/after table, and with `--confirm` fixes only ±1 day timezone-shifted steps.
+- **Tests:** `apps/api/test/step_deadlines_ist.test.js` and `apps/api/test/deadline_repro.test.js` verified under both `TZ=UTC` and `TZ=Asia/Kolkata` (`npm run test:dates -w apps/api` + CI step).
 
 ## Dashboard KPI cards, dot-matrix loader, profile save fixes (Status: COMPLETE; committed locally, not pushed)
 

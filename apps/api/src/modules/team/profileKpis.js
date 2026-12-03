@@ -117,7 +117,7 @@ async function workerFigures(allSteps, period, now) {
   if (!live.length) return null;
   const facts = await evaluateSteps(live, { now });
   const ratings = await oneRatingPerStep(live.map((s) => s._id));
-  const due = (s) => s.dueDate || s.deadline;
+  const due = (s) => s.deadline || s.dueDate;
   const inPeriod = live.filter((s) => inProfilePeriod(due(s), period));
   const prevPeriod = previousProfilePeriod(period);
   const inPrev = live.filter((s) => inProfilePeriod(due(s), prevPeriod));

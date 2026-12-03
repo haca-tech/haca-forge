@@ -1,4 +1,5 @@
 import React from 'react';
+import { dueDayText } from '../lib/dueDay';
 import { useNavigate } from 'react-router-dom';
 import { Check, Clapperboard, FileText, Lock, Palette, PenLine, Send, UserRound, Video, type LucideIcon } from 'lucide-react';
 import { overdueDays, type StageKey, type WorkItemStatus, getStepStatusLabel } from '@mmp/shared';
@@ -70,8 +71,8 @@ const formatWhen = (v?: string | null) =>
         .toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })
         .replace(/\b(am|pm)\b/, (m) => m.toUpperCase())
     : null;
-const formatDay = (v?: string | null) =>
-  v ? new Date(v).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : null;
+// A deadline is one IST day (never the browser's time zone).
+const formatDay = (v?: string | null) => (v ? dueDayText(v, '') || null : null);
 
 /** Arrow from one step to the next. Dashed means the hand-off has not happened or needs attention. */
 const EdgeArrow: React.FC<{ state: EdgeState; vertical?: boolean }> = ({ state, vertical }) => {

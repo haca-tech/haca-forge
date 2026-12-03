@@ -8,7 +8,7 @@ import { ActivityEvent } from '../activity/model.js';
 import { sendNotificationEmail } from '../notifications/email.js';
 import { isRetiredJob, runRetiredJob } from '../jobs/retired.js';
 import { logger } from '../../lib/logger.js';
-import { hasTimeLabel, istDateKey, overdueDays, stepTimeLabels, APPROVER_ROLES, deciderRoleFor } from '@mmp/shared';
+import { hasTimeLabel, istDateKey, overdueDays, stepTimeLabels, APPROVER_ROLES, deciderRoleFor, istDayStart, todayKey } from '@mmp/shared';
 import * as access from '../../lib/accessResolver.js';
 
 // Default reminder rules (Phase 7: the two report-email rules were retired)
@@ -197,7 +197,7 @@ async function runOverdueEscalationRule(rule, user) {
 
   // Past-deadline candidates; the shared label decides.
   const candidates = await WorkItem.find({
-    deadline: { $lt: now },
+    deadline: { $lt: istDayStart(todayKey(now)) },
     status: { $nin: ['Approved', 'Published'] },
     isLocked: { $ne: true },
     isSkipped: { $ne: true },
@@ -210,8 +210,8 @@ async function runOverdueEscalationRule(rule, user) {
   let managerNotified = 0;
 
   for (const item of overdueItems) {
-    const dueDay = istDateKey(item.dueDate || item.deadline);
-    const days = overdueDays(item.dueDate || item.deadline, now);
+    const dueDay = istDateKey(item.deadline || item.dueDate);
+    const days = overdueDays(item.deadline || item.dueDate, now);
     const owner = item.ownerId;
     const once = (recipient, type) =>
       Notification.exists({ recipient, 'metadata.workItemId': item._id, 'metadata.type': type, 'metadata.dueDay': dueDay });

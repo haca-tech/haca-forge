@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
+import { dueDayKey, dueDayText } from '../../lib/dueDay';
 import { ROLE_LABELS, WORK_ITEM_STATUSES, CALENDAR_LIST, getCalendarDefinition, getStepStatusLabel, type CalendarKey, type WorkType, type Priority, type WorkItemStatus } from '@mmp/shared';
 import { statusClass, statusTone, withDisplayStatus } from '../../lib/statusTone';
 import { useDialogFocus } from '../../lib/useDialogFocus';
@@ -286,8 +287,8 @@ export const CalendarPage: React.FC = () => {
     const map = new Map<string, WorkItemCalendar[]>();
     for (const item of items) {
       if (!item.deadline) continue;
-      const d = new Date(item.deadline);
-      const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      // The deadline's IST day (the same day on every screen and browser).
+      const dateKey = dueDayKey(item.deadline);
       const list = map.get(dateKey) || [];
       list.push(item);
       map.set(dateKey, list);
@@ -925,7 +926,7 @@ export const CalendarPage: React.FC = () => {
                   <div>
                     <span className="text-xs font-medium text-ui-muted block">Deadline</span>
                     <span className="font-semibold text-ui-text">
-                      {new Date(selectedItem.deadline).toLocaleDateString('default', { month: 'short', day: 'numeric', year: 'numeric' })}
+                      {dueDayText(selectedItem.deadline)}
                     </span>
                   </div>
                   <div>

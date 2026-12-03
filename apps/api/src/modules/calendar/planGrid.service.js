@@ -48,6 +48,7 @@ import {
   keyToStoredDate,
   todayKey,
   formatGridDate,
+  addDaysKey,
   isStepStarted,
   EDIT_REQUEST_REASON_MIN,
 } from '@mmp/shared';
@@ -208,8 +209,11 @@ export function toGridRow(piece, workItems = []) {
   const autoKeys = postingKey ? autoDeadlineKeys(postingKey, pipelineInfo, todayKey()) : {};
   for (const s of stages) {
     const sp = planByStage.get(s);
-    const keepStored = sp?.dueDate && (sp.dueDateSource === 'manual' || piece.rowStatus === 'approved' || piece.stagesGenerated);
-    stepDeadlines[s] = keepStored ? dateKeyOf(sp.dueDate) : autoKeys[s] || dateKeyOf(sp?.dueDate) || '';
+    // One date everywhere: the step's own deadline once it exists, else the planned deadline as
+    // stored (what approval copies). Automatic ones are only worked out for a step with none.
+    const w = wiByStage.get(s);
+    const stored = dateKeyOf(w?.deadline || w?.dueDate) || dateKeyOf(sp?.dueDate);
+    stepDeadlines[s] = stored || autoKeys[s] || '';
     ownerSources[s] = {
       owner: sp?.ownerSource || 'suggested',
       deadline: sp?.dueDateSource || 'auto',
@@ -296,7 +300,7 @@ async function loadGridRows(planId) {
     .sort({ postingDate: 1, createdAt: 1 })
     .lean();
   const workItems = await WorkItem.find({ contentPieceId: { $in: pieces.map((p) => p._id) } })
-    .select('contentPieceId stageKey status revisions isSkipped isLocked approvedAt postedAt startedAt')
+    .select('contentPieceId stageKey status revisions isSkipped isLocked approvedAt postedAt startedAt deadline dueDate')
     .lean();
   await markAwaitingReview(workItems);
   // Same "started" rule as plan and row delete: left Not Started, has a start time, or has a submission.
@@ -447,11 +451,7 @@ const DONE_STEP = ['Approved', 'Published'];
 const ROW_CONTENT_FIELDS = ['topic', 'postingDate', 'postingTime', 'contentType', 'brief', 'remarks', 'programOrEvent', 'referenceLink', 'priority', 'sourceVideoLink', 'contentLink'];
 const FIELD_WORDS = { contentType: 'type', postingDate: 'publish date', postingTime: 'publish time', programOrEvent: 'program or event', referenceLink: 'reference link', sourceVideoLink: 'source video link', contentLink: 'content link' };
 
-const addDaysToKey = (key, days) => {
-  const d = new Date(`${key}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-};
+const addDaysToKey = (key, days) => addDaysKey(key, days);
 const sameValue = (a, b) => {
   if (a instanceof Date || b instanceof Date) return dateKeyOf(a) === dateKeyOf(b);
   return String(a ?? '') === String(b ?? '');
@@ -463,7 +463,7 @@ const sameValue = (a, b) => {
  */
 async function approvedRowBaseline(existing) {
   const steps = await WorkItem.find({ contentPieceId: existing._id })
-    .select('_id stageKey stageOrder status startedAt ownerId dueDate title priority')
+    .select('_id stageKey stageOrder status startedAt ownerId deadline dueDate title priority')
     .sort({ stageOrder: 1 })
     .lean();
   const submitted = steps.length
@@ -480,7 +480,7 @@ async function approvedRowBaseline(existing) {
       ...sp,
       stageKey,
       ownerId: w ? w.ownerId || null : sp.ownerId || null,
-      dueDate: w ? w.dueDate : sp.dueDate,
+      dueDate: w ? w.deadline || w.dueDate : sp.dueDate,
       ownerSource: 'manual',
       dueDateSource: 'manual',
     };

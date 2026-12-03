@@ -18,13 +18,14 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey, workflowOptionsFor, defaultWorkflowFor, workflowFlags, ROW_WORKFLOW_LABELS, type RowWorkflow } from '@mmp/shared';
+import { dateKeyOf, daysBetweenKeys, formatShortDate, CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey, workflowOptionsFor, defaultWorkflowFor, workflowFlags, ROW_WORKFLOW_LABELS, type RowWorkflow } from '@mmp/shared';
 import { Avatar } from '../../components/Avatar';
 import { type StepLineState, calculateDueDateString, getExpectedStepDefs, buildDefaultSteps, applyAutofill, applyPostingDateChange, applyTypeChange, setStepDueDate, setStepOwner, validateRowSteps } from './planRowSteps';
 import { confirmDialog, promptDialog, toast } from '../../lib/uiFeedback';
 import { announceResult, askEditReason } from '../../lib/requestResult';
 import { ApiError } from '../../lib/api';
 import { PendingEditBadge } from './plan-grid/PendingEditBadge';
+import { dueDayKey, dueDayText } from '../../lib/dueDay';
 import { useAccess } from '../../lib/access';
 
 import { DataLoader } from '../../components/DataLoader';
@@ -359,7 +360,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
     setEditReason('');
     setEditingRowComment(row.reviewComment || null);
     setRowTopic(row.topic);
-    const postDateStr = row.postingDate ? row.postingDate.substring(0, 10) : '';
+    const postDateStr = dueDayKey(row.postingDate);
     setRowPostingDate(postDateStr);
     const cType = row.contentType || row.type || 'Reel A';
     setRowType(cType);
@@ -378,7 +379,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
         const ownerObj = typeof sp?.ownerId === 'object' && sp?.ownerId ? sp.ownerId : null;
         const ownerId = ownerObj ? ownerObj._id : (sp?.ownerId || null);
         const ownerName = ownerObj ? ownerObj.name : '';
-        const dueDate = sp?.dueDate ? sp.dueDate.substring(0, 10) : calculateDueDateString(postDateStr, d.offset);
+        // The IST day as stored (never the UTC part of the stored time).
+        const dueDate = sp?.dueDate ? dueDayKey(sp.dueDate) : calculateDueDateString(postDateStr, d.offset);
         return {
           stageKey: d.stageKey,
           ownerId: ownerId || null,
@@ -429,7 +431,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       row.needsScript ?? isRowReel,
       row.needsShoot ?? isRowReel
     );
-    const postDateStr = row.postingDate ? row.postingDate.substring(0, 10) : '';
+    const postDateStr = dueDayKey(row.postingDate);
     return defs.map((d) => ({
       stageKey: d.stageKey,
       ownerName: 'Unassigned',
@@ -723,7 +725,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
     const stagePlanPayload = rowSteps.map((s) => ({
       stageKey: s.stageKey,
       ownerId: s.ownerId || null,
-      dueDate: s.dueDate ? new Date(s.dueDate.includes('T') ? s.dueDate : s.dueDate + 'T00:00:00') : new Date(),
+      // The IST day as 'YYYY-MM-DD' (the API stores it at 00:00 UTC); never the browser's local midnight.
+      dueDate: s.dueDate ? dateKeyOf(s.dueDate) : null,
       ownerSource: s.ownerSource || 'suggested',
       dueDateSource: s.dueDateSource || 'auto',
       overrideReason:
@@ -822,7 +825,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
     const stagePlanPayload = rowSteps.map((s) => ({
       stageKey: s.stageKey,
       ownerId: s.ownerId || null,
-      dueDate: s.dueDate ? new Date(s.dueDate.includes('T') ? s.dueDate : s.dueDate + 'T00:00:00') : new Date(),
+      // The IST day as 'YYYY-MM-DD' (the API stores it at 00:00 UTC); never the browser's local midnight.
+      dueDate: s.dueDate ? dateKeyOf(s.dueDate) : null,
       ownerSource: s.ownerSource || 'suggested',
       dueDateSource: s.dueDateSource || 'auto',
       overrideReason:
@@ -1426,7 +1430,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                             )}
                             <td className="p-3 font-mono text-ui-muted">{idx + 1}</td>
                             <td className="p-3 font-semibold text-slate-800 whitespace-nowrap">
-                              {new Date(row.postingDate).toLocaleDateString()}
+                              {dueDayText(row.postingDate)}
                             </td>
                             <td className="p-3 font-medium text-slate-900 max-w-[180px] truncate" title={row.topic}>
                               {row.topic}
@@ -1445,27 +1449,12 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                                       ? sp.ownerId
                                       : activeMembers.find((m) => m._id === sp.ownerId);
                                   const ownerName = ownerObj?.name || sp.ownerName || 'Unassigned';
-                                  const dueStr = sp.dueDate
-                                    ? new Date(
-                                        sp.dueDate.includes('T') ? sp.dueDate : sp.dueDate + 'T00:00:00'
-                                      ).toLocaleDateString(undefined, {
-                                        month: 'short',
-                                        day: 'numeric',
-                                      })
-                                    : '—';
+                                  const dueStr = sp.dueDate ? formatShortDate(dueDayKey(sp.dueDate)) || '—' : '—';
                                   const isTight =
                                     (sp.stageKey === 'Edit' || sp.stageKey === 'Design') &&
-                                    row.postingDate &&
-                                    sp.dueDate &&
-                                    Math.round(
-                                      (new Date(
-                                        row.postingDate.includes('T') ? row.postingDate : row.postingDate + 'T00:00:00'
-                                      ).getTime() -
-                                        new Date(
-                                          sp.dueDate.includes('T') ? sp.dueDate : sp.dueDate + 'T00:00:00'
-                                        ).getTime()) /
-                                        86400000
-                                    ) < 1;
+                                    Boolean(dueDayKey(row.postingDate)) &&
+                                    Boolean(dueDayKey(sp.dueDate)) &&
+                                    daysBetweenKeys(dueDayKey(sp.dueDate), dueDayKey(row.postingDate)) < 1;
 
                                   return (
                                     <button

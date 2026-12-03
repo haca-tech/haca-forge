@@ -38,6 +38,8 @@ import {
   autoDeadlineKeys,
   keyToStoredDate,
   rowPipeline,
+  istDateKeyToDate,
+  dateToIstDateKey,
 } from '@mmp/shared';
 import { recommendAssignee } from '../assignment/service.js';
 import { validatePlanAndRows } from './validation.js';
@@ -45,6 +47,15 @@ import { ownerProblem } from '../workItems/ownerRule.js';
 import * as access from '../../lib/accessResolver.js';
 import { hasPermission, isSuperuser, plannerRoles } from '../../lib/roleAccess.js';
 import { assertPlanEditor, requireReason, storeRowEditRequest, requestPlanMove, requested } from './editRequest.service.js';
+
+/** A form's step plan with every deadline as its IST day (00:00 UTC), whatever the sender's time zone. */
+function plannedStepsAsIstDays(stagePlan) {
+  if (!Array.isArray(stagePlan)) return [];
+  return stagePlan.map((sp) => {
+    const key = dateToIstDateKey(sp?.dueDate);
+    return key ? { ...sp, dueDate: istDateKeyToDate(key) } : sp;
+  });
+}
 
 /**
  * Generate sequential unique plan code: PLAN-YYYY-MM-001
@@ -431,7 +442,7 @@ export async function createPlan(data, user) {
         needsShoot,
         needsContent,
         sourceVideoLink: r.sourceVideoLink || '',
-        stagePlan: Array.isArray(r.stagePlan) ? r.stagePlan : [],
+        stagePlan: plannedStepsAsIstDays(r.stagePlan),
         contentLink: r.contentLink || '',
         remarks: r.remarks || '',
         rowStatus: 'draft',
@@ -636,7 +647,7 @@ export async function addRowsToPlan(id, rows, user) {
       needsScript,
       needsShoot,
       sourceVideoLink: r.sourceVideoLink || '',
-      stagePlan: Array.isArray(r.stagePlan) ? r.stagePlan : [],
+      stagePlan: plannedStepsAsIstDays(r.stagePlan),
       contentLink: r.contentLink || '',
       remarks: r.remarks || '',
       rowStatus: 'draft',
@@ -745,7 +756,7 @@ export async function updateRow(planId, rowId, updates, user) {
   if (updates.priority !== undefined && updates.priority !== piece.priority) piece.priority = priorityInput(updates.priority);
   if (updates.postingOwnerId !== undefined) piece.postingOwnerId = updates.postingOwnerId;
   if (updates.sourceVideoLink !== undefined) piece.sourceVideoLink = updates.sourceVideoLink;
-  if (updates.stagePlan !== undefined) piece.stagePlan = updates.stagePlan;
+  if (updates.stagePlan !== undefined) piece.stagePlan = plannedStepsAsIstDays(updates.stagePlan);
   if (updates.contentLink !== undefined) piece.contentLink = updates.contentLink;
   if (updates.remarks !== undefined) piece.remarks = updates.remarks;
 
@@ -1231,8 +1242,12 @@ export async function prepareStagesForRow(piece) {
     const isFirstStage = stageOrder === 1;
     const plannedStage = stagePlanMap.get(stageKey);
 
-    let dueDate = calculateStageDueDate(piece.postingDate, pipelineInfo.pipeline, stageKey, pipelineInfo.hasPostStage);
-    if (plannedStage?.dueDate) dueDate = new Date(plannedStage.dueDate);
+    // The row's planned deadline exactly as saved (manual or automatic; never recalculated here,
+    // even when it is now in the past). Only a step with no planned deadline uses the offsets.
+    const plannedKey = dateToIstDateKey(plannedStage?.dueDate);
+    const dueDate = plannedKey
+      ? istDateKeyToDate(plannedKey)
+      : calculateStageDueDate(piece.postingDate, pipelineInfo.pipeline, stageKey, pipelineInfo.hasPostStage);
     if (!dueDate || Number.isNaN(new Date(dueDate).getTime())) {
       throw new StepsNotCreatedError(piece.topic, `the ${stageKey} step has no valid deadline.`);
     }

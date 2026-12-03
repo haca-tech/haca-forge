@@ -19,7 +19,7 @@ import {
 } from '../../lib/email/index.js';
 import { createNotification } from '../notifications/service.js';
 import { logger } from '../../lib/logger.js';
-import { normalizeRole, isApprover, isReadOnlyViewer, isWorker, activeStepLimitOf, PHONE_VERIFICATION_REQUIRED } from '@mmp/shared';
+import { normalizeRole, isApprover, isReadOnlyViewer, isWorker, activeStepLimitOf, PHONE_VERIFICATION_REQUIRED, istDayStart, todayKey } from '@mmp/shared';
 import { AccessRequest } from '../access/model.js';
 import { CalendarPlan } from '../calendar/plan.model.js';
 import { WorkItem } from '../workItems/model.js';
@@ -83,7 +83,8 @@ export async function getProfile(userId) {
     const now = new Date();
     const lateItemsCount = await WorkItem.countDocuments({
       status: { $nin: ['Approved', 'Published'] },
-      deadline: { $lt: now },
+      // Due before today (IST): a step due today is not late yet.
+      deadline: { $lt: istDayStart(todayKey(now)) },
     }).catch(() => 0);
     rolePanelData = {
       smMetrics: { planStatus: 'Active', needsOwnerCount, lateItemsCount },

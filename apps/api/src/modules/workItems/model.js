@@ -9,6 +9,9 @@ import {
   WORK_ITEM_STATUSES,
   STORED_PRIORITIES,
   BLOCKER_REASONS,
+  dateToIstDateKey,
+  istDateKeyToDate,
+  isPastDueDay,
 } from '@mmp/shared';
 
 const workItemSchema = new mongoose.Schema(
@@ -300,6 +303,19 @@ const workItemSchema = new mongoose.Schema(
   }
 );
 
+// One IST calendar date per step: `deadline` is the source of truth and `dueDate` always equals it
+// (older readers use either). Both are stored as the IST day at 00:00 UTC (istDateKeyToDate).
+workItemSchema.pre('validate', function (next) {
+  if (this.deadline && (this.isModified('deadline') || !this.dueDate || String(this.dueDate) !== String(this.deadline))) {
+    const key = dateToIstDateKey(this.deadline);
+    if (key) {
+      this.deadline = istDateKeyToDate(key);
+      this.dueDate = this.deadline;
+    }
+  }
+  next();
+});
+
 // Keep brief and top-level fields (description, contentLink, assetsLink) in sync
 workItemSchema.pre('validate', function (next) {
   if (!this.brief) {
@@ -333,7 +349,8 @@ workItemSchema.pre('validate', function (next) {
 workItemSchema.virtual('isOverdue').get(function () {
   if (!this.deadline) return false;
   if (this.status === 'Approved' || this.status === 'Published') return false;
-  return new Date(this.deadline) < new Date();
+  // Past its due day in IST: a step due today is not overdue at any hour of that day.
+  return isPastDueDay(this.deadline);
 });
 
 // Compound performance indexes

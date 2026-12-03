@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { afterOwnerChange } from '../workItems/pause.service.js';
 import { markAwaitingReview } from '../workItems/reviewState.js';
 import { evaluateSteps } from '../workItems/timeLabels.js';
-import { dateKeyOf, formatDayKey, hasTimeLabel, stepIsAtRisk, projectDelivery, projectTimeLabel, workflowLabel, isMonthKey, monthPeriod, istDateKey, isApprover, isWorker, PAUSE_REASON_LABELS } from '@mmp/shared';
+import { addDaysKey, daysBetweenKeys, dateToIstDateKey, istDateKeyToDate, dateKeyOf, formatDayKey, hasTimeLabel, stepIsAtRisk, projectDelivery, projectTimeLabel, workflowLabel, isMonthKey, monthPeriod, istDateKey, isApprover, isWorker, PAUSE_REASON_LABELS } from '@mmp/shared';
 
 import { ContentPiece } from './contentPiece.model.js';
 import { WorkItem } from '../workItems/model.js';
@@ -320,7 +320,7 @@ export async function recommendOwnersForPiece(pieceId, user) {
       {
         workType: piece.contentType,
         stageKey: st.stageKey,
-        deadline: st.dueDate || st.deadline,
+        deadline: st.deadline || st.dueDate,
         workItemId: st._id,
       },
       user
@@ -464,10 +464,17 @@ export async function rescheduleContentPiece(id, { postingDate, shiftUnstartedSt
     throw error;
   }
 
+  // In IST calendar days: the new posting day, and the shift in whole days.
   const oldDate = new Date(piece.postingDate);
-  const newDate = new Date(postingDate);
-  const diffTime = newDate.getTime() - oldDate.getTime();
-  const diffDays = Math.round(diffTime / (1000 * 3600 * 24));
+  const newKey = dateToIstDateKey(postingDate);
+  if (!newKey) {
+    const error = new Error('Choose a valid publish date.');
+    error.statusCode = 400;
+    error.code = 'INVALID_DATE';
+    throw error;
+  }
+  const newDate = istDateKeyToDate(newKey);
+  const diffDays = daysBetweenKeys(dateToIstDateKey(oldDate), newKey);
 
   piece.postingDate = newDate;
   await piece.save();
@@ -480,11 +487,10 @@ export async function rescheduleContentPiece(id, { postingDate, shiftUnstartedSt
     });
 
     for (const st of unstartedStages) {
-      if (st.dueDate) {
-        const curDueDate = new Date(st.dueDate);
-        curDueDate.setDate(curDueDate.getDate() + diffDays);
-        st.dueDate = curDueDate;
-        st.deadline = curDueDate;
+      const dueKey = dateToIstDateKey(st.deadline || st.dueDate);
+      if (dueKey) {
+        st.deadline = istDateKeyToDate(addDaysKey(dueKey, diffDays));
+        st.dueDate = st.deadline;
         await st.save();
         shiftedStagesCount++;
       }
@@ -636,10 +642,17 @@ export async function changeStageDeadline(pieceId, { stageKey, newDeadline }, us
     error.statusCode = 404;
     throw error;
   }
-  const oldDeadline = stage.dueDate;
-  const d = new Date(newDeadline);
-  stage.dueDate = d;
+  const oldDeadline = stage.deadline || stage.dueDate;
+  const newKey = dateToIstDateKey(newDeadline);
+  if (!newKey) {
+    const error = new Error('Choose a valid deadline.');
+    error.statusCode = 400;
+    error.code = 'INVALID_DATE';
+    throw error;
+  }
+  const d = istDateKeyToDate(newKey);
   stage.deadline = d;
+  stage.dueDate = d;
   stage.dueDateSource = 'manual';
   await stage.save();
 
