@@ -16,6 +16,18 @@ import { toast } from '../../lib/uiFeedback';
 import { useAccess } from '../../lib/access';
 
 import { DataLoader } from '../../components/DataLoader';
+interface PendingRowEdit {
+  status: 'pending' | 'changes_requested' | 'applying';
+  kind?: 'edit' | 'delete';
+  reason?: string;
+  comment?: string | null;
+  requestedById?: string;
+  requestedByName?: string;
+  requestedAt?: string;
+  version?: number;
+  changes?: Array<{ key: string; label: string; from: string; to: string }>;
+}
+
 interface PlanRow {
   _id: string;
   postingDate: string;
@@ -27,6 +39,7 @@ interface PlanRow {
   remarks?: string;
   rowStatus: RowStatus;
   reviewComment?: string;
+  pendingEdit?: PendingRowEdit | null;
 }
 
 interface CalendarPlanWaiting {
@@ -44,6 +57,16 @@ interface CalendarPlanWaiting {
   rowCount: number;
   submittedRowCount: number;
   approvedRowCount: number;
+  pendingEditRowCount?: number;
+  pendingMove?: {
+    status?: string;
+    fromCalendar?: string;
+    toCalendar?: string;
+    requestedById?: string;
+    requestedByName?: string;
+    reason?: string;
+    version?: number;
+  } | null;
   rows?: PlanRow[];
 }
 
@@ -65,6 +88,7 @@ export const PlansApprovalTab: React.FC = () => {
   // Review State per expanded plan
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
   const [rowComments, setRowComments] = useState<Record<string, string>>({});
+  const [editComments, setEditComments] = useState<Record<string, string>>({});
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
 
@@ -72,9 +96,9 @@ export const PlansApprovalTab: React.FC = () => {
     setIsLoading(true);
     try {
       const res = await apiFetch<{ data: CalendarPlanWaiting[] }>('/api/calendar-plans');
-      // Filter for plans waiting for approval and sort oldest first
+      // Filter for plans waiting for approval (submitted rows, pending edit/delete requests, or pending move requests) and sort oldest first
       const waiting = (res.data || [])
-        .filter((p) => p.status === 'Submitted' || p.submittedRowCount > 0)
+        .filter((p) => p.status === 'Submitted' || p.submittedRowCount > 0 || (p.pendingEditRowCount || 0) > 0 || p.pendingMove?.status === 'pending')
         // A lead sees the plans of their own calendars (admin and the others see every plan).
         .filter((p) => !(access.can('calendar.approve') && !access.isSuperuser) || access.can('calendar.approve', { calendar: p.calendar || 'sm' }))
         .sort((a, b) => {
@@ -174,6 +198,66 @@ export const PlansApprovalTab: React.FC = () => {
     }
   };
 
+  const handleDecideEdit = async (
+    planId: string,
+    rowId: string,
+    action: 'approve' | 'request_changes',
+    requestVersion?: number
+  ) => {
+    const comment = (editComments[rowId] || '').trim();
+    if (action === 'request_changes' && !comment) {
+      toast.error('Please enter a comment explaining what should change.');
+      return;
+    }
+    setIsSubmittingReview(true);
+    setFeedbackSuccess(null);
+    try {
+      await apiFetch(`/api/calendar-plans/${planId}/rows/${rowId}/edit-request/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ action, ...(comment ? { comment } : {}), requestVersion: requestVersion ?? 1 }),
+      });
+      setFeedbackSuccess(action === 'approve' ? 'Edit request approved and applied to workflow.' : 'Changes requested on edit request.');
+      setEditComments((prev) => {
+        const next = { ...prev };
+        delete next[rowId];
+        return next;
+      });
+      await fetchSubmittedPlans();
+      await fetchPlanDetail(planId);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to decide edit request');
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
+  const handleDecideMove = async (
+    planId: string,
+    action: 'approve' | 'request_changes',
+    requestVersion?: number
+  ) => {
+    const comment = (editComments[`move:${planId}`] || '').trim();
+    if (action === 'request_changes' && !comment) {
+      toast.error('Please enter a comment explaining what should change.');
+      return;
+    }
+    setIsSubmittingReview(true);
+    setFeedbackSuccess(null);
+    try {
+      await apiFetch(`/api/calendar-plans/${planId}/move-request/decision`, {
+        method: 'POST',
+        body: JSON.stringify({ action, ...(comment ? { comment } : {}), requestVersion: requestVersion ?? 1 }),
+      });
+      setFeedbackSuccess(action === 'approve' ? 'Calendar move request approved.' : 'Changes requested on calendar move request.');
+      await fetchSubmittedPlans();
+      await fetchPlanDetail(planId);
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to decide move request');
+    } finally {
+      setIsSubmittingReview(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="glass-card">
@@ -216,6 +300,8 @@ export const PlansApprovalTab: React.FC = () => {
           const isExpanded = expandedPlanId === plan._id;
           const submittedDate = plan.submittedAt ? new Date(plan.submittedAt) : new Date(plan.createdAt);
           const submittedRows = (plan.rows || []).filter((r) => r.rowStatus === 'submitted');
+          const pendingEditRows = (plan.rows || []).filter((r) => r.pendingEdit?.status === 'pending');
+          const pendingEditCount = plan.pendingEditRowCount ?? pendingEditRows.length;
 
           return (
             <div
@@ -254,6 +340,20 @@ export const PlansApprovalTab: React.FC = () => {
                       <span className="font-semibold text-ui-text">
                         {plan.submittedRowCount || submittedRows.length} rows awaiting review
                       </span>
+                      {pendingEditCount > 0 && (
+                        <>
+                          <span>•</span>
+                          <span className="font-semibold text-amber-700">
+                            {pendingEditCount} edit {pendingEditCount === 1 ? 'request' : 'requests'}
+                          </span>
+                        </>
+                      )}
+                      {plan.pendingMove?.status === 'pending' && (
+                        <>
+                          <span>•</span>
+                          <span className="font-semibold text-amber-700">Move request</span>
+                        </>
+                      )}
                     </span>
                   </span>
                 </span>
@@ -323,6 +423,132 @@ export const PlansApprovalTab: React.FC = () => {
                       </>)}
                     </div>
                   </div>
+
+                  {/* Pending Calendar Move Request */}
+                  {plan.pendingMove?.status === 'pending' && (
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-xs font-bold text-ui-ink">
+                            Calendar Move Request ({plan.pendingMove.fromCalendar || plan.calendar} → {plan.pendingMove.toCalendar})
+                          </p>
+                          <p className="text-[11px] text-ui-muted">
+                            Requested by {plan.pendingMove.requestedByName || 'SM Manager'}
+                          </p>
+                        </div>
+                        <span className="status-chip status-waiting text-[11px]">Pending approval</span>
+                      </div>
+                      {plan.pendingMove.reason && (
+                        <p className="text-xs text-ui-text">
+                          <span className="font-semibold">Reason:</span> {plan.pendingMove.reason}
+                        </p>
+                      )}
+                      {access.can('calendar.approve', {
+                        calendar: plan.calendar || 'sm',
+                        ownerId: plan.pendingMove.requestedById ? String(plan.pendingMove.requestedById) : undefined,
+                      }) && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            placeholder="Optional comment / what should change..."
+                            value={editComments[`move:${plan._id}`] || ''}
+                            onChange={(e) => setEditComments((prev) => ({ ...prev, [`move:${plan._id}`]: e.target.value }))}
+                            className="ui-input flex-1 min-w-[200px]"
+                          />
+                          <button
+                            type="button"
+                            disabled={isSubmittingReview}
+                            onClick={() => handleDecideMove(plan._id, 'approve', plan.pendingMove?.version)}
+                            className="ui-btn ui-btn-primary h-10"
+                          >
+                            Approve Move
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSubmittingReview}
+                            onClick={() => handleDecideMove(plan._id, 'request_changes', plan.pendingMove?.version)}
+                            className="ui-btn ui-btn-secondary h-10"
+                          >
+                            Request Changes
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Pending Edit & Delete Requests on Approved Rows */}
+                  {pendingEditRows.length > 0 && (
+                    <div className="space-y-2.5">
+                      <h4 className="text-xs font-bold text-ui-ink uppercase tracking-wide">
+                        Pending Edit Requests ({pendingEditRows.length})
+                      </h4>
+                      {pendingEditRows.map((row) => {
+                        const pe = row.pendingEdit!;
+                        const canDecide = access.can('calendar.approve', {
+                          calendar: plan.calendar || 'sm',
+                          ownerId: pe.requestedById ? String(pe.requestedById) : undefined,
+                        });
+                        return (
+                          <div key={`pe-${row._id}`} className="rounded-xl border border-amber-200 bg-amber-50/70 p-4 space-y-2.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <p className="text-sm font-semibold text-ui-ink">
+                                  {row.topic} <span className="text-xs font-normal text-ui-muted">({dueDayText(row.postingDate)} · {row.contentType})</span>
+                                </p>
+                                <p className="text-[11px] text-ui-muted">
+                                  {pe.kind === 'delete' ? 'Delete request' : 'Edit request'} by {pe.requestedByName || 'SM Manager'}
+                                </p>
+                              </div>
+                              <span className="status-chip status-waiting text-[11px]">Pending approval</span>
+                            </div>
+                            {pe.reason && (
+                              <p className="text-xs text-ui-text">
+                                <span className="font-semibold">Reason:</span> {pe.reason}
+                              </p>
+                            )}
+                            {Array.isArray(pe.changes) && pe.changes.length > 0 && (
+                              <ul className="space-y-1 text-xs text-ui-ink bg-white/80 rounded-lg p-2.5 border border-amber-100">
+                                {pe.changes.map((c) => (
+                                  <li key={c.key}>
+                                    <span className="font-semibold">{c.label}:</span> {c.from || '(empty)'} → {c.to || '(empty)'}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            {canDecide ? (
+                              <div className="flex flex-wrap items-center gap-2 pt-1">
+                                <input
+                                  type="text"
+                                  placeholder="Comment if requesting changes..."
+                                  value={editComments[row._id] || ''}
+                                  onChange={(e) => setEditComments((prev) => ({ ...prev, [row._id]: e.target.value }))}
+                                  className="ui-input flex-1 min-w-[200px]"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={isSubmittingReview}
+                                  onClick={() => handleDecideEdit(plan._id, row._id, 'approve', pe.version)}
+                                  className="ui-btn ui-btn-primary h-10"
+                                >
+                                  {pe.kind === 'delete' ? 'Approve Delete' : 'Approve Edit'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isSubmittingReview}
+                                  onClick={() => handleDecideEdit(plan._id, row._id, 'request_changes', pe.version)}
+                                  className="ui-btn ui-btn-secondary h-10"
+                                >
+                                  Request Changes
+                                </button>
+                              </div>
+                            ) : (
+                              <p className="text-xs text-ui-muted">Another approver on this calendar decides this request.</p>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
 
                   {/* Rows Table */}
                   <div className="overflow-x-auto rounded-xl bg-white">

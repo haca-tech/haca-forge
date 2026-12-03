@@ -608,7 +608,7 @@ export async function rowFingerprint(rowId) {
   const steps = await WorkItem.find({ contentPieceId: piece._id }).select('stageKey ownerId dueDate isSkipped').sort({ stageOrder: 1 }).lean();
   return JSON.stringify({
     row: ROW_CONTENT_FIELDS.map((f) => (piece[f] instanceof Date ? dateKeyOf(piece[f]) : piece[f] ?? '')),
-    flags: [piece.needsScript, piece.needsShoot, piece.needsContent, piece.calendar],
+    flags: [piece.needsScript, piece.needsShoot, piece.needsContent, piece.calendar, piece.customStages || []],
     steps: steps.map((w) => [w.stageKey, String(w.ownerId || ''), dateKeyOf(w.dueDate), Boolean(w.isSkipped)]),
   });
 }
@@ -626,7 +626,7 @@ async function applyApprovedEdit(existing, doc, edit, user) {
     }
     await removeGeneratedStages(existing._id);
     const piece = await ContentPiece.findById(existing._id);
-    await generateStagesForApprovedRow(piece, user);
+    const createdStages = await generateStagesForApprovedRow(piece, user);
     for (const [ownerId, stageKeys] of owners) {
       await createNotification({
         recipient: ownerId,
@@ -635,6 +635,21 @@ async function applyApprovedEdit(existing, doc, edit, user) {
         message: `"${doc.topic}" changed its type or workflow, so your ${stageKeys.join(', ')} ${stageKeys.length === 1 ? 'step was' : 'steps were'} replaced. Check My Work for your steps now.`,
         link: '/my-work',
         metadata: { contentPieceId: existing._id, stageKeys },
+      });
+    }
+    // Notify every assigned person on the regenerated flow (skip the first unlocked stage if it already received stage_unlocked).
+    const firstUnlockedIdx = createdStages.findIndex((s) => !s.isLocked && s.ownerId);
+    for (let i = 0; i < createdStages.length; i++) {
+      const stageItem = createdStages[i];
+      if (!stageItem.ownerId || String(stageItem.ownerId) === actorId) continue;
+      if (i === firstUnlockedIdx) continue;
+      await createNotification({
+        recipient: stageItem.ownerId,
+        type: 'stage_assigned',
+        title: 'Step assigned',
+        message: `You are assigned ${stageItem.stageKey} for "${doc.topic}" after the approved plan edit.`,
+        link: `/my-work?id=${stageItem._id}`,
+        metadata: { workItemId: stageItem._id, contentPieceId: existing._id, stageKey: stageItem.stageKey },
       });
     }
   } else {
@@ -668,20 +683,27 @@ async function applyApprovedEdit(existing, doc, edit, user) {
           });
         }
       }
+      let deadlineChanged = false;
       if (sp?.dueDate && dateKeyOf(sp.dueDate) !== dateKeyOf(w.dueDate)) {
         await changeStageDeadline(existing._id, { stageKey: w.stageKey, newDeadline: sp.dueDate }, user);
+        deadlineChanged = true;
       }
-      // The new owner was just told about the step; everyone else hears what changed.
+      // The new owner was just told about the step; everyone else hears what changed (details or deadline).
       const ownerId = String(sp?.ownerId || w.ownerId || '');
-      if (!newOwner && ownerId && ownerId !== actorId && changed.length && !toTell.has(ownerId)) toTell.set(ownerId, w._id);
+      if (!newOwner && ownerId && ownerId !== actorId && (changed.length || deadlineChanged) && !toTell.has(ownerId)) {
+        toTell.set(ownerId, { workItemId: w._id, deadlineChanged });
+      }
     }
-    for (const [ownerId, workItemId] of toTell) {
+    for (const [ownerId, info] of toTell) {
+      const detailText = changed.length
+        ? changed.map((f) => FIELD_WORDS[f] || f).join(', ')
+        : 'step deadline';
       await createNotification({
         recipient: ownerId,
         type: 'post_details_changed',
         title: 'Post details changed',
-        message: `"${doc.topic}" was updated in the plan: ${changed.map((f) => FIELD_WORDS[f] || f).join(', ')}.`,
-        link: `/my-work?id=${workItemId}`,
+        message: `"${doc.topic}" was updated in the plan: ${detailText}.`,
+        link: `/my-work?id=${info.workItemId}`,
         metadata: { contentPieceId: existing._id, fields: changed },
       });
     }
@@ -717,13 +739,16 @@ export function rowUpdatesToGridCells(updates = {}, piece = {}) {
   for (const k of ['programOrEvent', 'brief', 'referenceLink', 'priority', 'sourceVideoLink', 'contentLink', 'remarks']) {
     if (has(k)) cells[k] = updates[k] ?? '';
   }
-  if (has('needsScript') || has('needsShoot')) {
+  if (has('needsScript') || has('needsShoot') || has('needsContent')) {
     const wf = workflowFromFlags(type, {
       needsScript: has('needsScript') ? Boolean(updates.needsScript) : piece.needsScript,
       needsShoot: has('needsShoot') ? Boolean(updates.needsShoot) : piece.needsShoot,
-      needsContent: piece.needsContent,
+      needsContent: has('needsContent') ? Boolean(updates.needsContent) : piece.needsContent,
     });
     if (wf) cells.workflow = wf;
+  }
+  if (type === 'Other' && has('customStages') && Array.isArray(updates.customStages) && updates.customStages.length) {
+    cells.customStages = updates.customStages;
   }
 
   const dateMoved = Boolean(postingKey && postingKey !== dateKeyOf(piece.postingDate));

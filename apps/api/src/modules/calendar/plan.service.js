@@ -103,6 +103,7 @@ export function computePlanRowStats(rows = [], plan = {}) {
   const submitted = rows.filter((r) => r.rowStatus === 'submitted').length;
   const changes_requested = rows.filter((r) => r.rowStatus === 'changes_requested').length;
   const approved = rows.filter((r) => r.rowStatus === 'approved').length;
+  const pendingEdit = rows.filter((r) => r.pendingEdit?.status === 'pending').length;
 
   return {
     status: derivedStatus,
@@ -112,6 +113,7 @@ export function computePlanRowStats(rows = [], plan = {}) {
     submittedRowCount: submitted,
     changesRequestedRowCount: changes_requested,
     approvedRowCount: approved,
+    pendingEditRowCount: pendingEdit,
     draftRows: draft,
     submittedRows: submitted,
     changesRequestedRows: changes_requested,
