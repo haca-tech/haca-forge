@@ -286,7 +286,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
     const initialCustom = row?.customStages?.length ? row.customStages : DEFAULT_OTHER_STAGES;
     const customChanged = form.type === 'Other' && (customStages.join('|') !== initialCustom.join('|') || form.type !== initial.type || !row);
     if (customChanged) cells.customStages = customStages;
-    if (workflowChoices.length && (form.workflow !== initial.workflow || form.type !== initial.type || !row)) cells.workflow = form.workflow;
+    if (form.type !== 'Other' && workflowChoices.length && (form.workflow !== initial.workflow || form.type !== initial.type || !row)) cells.workflow = form.workflow;
     // Steps: send what the user set; suggested owners and automatic deadlines are recalculated by the same rules on save.
     const deadlines: Partial<Record<StageKey, string>> = {};
     for (const s of steps) {
@@ -511,7 +511,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
                 {types.map((t) => <option key={t} value={t}>{t}</option>)}
               </select>
             ), err('type'))}
-            {workflowChoices.length > 0 &&
+            {form.type !== 'Other' && workflowChoices.length > 0 &&
               field('row-workflow', 'Workflow', (
                 <select id="row-workflow" className="ui-select h-11 w-full" value={form.workflow} disabled={!editable} onChange={(e) => changeTypeOrWorkflow(form.type, e.target.value as RowWorkflow)} {...described('row-workflow', err('workflow'))}>
                   {workflowChoices.map((w) => <option key={w} value={w}>{ROW_WORKFLOW_LABELS[w]}</option>)}

@@ -1947,7 +1947,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                       </div>
                     )}
 
-                    {workflowOptionsFor(normalizeWorkType(indivType)).length > 0 && (
+                    {normalizeWorkType(indivType) !== 'Other' && workflowOptionsFor(normalizeWorkType(indivType)).length > 0 && (
                       <div>
                         <label htmlFor="indiv-workflow" className="text-xs font-bold text-slate-700 block mb-1">Workflow</label>
                         <select
