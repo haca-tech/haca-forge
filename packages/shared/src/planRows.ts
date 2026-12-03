@@ -142,6 +142,7 @@ export interface RowFlags {
   needsScript?: boolean | null;
   needsShoot?: boolean | null;
   needsContent?: boolean | null;
+  customStages?: string[] | null;
 }
 
 export type PipelineInfo = ReturnType<typeof getPipelineForContent>;
@@ -152,6 +153,7 @@ export function rowPipeline(type: string, flags: RowFlags = {}): PipelineInfo {
     needsScript: Boolean(flags.needsScript),
     needsShoot: Boolean(flags.needsShoot),
     needsContent: flags.needsContent !== false,
+    customStages: flags.customStages,
   });
 }
 
@@ -164,15 +166,24 @@ function offsetKeyOf(info: PipelineInfo): string {
   return info.pipeline === "design" ? (info.hasPostStage ? "design_postable" : "design_non_postable") : info.pipeline;
 }
 
+const CUSTOM_STAGE_DEFAULT_OFFSETS: Record<string, number> = {
+  Script: 8,
+  Shoot: 5,
+  Content: 5,
+  Design: 2,
+  Edit: 2,
+  Post: 0,
+};
+
 /** Days before the posting date each step is usually due (STAGE_DUE_OFFSETS). */
 export function stageOffsetsFor(info: PipelineInfo): Record<string, number> {
   const offsets = STAGE_DUE_OFFSETS[offsetKeyOf(info)] || {};
-  return Object.fromEntries(info.stages.map((s) => [s, offsets[s] ?? 0]));
+  return Object.fromEntries(info.stages.map((s) => [s, offsets[s] ?? CUSTOM_STAGE_DEFAULT_OFFSETS[s] ?? 0]));
 }
 
 /** The usual deadlines: counted back from the posting date (STAGE_DUE_OFFSETS). */
 export function normalDeadlineKeys(postingKey: string, info: PipelineInfo): Record<string, string> {
-  const offsets = STAGE_DUE_OFFSETS[offsetKeyOf(info)] || {};
+  const offsets = stageOffsetsFor(info);
   return Object.fromEntries(info.stages.map((s) => [s, addDaysKey(postingKey, -(offsets[s] ?? 0))]));
 }
 
@@ -382,6 +393,7 @@ export interface ExistingGridRow {
   needsScript?: boolean;
   needsShoot?: boolean;
   needsContent?: boolean;
+  customStages?: string[];
   postingTime?: string;
   priority?: string;
   remarks?: string;
@@ -400,6 +412,7 @@ export interface GridRowDraft {
   needsScript: boolean;
   needsShoot: boolean;
   needsContent: boolean;
+  customStages?: string[];
   pipelineInfo: PipelineInfo | null;
   owners: Record<string, { id?: string; name?: string; clear?: boolean }>;
   deadlines: Record<string, { value?: string; clear?: boolean }>;
@@ -495,7 +508,18 @@ export function parseGridRow(cells: Record<string, any>, existing: ExistingGridR
     needsShoot = false;
   }
   if (!workflowOptionsFor(type).includes("design_only")) needsContent = true;
-  const pipelineInfo = type ? rowPipeline(type, { needsScript, needsShoot, needsContent }) : null;
+  const VALID_CUSTOM_STAGES = ["Content", "Script", "Shoot", "Design", "Edit", "Post"];
+  let customStages: string[] | undefined =
+    type === "Other" && !typeChanged && Array.isArray(existing?.customStages) && existing.customStages.length
+      ? existing.customStages.filter((s) => VALID_CUSTOM_STAGES.includes(s))
+      : undefined;
+  if (type === "Other" && has(cells, "customStages")) {
+    const raw = Array.isArray(cells.customStages) ? cells.customStages : [];
+    const cleaned = VALID_CUSTOM_STAGES.filter((s) => raw.includes(s));
+    if (!cleaned.length) addError("customStages", "Select at least one workflow step.");
+    else customStages = cleaned;
+  }
+  const pipelineInfo = type ? rowPipeline(type, { needsScript, needsShoot, needsContent, customStages }) : null;
   const stages = (pipelineInfo?.stages || []) as string[];
   const workflowLabelText = (ROW_WORKFLOW_LABELS as Record<string, string>)[workflowFromFlags(type, { needsScript, needsShoot, needsContent }) || ""] || "";
 
@@ -572,6 +596,7 @@ export function parseGridRow(cells: Record<string, any>, existing: ExistingGridR
       needsScript,
       needsShoot,
       needsContent,
+      ...(customStages ? { customStages } : {}),
       pipelineInfo,
       owners,
       deadlines,
@@ -672,7 +697,8 @@ export function needsOwnerSuggestion(draft: GridRowDraft, existing: ExistingGrid
     existing.contentType !== draft.type ||
     Boolean(existing.needsScript) !== draft.needsScript ||
     Boolean(existing.needsShoot) !== draft.needsShoot ||
-    (existing.needsContent !== false) !== draft.needsContent;
+    (existing.needsContent !== false) !== draft.needsContent ||
+    (existing.customStages || []).join("|") !== (draft.customStages || []).join("|");
   if (changed) return true;
   return open.some((s) => {
     const old = (existing.stagePlan || []).find((x) => x.stageKey === s);
@@ -695,6 +721,7 @@ export interface ValidatableRow {
   needsScript?: boolean;
   needsShoot?: boolean;
   needsContent?: boolean;
+  customStages?: string[] | null;
   sourceVideoLink?: string;
   postingOwnerId?: unknown;
   brief?: string;
@@ -792,7 +819,9 @@ export function validatePlanRows(rows: ValidatableRow[], ctx: ValidationContext)
       if (linkError) err("sourceVideoLink", VALIDATION_ERROR_CODES.MISSING_SOURCE_VIDEO, linkError);
     }
 
-    if (isPostableWorkType(type)) {
+    const stagesForType = type && matched ? (rowPipeline(type, row).stages as string[]) : [];
+
+    if (isPostableWorkType(type) || stagesForType.includes("Post")) {
       const postingOwnerId = ownerIdOf(row.postingOwnerId);
       if (!postingOwnerId && !posterOn(calendar)) {
         warn("postingOwnerId", VALIDATION_WARNING_CODES.NO_ACTIVE_POSTER, "Nobody can post on this calendar yet. The Post step will wait for an owner.");
@@ -805,7 +834,6 @@ export function validatePlanRows(rows: ValidatableRow[], ctx: ValidationContext)
     }
 
     // Tight schedule: posting sooner than one day per production step (still allowed).
-    const stagesForType = type && matched ? (rowPipeline(type, row).stages as string[]) : [];
     if (postingKey && !postingPast && stagesForType.length) {
       const need = minLeadDays(stagesForType);
       const have = daysBetweenKeys(today, postingKey);

@@ -79,6 +79,11 @@ const contentPieceSchema = new mongoose.Schema(
     needsContent: {
       type: Boolean,
     },
+    // Other only: explicit workflow steps chosen for this piece (subset of StageKey).
+    customStages: {
+      type: [String],
+      default: undefined,
+    },
     contentLink: {
       type: String,
       trim: true,

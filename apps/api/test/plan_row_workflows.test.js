@@ -333,4 +333,56 @@ describe('Row workflows', () => {
       expect(res.body.data.counts).toMatchObject({ valid: 2, invalid: 0 });
     });
   });
+
+  describe('Other custom workflow steps', () => {
+    const MONTH = '2032-07';
+
+    it('Other accepts customStages (e.g. Content, Design, Edit, Post) in grid save and individual plans', async () => {
+      const saved = await saveRows(MONTH, [
+        {
+          clientKey: 'other1',
+          cells: {
+            postingDate: '2032-07-15',
+            topic: 'Custom Other Deliverable',
+            type: 'Other',
+            typeExact: true,
+            customStages: ['Content', 'Design', 'Edit', 'Post'],
+          },
+        },
+      ]);
+      const row = byKey(saved).other1;
+      expect(row.cellErrors).toEqual({});
+      expect(row.row.stages).toEqual(['Content', 'Design', 'Edit', 'Post']);
+      expect(Object.keys(row.row.ownerIds)).toEqual(['Content', 'Design', 'Edit', 'Post']);
+      expect(Object.keys(row.row.stepDeadlines)).toEqual(['Content', 'Design', 'Edit', 'Post']);
+
+      const indivRes = await request(app)
+        .post('/api/calendar-plans')
+        .set(as('sm'))
+        .send({
+          title: 'Individual Custom Other',
+          calendar: 'sm',
+          kind: 'individual',
+          periodStart: '2032-07-20',
+          periodEnd: '2032-07-20',
+          rows: [
+            {
+              topic: 'Individual Other Work',
+              type: 'Other',
+              postingDate: '2032-07-20',
+              customStages: ['Content', 'Edit', 'Post'],
+              postingOwnerId: String(people.sm._id),
+              stagePlan: [
+                { stageKey: 'Content', dueDate: '2032-07-15', dueDateSource: 'manual', ownerId: String(people.writer._id), ownerSource: 'manual' },
+                { stageKey: 'Edit', dueDate: '2032-07-18', dueDateSource: 'manual', ownerId: String(people.editor._id), ownerSource: 'manual' },
+                { stageKey: 'Post', dueDate: '2032-07-20', dueDateSource: 'manual', ownerId: String(people.sm._id), ownerSource: 'manual' },
+              ],
+            },
+          ],
+        });
+      expect(indivRes.status).toBe(201);
+      expect(indivRes.body.data.rows[0].customStages).toEqual(['Content', 'Edit', 'Post']);
+      expect(indivRes.body.data.rows[0].stagePlan.map((s) => s.stageKey)).toEqual(['Content', 'Edit', 'Post']);
+    });
+  });
 });

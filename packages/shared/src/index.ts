@@ -1807,23 +1807,39 @@ export function isPostableWorkType(type: string): boolean {
   return (POSTABLE_WORK_TYPES as readonly string[]).includes(norm);
 }
 
+const CANONICAL_STAGE_ORDER: StageKey[] = ["Content", "Script", "Shoot", "Design", "Edit", "Post"];
+
 export function getPipelineForContent({
   contentType,
   needsScript,
   needsShoot,
   needsContent,
+  customStages,
 }: {
   contentType: string;
   needsScript?: boolean;
   needsShoot?: boolean;
-  /** Static Post / Carousel Post only: false = Design only (Design → Post). Missing = true. */
+  /** Static Post / Carousel Post / design types: false = Design only (Design → Post). Missing = true. */
   needsContent?: boolean;
+  /** Other only: explicit subset of StageKey values chosen for this row. */
+  customStages?: StageKey[] | string[] | null;
 }): {
   pipeline: PipelineKey;
   stages: StageKey[];
   hasPostStage: boolean;
 } {
   const norm = normalizeWorkType(contentType);
+  if (norm === "Other" && Array.isArray(customStages) && customStages.length > 0) {
+    const selected = new Set(customStages);
+    const stages = CANONICAL_STAGE_ORDER.filter((s) => selected.has(s));
+    if (stages.length > 0) {
+      return {
+        pipeline: "design",
+        stages,
+        hasPostStage: stages.includes("Post"),
+      };
+    }
+  }
   if (norm === "Reel") {
     const withScript = Boolean(needsScript);
     const withShoot = Boolean(needsShoot);
@@ -2153,6 +2169,8 @@ export const calendarPlanRowCreateSchema = z.object({
   needsShoot: z.boolean().default(false).optional(),
   /** Static / Carousel Post: false = Design only (the workflow choice). Missing = with content. */
   needsContent: z.boolean().optional(),
+  /** Other only: explicit workflow steps chosen for this row. */
+  customStages: z.array(z.enum(STAGE_KEYS)).optional(),
   sourceVideoLink: z.string().optional().default(""),
   rowStatus: z.enum(ROW_STATUSES).default("draft"),
   reviewComment: z.string().optional().default(""),

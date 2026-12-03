@@ -226,7 +226,7 @@ export async function downloadTemplate(req, res, next) {
 
 export async function autofillRow(req, res, next) {
   try {
-    const { type, postingDate, needsScript, needsShoot, needsContent, currentPlanRows } = req.body;
+    const { type, postingDate, needsScript, needsShoot, needsContent, customStages, currentPlanRows } = req.body;
     const planId = req.params.id;
     let existingRows = currentPlanRows || [];
     if (planId && (!existingRows || existingRows.length === 0)) {
@@ -240,6 +240,7 @@ export async function autofillRow(req, res, next) {
       needsScript,
       needsShoot,
       needsContent: needsContent !== false,
+      customStages,
       currentPlanRows: existingRows,
     });
     res.json({ data: autofillData });

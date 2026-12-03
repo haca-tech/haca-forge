@@ -176,6 +176,7 @@ export function toGridRow(piece, workItems = []) {
     needsScript: piece.needsScript,
     needsShoot: piece.needsShoot,
     needsContent: piece.needsContent,
+    customStages: piece.customStages,
   });
   const stages = pipelineInfo.stages;
   const wiByStage = new Map(workItems.map((w) => [w.stageKey, w]));
@@ -281,6 +282,7 @@ export function toGridRow(piece, workItems = []) {
     needsScript: Boolean(piece.needsScript),
     needsShoot: Boolean(piece.needsShoot),
     needsContent: piece.needsContent !== false,
+    ...(Array.isArray(piece.customStages) && piece.customStages.length ? { customStages: piece.customStages } : {}),
     // Workflow read from the stored flags (null for types with a fixed step list).
     workflow: workflowFromFlags(piece.contentType, piece),
     programOrEvent: piece.programOrEvent || '',
@@ -863,6 +865,7 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly', appl
           needsScript: draft.needsScript,
           needsShoot: draft.needsShoot,
           needsContent: draft.needsContent,
+          customStages: draft.customStages,
           currentPlanRows: [...existingRows, ...built.map((b) => b.doc)],
           context: autofillContext,
         })
@@ -902,6 +905,7 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly', appl
         needsScript: draft.needsScript,
         needsShoot: draft.needsShoot,
         needsContent: draft.needsContent,
+        customStages: draft.type === 'Other' ? draft.customStages : undefined,
         sourceVideoLink: draft.sourceVideoLink,
         contentLink: draft.contentLink,
         remarks: draft.remarks,

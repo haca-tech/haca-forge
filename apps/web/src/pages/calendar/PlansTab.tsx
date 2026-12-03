@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { dateKeyOf, daysBetweenKeys, formatShortDate, CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey, workflowOptionsFor, defaultWorkflowFor, workflowFlags, ROW_WORKFLOW_LABELS, type RowWorkflow, todayKey, rowPipeline } from '@mmp/shared';
 import { Avatar } from '../../components/Avatar';
-import { type StepLineState, calculateDueDateString, getExpectedStepDefs, buildDefaultSteps, applyAutofill, applyPostingDateChange, applyTypeChange, setStepDueDate, setStepOwner, validateRowSteps } from './planRowSteps';
+import { type StepKey, type StepLineState, calculateDueDateString, getExpectedStepDefs, buildDefaultSteps, applyAutofill, applyPostingDateChange, applyTypeChange, setStepDueDate, setStepOwner, validateRowSteps } from './planRowSteps';
 import { confirmDialog, promptDialog, toast } from '../../lib/uiFeedback';
 import { announceResult, askEditReason } from '../../lib/requestResult';
 import { ApiError } from '../../lib/api';
@@ -198,6 +198,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const [selectedCalendarForPlan, setSelectedCalendarForPlan] = useState<CalendarKey>('sm');
   const [indivTopic, setIndivTopic] = useState('');
   const [indivType, setIndivType] = useState('Static Post');
+  const [indivCustomStages, setIndivCustomStages] = useState<StepKey[]>(['Content', 'Design']);
   const [indivBrief, setIndivBrief] = useState('');
   /** Workflow of the individual piece ('' = the type's default: Full / With content). */
   const [indivWorkflow, setIndivWorkflow] = useState<RowWorkflow | ''>('');
@@ -219,6 +220,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const [rowTopic, setRowTopic] = useState('');
   const [rowBrief, setRowBrief] = useState('');
   const [rowType, setRowType] = useState('Reel A');
+  const [rowCustomStages, setRowCustomStages] = useState<StepKey[]>(['Content', 'Design']);
   const [rowNeedsScript, setRowNeedsScript] = useState(true);
   const [rowNeedsShoot, setRowNeedsShoot] = useState(true);
   const [rowSourceVideoLink, setRowSourceVideoLink] = useState('');
@@ -338,12 +340,14 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const handleTypeOrTogglesChange = (
     newType: string,
     newNeedsScript: boolean,
-    newNeedsShoot: boolean
+    newNeedsShoot: boolean,
+    customStagesOverride?: StepKey[]
   ) => {
     setRowType(newType);
     setRowNeedsScript(newNeedsScript);
     setRowNeedsShoot(newNeedsShoot);
-    setRowSteps((prev) => applyTypeChange(prev, newType, newNeedsScript, newNeedsShoot, rowPostingDate, stepMembers));
+    const activeCustom = normalizeWorkType(newType) === 'Other' ? (customStagesOverride || rowCustomStages) : undefined;
+    setRowSteps((prev) => applyTypeChange(prev, newType, newNeedsScript, newNeedsShoot, rowPostingDate, stepMembers, activeCustom ? activeCustom.includes('Content') : true, activeCustom));
     triggerAutofill(newType, rowPostingDate, newNeedsScript, newNeedsShoot);
   };
 
@@ -365,6 +369,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
     setRowPostingDate(postDateStr);
     const cType = row.contentType || row.type || 'Reel A';
     setRowType(cType);
+    const loadedCustom = Array.isArray((row as any).customStages) && (row as any).customStages.length ? ((row as any).customStages as StepKey[]) : ['Content', 'Design'] as StepKey[];
+    setRowCustomStages(loadedCustom);
     setRowBrief(row.brief || '');
     setRowNeedsScript(row.needsScript ?? true);
     setRowNeedsShoot(row.needsShoot ?? true);
@@ -372,7 +378,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
     setRowContentLink(row.contentLink || '');
     setRowRemarks(row.remarks || '');
 
-    const defs = getExpectedStepDefs(cType, row.needsScript ?? true, row.needsShoot ?? true);
+    const defs = getExpectedStepDefs(cType, row.needsScript ?? true, row.needsShoot ?? true, (row as any).needsContent !== false, normalizeWorkType(cType) === 'Other' ? loadedCustom : undefined);
     if (Array.isArray(row.stagePlan) && row.stagePlan.length > 0) {
       const stepMap = new Map(row.stagePlan.map((sp: any) => [sp.stageKey, sp]));
       const steps: StepLineState[] = defs.map((d) => {
@@ -627,6 +633,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
             needsScript: flags.needsScript,
             needsShoot: flags.needsShoot,
             needsContent: flags.needsContent,
+            ...(normIndivType === 'Other' ? { customStages: indivCustomStages } : {}),
             sourceVideoLink: chosenWorkflow === 'edit_only' ? indivSourceLink.trim() : '',
             postingOwnerId: postStep?.ownerId || null,
             stagePlan: indivSteps.map((s) => ({
@@ -790,6 +797,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       postingOwnerId: postStep?.ownerId || null,
       needsScript: isReel ? rowNeedsScript : false,
       needsShoot: isReel ? rowNeedsShoot : false,
+      ...(normalizeWorkType(rowType) === 'Other' ? { customStages: rowCustomStages } : {}),
       sourceVideoLink: isReel && !rowNeedsShoot ? rowSourceVideoLink.trim() : '',
       stagePlan: stagePlanPayload,
       contentLink: rowContentLink.trim(),
@@ -887,6 +895,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
           postingOwnerId: postStep?.ownerId || null,
           needsScript: isReel ? rowNeedsScript : false,
           needsShoot: isReel ? rowNeedsShoot : false,
+          ...(normalizeWorkType(rowType) === 'Other' ? { customStages: rowCustomStages } : {}),
           sourceVideoLink: isReel && !rowNeedsShoot ? rowSourceVideoLink.trim() : '',
           stagePlan: stagePlanPayload,
           contentLink: rowContentLink.trim(),
@@ -1877,7 +1886,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                             const fl = workflowFlags(wf);
                             if (newStart) {
                               setIndivSteps((prev) =>
-                                applyTypeChange(prev, norm, fl.needsScript, fl.needsShoot, newStart, stepMembers)
+                                applyTypeChange(prev, norm, fl.needsScript, fl.needsShoot, newStart, stepMembers, norm === 'Other' ? indivCustomStages.includes('Content') : fl.needsContent, norm === 'Other' ? indivCustomStages : undefined)
                               );
                             }
                           }}
@@ -1903,6 +1912,41 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                       </div>
                     </div>
 
+                    {normalizeWorkType(indivType) === 'Other' && (
+                      <div className="p-3 bg-white/70 rounded-xl border border-ui-line space-y-2">
+                        <span className="text-xs font-bold text-slate-700 block">Custom Workflow Steps</span>
+                        <div className="flex flex-wrap gap-2">
+                          {(['Content', 'Script', 'Shoot', 'Design', 'Edit', 'Post'] as StepKey[]).map((st) => {
+                            const checked = indivCustomStages.includes(st);
+                            return (
+                              <label key={st} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${checked ? 'border-ui-ink bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600'}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  onChange={() => {
+                                    const order: StepKey[] = ['Content', 'Script', 'Shoot', 'Design', 'Edit', 'Post'];
+                                    const next = checked
+                                      ? indivCustomStages.filter((s) => s !== st)
+                                      : order.filter((s) => s === st || indivCustomStages.includes(s));
+                                    if (!next.length) return;
+                                    setIndivCustomStages(next);
+                                    if (newStart) {
+                                      setIndivSteps((prev) =>
+                                        applyTypeChange(prev, 'Other', false, false, newStart, stepMembers, next.includes('Content'), next)
+                                      );
+                                    }
+                                  }}
+                                  className="sr-only"
+                                />
+                                {st === 'Edit' ? 'Editor' : st === 'Design' ? 'Designer' : st === 'Post' ? 'Publish' : st}
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[11px] text-slate-500">Select which steps apply; worker and deadline fields update below.</p>
+                      </div>
+                    )}
+
                     {workflowOptionsFor(normalizeWorkType(indivType)).length > 0 && (
                       <div>
                         <label htmlFor="indiv-workflow" className="text-xs font-bold text-slate-700 block mb-1">Workflow</label>
@@ -1916,7 +1960,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                             const fl = workflowFlags(wf);
                             if (newStart) {
                               setIndivSteps((prev) =>
-                                applyTypeChange(prev, norm, fl.needsScript, fl.needsShoot, newStart, stepMembers)
+                                applyTypeChange(prev, norm, fl.needsScript, fl.needsShoot, newStart, stepMembers, norm === 'Other' ? indivCustomStages.includes('Content') : fl.needsContent, norm === 'Other' ? indivCustomStages : undefined)
                               );
                             }
                           }}
@@ -2194,6 +2238,36 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                   <option value="Other">Other (Non-Postable)</option>
                 </select>
               </div>
+
+              {normalizeWorkType(rowType) === 'Other' && (
+                <div className="p-3 bg-white/70 rounded-xl border border-ui-line space-y-2">
+                  <span className="text-[11px] font-bold text-ui-ink block">Custom Workflow Steps</span>
+                  <div className="flex flex-wrap gap-2">
+                    {(['Content', 'Script', 'Shoot', 'Design', 'Edit', 'Post'] as StepKey[]).map((st) => {
+                      const checked = rowCustomStages.includes(st);
+                      return (
+                        <label key={st} className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer ${checked ? 'border-ui-ink bg-slate-900 text-white' : 'border-slate-200 bg-white text-slate-600'}`}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => {
+                              const order: StepKey[] = ['Content', 'Script', 'Shoot', 'Design', 'Edit', 'Post'];
+                              const next = checked
+                                ? rowCustomStages.filter((s) => s !== st)
+                                : order.filter((s) => s === st || rowCustomStages.includes(s));
+                              if (!next.length) return;
+                              setRowCustomStages(next);
+                              handleTypeOrTogglesChange(rowType, false, false, next);
+                            }}
+                            className="sr-only"
+                          />
+                          {st === 'Edit' ? 'Editor' : st === 'Design' ? 'Designer' : st === 'Post' ? 'Publish' : st}
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {isReel && (
                 <div className="p-3 bg-white/70 rounded-xl border border-ui-line space-y-2.5">

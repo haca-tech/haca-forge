@@ -91,10 +91,13 @@ function allStepsOf(type: string): StageKey[] {
   return getPipelineForContent({ contentType: type, needsScript: true, needsShoot: true, needsContent: true }).stages as StageKey[];
 }
 
+const CUSTOM_OTHER_STAGES: StageKey[] = ['Content', 'Script', 'Shoot', 'Design', 'Edit', 'Post'];
+const DEFAULT_OTHER_STAGES: StageKey[] = ['Content', 'Design'];
+
 /** Steps of a saved row as the Add Row form holds them. */
 function stepsFromRow(line: GridLine, people: GridPerson[]): StepLineState[] {
   const row = line.saved!;
-  const defs = getExpectedStepDefs(row.type, row.needsScript, row.needsShoot, row.needsContent !== false);
+  const defs = getExpectedStepDefs(row.type, row.needsScript, row.needsShoot, row.needsContent !== false, row.customStages);
   return row.stages.map((s) => {
     const id = row.ownerIds[s] || null;
     return {
@@ -186,8 +189,21 @@ export const PlanGridRowPanel: React.FC<Props> = ({
   const [changesError, setChangesError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<PlanRowSuggestions>({});
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const [customStages, setCustomStages] = useState<StageKey[]>(() =>
+    row?.customStages?.length ? row.customStages : d.customStages?.length ? d.customStages : DEFAULT_OTHER_STAGES
+  );
   const flags = flagsOf(form.workflow);
   const workflowChoices = workflowOptionsFor(form.type);
+
+  const toggleCustomStage = (stage: StageKey) => {
+    setCustomStages((prev) => {
+      const hasStage = prev.includes(stage);
+      const next = hasStage ? prev.filter((s) => s !== stage) : CUSTOM_OTHER_STAGES.filter((s) => s === stage || prev.includes(s));
+      if (!next.length) return prev;
+      setSteps((curr) => applyTypeChange(curr, form.type, false, false, form.postingDate, people, next.includes('Content'), next));
+      return next;
+    });
+  };
 
   // Owner suggestions from the same endpoint the Add Row form uses (POST .../autofill); unused steps are skipped.
   const suggest = async (type: string, postingDate: string, workflow: RowWorkflow | '') => {
@@ -221,7 +237,8 @@ export const PlanGridRowPanel: React.FC<Props> = ({
     setForm((f) => ({ ...f, type, workflow }));
     if (!type) return;
     const f = flagsOf(workflow);
-    setSteps((prev) => applyTypeChange(prev, type, f.needsScript, f.needsShoot, form.postingDate, people, f.needsContent));
+    const nextCustom = type === 'Other' ? customStages : undefined;
+    setSteps((prev) => applyTypeChange(prev, type, f.needsScript, f.needsShoot, form.postingDate, people, f.needsContent, nextCustom));
     suggest(type, form.postingDate, workflow);
   };
   const changeOwner = (stageKey: StageKey, ownerId: string) =>
@@ -266,6 +283,9 @@ export const PlanGridRowPanel: React.FC<Props> = ({
     (['brief', 'contentLink', 'remarks', 'programOrEvent', 'referenceLink', 'priority', 'sourceVideoLink'] as const).forEach((k) => {
       if (form[k] !== initial[k]) cells[k] = form[k];
     });
+    const initialCustom = row?.customStages?.length ? row.customStages : DEFAULT_OTHER_STAGES;
+    const customChanged = form.type === 'Other' && (customStages.join('|') !== initialCustom.join('|') || form.type !== initial.type || !row);
+    if (customChanged) cells.customStages = customStages;
     if (workflowChoices.length && (form.workflow !== initial.workflow || form.type !== initial.type || !row)) cells.workflow = form.workflow;
     // Steps: send what the user set; suggested owners and automatic deadlines are recalculated by the same rules on save.
     const deadlines: Partial<Record<StageKey, string>> = {};
@@ -306,7 +326,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
   // Never on a row the viewer added or submitted (another approver decides it).
   const reviewable = canReview && row?.rowStatus === 'submitted' && !row?.ownRow;
   const title = row?.topic || form.topic || 'New row';
-  const stagesNow: StageKey[] = form.type ? (getPipelineForContent({ contentType: form.type, ...flags }).stages as StageKey[]) : [];
+  const stagesNow: StageKey[] = form.type ? (getPipelineForContent({ contentType: form.type, ...flags, customStages: form.type === 'Other' ? customStages : undefined }).stages as StageKey[]) : [];
   const notNeeded = allStepsOf(form.type).filter((st) => !stagesNow.includes(st));
   const missing = steps.filter((s) => !s.ownerId || !s.dueDate).map((s) => `${STAGE_LABEL[s.stageKey]} ${!s.ownerId ? 'owner' : 'deadline'}`);
   const canSubmitRow = Boolean(onSubmitRow && editable && row && (row.rowStatus === 'draft' || row.rowStatus === 'changes_requested'));
@@ -497,6 +517,28 @@ export const PlanGridRowPanel: React.FC<Props> = ({
                   {workflowChoices.map((w) => <option key={w} value={w}>{ROW_WORKFLOW_LABELS[w]}</option>)}
                 </select>
               ), err('workflow'))}
+            {form.type === 'Other' && (
+              <div className="space-y-1.5">
+                <span className="block text-xs font-semibold text-ui-text">Custom workflow steps</span>
+                <div className="flex flex-wrap gap-2">
+                  {CUSTOM_OTHER_STAGES.map((st) => {
+                    const checked = customStages.includes(st);
+                    return (
+                      <label key={st} className={`inline-flex items-center gap-1.5 rounded-ui-control border px-2.5 py-1.5 text-xs font-medium cursor-pointer ${checked ? 'border-ui-ink bg-ui-surface-alt text-ui-ink' : 'border-ui-line text-ui-muted'}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={!editable}
+                          onChange={() => toggleCustomStage(st)}
+                          className="rounded border-ui-line text-ui-ink focus:ring-ui-ink"
+                        />
+                        {STAGE_LABEL[st]}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             {form.workflow === 'edit_only' &&
               field('row-source', 'Source video link (https link)', (
                 <input id="row-source" type="url" className="ui-input h-11 w-full" value={form.sourceVideoLink} readOnly={!editable} placeholder="https://drive.google.com/..." onChange={(e) => set('sourceVideoLink', e.target.value)} {...described('row-source', err('sourceVideoLink'))} />

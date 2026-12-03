@@ -49,22 +49,22 @@ export function calculateDueDateString(baseDateStr: string, offsetDays: number):
 }
 
 /** The steps a row has and their usual offsets from the posting date (STAGE_DUE_OFFSETS). */
-export function getExpectedStepDefs(type: string, needsScript: boolean, needsShoot: boolean, needsContent = true): { stageKey: StepKey; offset: number }[] {
-  const info = rowPipeline(normalizeWorkType(type || 'Reel'), { needsScript, needsShoot, needsContent });
+export function getExpectedStepDefs(type: string, needsScript: boolean, needsShoot: boolean, needsContent = true, customStages?: string[] | null): { stageKey: StepKey; offset: number }[] {
+  const info = rowPipeline(normalizeWorkType(type || 'Reel'), { needsScript, needsShoot, needsContent, customStages });
   const offsets = stageOffsetsFor(info);
   return (info.stages as StepKey[]).map((stageKey) => ({ stageKey, offset: offsets[stageKey] ?? 0 }));
 }
 
 /** Automatic deadlines for these flags and posting date: never before today (IST). */
-function autoDueKeys(type: string, needsScript: boolean, needsShoot: boolean, needsContent: boolean, postDate: string): Record<string, string> {
+function autoDueKeys(type: string, needsScript: boolean, needsShoot: boolean, needsContent: boolean, postDate: string, customStages?: string[] | null): Record<string, string> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(postDate || '')) return {};
-  return autoDeadlineKeys(postDate, rowPipeline(normalizeWorkType(type || 'Reel'), { needsScript, needsShoot, needsContent }), todayKey());
+  return autoDeadlineKeys(postDate, rowPipeline(normalizeWorkType(type || 'Reel'), { needsScript, needsShoot, needsContent, customStages }), todayKey());
 }
 
 /** Initial steps before the server's suggestions arrive (first person with the work preference). */
-export function buildDefaultSteps(type: string, needsScript: boolean, needsShoot: boolean, postDate: string, members: StepMember[], needsContent = true): StepLineState[] {
-  const due = autoDueKeys(type, needsScript, needsShoot, needsContent, postDate);
-  return getExpectedStepDefs(type, needsScript, needsShoot, needsContent).map((d) => {
+export function buildDefaultSteps(type: string, needsScript: boolean, needsShoot: boolean, postDate: string, members: StepMember[], needsContent = true, customStages?: string[] | null): StepLineState[] {
+  const due = autoDueKeys(type, needsScript, needsShoot, needsContent, postDate, customStages);
+  return getExpectedStepDefs(type, needsScript, needsShoot, needsContent, customStages).map((d) => {
     const best = members.find((m) => m.workPreferences?.includes(d.stageKey));
     return {
       stageKey: d.stageKey,
@@ -95,10 +95,10 @@ export function applyPostingDateChange(steps: StepLineState[], newDate: string):
 }
 
 /** Type or reel steps changed: keep what the user set for steps that remain, add new steps with defaults. */
-export function applyTypeChange(prev: StepLineState[], type: string, needsScript: boolean, needsShoot: boolean, postDate: string, members: StepMember[], needsContent = true): StepLineState[] {
+export function applyTypeChange(prev: StepLineState[], type: string, needsScript: boolean, needsShoot: boolean, postDate: string, members: StepMember[], needsContent = true, customStages?: string[] | null): StepLineState[] {
   const prevMap = new Map(prev.map((s) => [s.stageKey, s]));
-  const due = autoDueKeys(type, needsScript, needsShoot, needsContent, postDate);
-  return getExpectedStepDefs(type, needsScript, needsShoot, needsContent).map((d) => {
+  const due = autoDueKeys(type, needsScript, needsShoot, needsContent, postDate, customStages);
+  return getExpectedStepDefs(type, needsScript, needsShoot, needsContent, customStages).map((d) => {
     const existing = prevMap.get(d.stageKey);
     if (existing) {
       return {
@@ -107,7 +107,7 @@ export function applyTypeChange(prev: StepLineState[], type: string, needsScript
         dueDate: d.stageKey === 'Post' ? postDate : existing.dueDateSource === 'manual' ? existing.dueDate : due[d.stageKey] || calculateDueDateString(postDate, d.offset),
       };
     }
-    return buildDefaultSteps(type, needsScript, needsShoot, postDate, members, needsContent).find((s) => s.stageKey === d.stageKey)!;
+    return buildDefaultSteps(type, needsScript, needsShoot, postDate, members, needsContent, customStages).find((s) => s.stageKey === d.stageKey)!;
   });
 }
 
@@ -175,9 +175,10 @@ export function validateRowSteps({
     needsScript: steps.some((s) => s.stageKey === 'Script'),
     needsShoot,
     needsContent: steps.some((s) => s.stageKey === 'Content') || !steps.some((s) => s.stageKey === 'Design'),
+    ...(normType === 'Other' ? { customStages: steps.map((s) => s.stageKey) } : {}),
     sourceVideoLink,
     // Owners are left to the API owner rule here; a placeholder poster keeps the posting-owner rule quiet.
-    postingOwnerId: isPostableWorkType(normType) ? 'form' : null,
+    postingOwnerId: isPostableWorkType(normType) || steps.some((s) => s.stageKey === 'Post') ? 'form' : null,
     stagePlan: steps.filter((s) => s.dueDate).map((s) => ({ stageKey: s.stageKey, dueDate: s.dueDate, dueDateSource: s.dueDateSource })),
   };
   const ctx = { today: todayKey(), people: { form: { name: 'form' } }, ownable: { sm: { form: ['Post'] } }, calendar: 'sm' };

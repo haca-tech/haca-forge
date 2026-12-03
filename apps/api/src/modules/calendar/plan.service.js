@@ -422,11 +422,13 @@ export async function createPlan(data, user) {
       const needsShoot = r.needsShoot !== undefined ? Boolean(r.needsShoot) : isReel;
       // Static / Carousel Post: false = Design only (the individual-work form's workflow choice).
       const needsContent = r.needsContent !== false;
+      const customStages = normType === 'Other' && Array.isArray(r.customStages) && r.customStages.length ? r.customStages : undefined;
       const pipelineInfo = getPipelineForContent({
         contentType: normType,
         needsScript,
         needsShoot,
         needsContent,
+        ...(customStages ? { customStages } : {}),
       });
 
       const stagePlan = plannedStepsAsIstDays(r.stagePlan);
@@ -449,6 +451,7 @@ export async function createPlan(data, user) {
         needsScript,
         needsShoot,
         needsContent,
+        ...(customStages ? { customStages } : {}),
         sourceVideoLink: r.sourceVideoLink || '',
         stagePlan,
         contentLink: r.contentLink || '',
@@ -563,10 +566,13 @@ export async function addRowsToPlan(id, rows, user) {
         needsScript = false;
         needsShoot = false;
       }
+      const customStages = normType === 'Other' && Array.isArray(r.customStages) && r.customStages.length ? r.customStages : undefined;
       const pipelineInfo = getPipelineForContent({
         contentType: normType,
         needsScript,
         needsShoot,
+        needsContent: r.needsContent !== false,
+        customStages,
       });
       const derivedBrief =
         (r.brief && String(r.brief).trim()) ||
@@ -585,6 +591,7 @@ export async function addRowsToPlan(id, rows, user) {
         contentType: normType,
         needsScript,
         needsShoot,
+        ...(customStages ? { customStages } : {}),
         brief: derivedBrief,
         postingOwnerId,
       };
@@ -620,10 +627,15 @@ export async function addRowsToPlan(id, rows, user) {
       needsShoot = false;
     }
 
+    const customStages = normType === 'Other' && Array.isArray(r.customStages) && r.customStages.length ? r.customStages : undefined;
     const pipelineInfo = getPipelineForContent({
       contentType: normType,
       needsScript,
       needsShoot,
+      needsContent: r.needsContent !== false,
+      ...(customStages ? { customStages } : {}),
+      needsContent: r.needsContent !== false,
+      customStages,
     });
 
     const derivedBrief =
@@ -654,6 +666,8 @@ export async function addRowsToPlan(id, rows, user) {
       postingOwnerId,
       needsScript,
       needsShoot,
+      needsContent: r.needsContent !== false,
+      ...(customStages ? { customStages } : {}),
       sourceVideoLink: r.sourceVideoLink || '',
       stagePlan: plannedStepsAsIstDays(r.stagePlan),
       contentLink: r.contentLink || '',
@@ -781,12 +795,19 @@ export async function updateRow(planId, rowId, updates, user) {
     if (updates.type) piece.type = updates.type;
     if (updates.needsScript !== undefined) piece.needsScript = Boolean(updates.needsScript);
     if (updates.needsShoot !== undefined) piece.needsShoot = Boolean(updates.needsShoot);
+    if (updates.needsContent !== undefined) piece.needsContent = Boolean(updates.needsContent);
+    if (normType === 'Other' && Array.isArray(updates.customStages) && updates.customStages.length) {
+      piece.customStages = updates.customStages;
+    } else if (normType !== 'Other') {
+      piece.customStages = undefined;
+    }
 
     const pipelineInfo = getPipelineForContent({
       contentType: normType,
       needsScript: piece.needsScript,
       needsShoot: piece.needsShoot,
       needsContent: piece.needsContent,
+      customStages: piece.customStages,
     });
     piece.pipeline = pipelineInfo.pipeline;
     piece.hasPostStage = pipelineInfo.hasPostStage;
@@ -1229,6 +1250,7 @@ export async function prepareStagesForRow(piece) {
     needsScript: piece.needsScript,
     needsShoot: piece.needsShoot,
     needsContent: piece.needsContent,
+    customStages: piece.customStages,
   });
   const stages = pipelineInfo.stages;
   if (!stages || !stages.length) throw new StepsNotCreatedError(piece.topic, 'its content type has no workflow steps.');

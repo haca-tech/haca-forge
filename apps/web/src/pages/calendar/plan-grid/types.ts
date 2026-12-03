@@ -51,6 +51,8 @@ export interface GridRow {
   needsContent?: boolean;
   /** Row workflow read from the stored flags; null for types with a fixed step list. */
   workflow?: RowWorkflow | null;
+  /** Other only: explicit workflow steps chosen for this row. */
+  customStages?: StageKey[];
   contentDoneDate?: string;
   /** False once any of the row's steps has started; delete is then refused (409). */
   deletable?: boolean;
@@ -145,6 +147,7 @@ export interface RuleContext {
 export type GridCellInput = Partial<Record<PlanGridColumnKey, string>> & {
   typeExact?: boolean;
   deadlines?: Partial<Record<StageKey, string>>;
+  customStages?: StageKey[];
   [key: string]: unknown;
 };
 

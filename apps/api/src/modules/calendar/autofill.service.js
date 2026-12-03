@@ -54,6 +54,7 @@ export async function autofillRowPlan({
   needsScript = false,
   needsShoot = false,
   needsContent = true,
+  customStages = null,
   currentPlanRows = [],
   context = null,
   calendar = 'sm',
@@ -65,7 +66,7 @@ export async function autofillRowPlan({
   const normType = normalizeWorkType(type || 'Static Post');
   const today = todayKey(now);
   const postingKey = dateKeyOf(postingDate) || today;
-  const info = rowPipeline(normType, { needsScript, needsShoot, needsContent });
+  const info = rowPipeline(normType, { needsScript, needsShoot, needsContent, customStages });
   const due = autoDeadlineKeys(postingKey, info, today);
 
   // Preferences are read from the person (no preferences = every step the job role allows).
