@@ -30,6 +30,8 @@ export interface PendingRowEdit {
   /** The approver's request for changes on it. */
   comment: string | null;
   commentAt: string | null;
+  /** Bumped on every merge / resubmit; the decision sends it (stale: 409 EDIT_REQUEST_CHANGED). */
+  version?: number;
 }
 
 /** One row as returned by GET /api/calendar-plans/grid (see planGrid.service.js toGridRow). */
@@ -219,8 +221,11 @@ export function rowCanBeDeleted(row: GridRow | null | undefined, canEdit: boolea
 /** Shortest reason accepted for an edit request (the API checks it too: REASON_REQUIRED). */
 export const EDIT_REASON_MIN = 10;
 
+/** The part of a request the badge needs (grid rows, Plans tab rows, Tracker pieces). */
+export type PendingEditLike = { status: PendingRowEdit['status']; kind?: PendingRowEdit['kind'] };
+
 /** The badge for an approved row's open edit request, or null. */
-export function pendingEditBadge(row: GridRow | null | undefined): { tone: string; label: string } | null {
+export function pendingEditBadge(row: { pendingEdit?: PendingEditLike | null } | null | undefined): { tone: string; label: string } | null {
   const pe = row?.pendingEdit;
   if (!pe) return null;
   if (pe.status === 'changes_requested') return { tone: 'status-changes', label: 'Edit changes requested' };

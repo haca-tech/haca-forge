@@ -43,7 +43,11 @@ describe('Edit requests on approved plan rows', () => {
   let planId;
   const rows = {};
   const save = (who, rowsIn, extra = {}) => request(app).post('/api/calendar-plans/grid/rows').set(as(who)).send({ calendar: CAL, month: MONTH, planId, rows: rowsIn, ...extra });
-  const decide = (who, key, body) => request(app).post(`/api/calendar-plans/${planId}/rows/${rows[key]}/edit-request/decision`).set(as(who)).send(body);
+  // Sends the request version currently stored (what the approver sees), unless the test gives one.
+  const decide = async (who, key, body) => {
+    const requestVersion = body.requestVersion ?? (await ContentPiece.findById(rows[key]).lean())?.pendingEdit?.version ?? 1;
+    return request(app).post(`/api/calendar-plans/${planId}/rows/${rows[key]}/edit-request/decision`).set(as(who)).send({ ...body, requestVersion });
+  };
   const steps = async (key) => WorkItem.find({ contentPieceId: rows[key] }).sort({ stageOrder: 1 }).lean();
   const step = async (key, stageKey) => WorkItem.findOne({ contentPieceId: rows[key], stageKey }).lean();
   const piece = (key) => ContentPiece.findById(rows[key]).lean();
@@ -248,6 +252,34 @@ describe('Edit requests on approved plan rows', () => {
       expect((await piece('stale')).remarks).toBe('');
     });
 
+    it('a decision needs the request version; a stale version is 409 EDIT_REQUEST_CHANGED; every merge or resubmit bumps it', async () => {
+      const url = `/api/calendar-plans/${planId}/rows/${rows.race}/edit-request/decision`;
+      const first = await requestEdit('race', { remarks: 'first version' });
+      const v1 = first.body.data.request.version;
+      expect(first.body.data).toMatchObject({ editRequested: true });
+      // Missing version: refused by the schema.
+      expect((await request(app).post(url).set(as('head')).send({ action: 'approve' })).status).toBe(400);
+      // The SM Manager changes the request while the approver has v1 open.
+      const second = await requestEdit('race', { brief: 'second version' });
+      const v2 = second.body.data.request.version;
+      expect(v2).toBe(v1 + 1);
+      expect((await piece('race')).pendingEdit.cells).toMatchObject({ remarks: 'first version', brief: 'second version' });
+      const stale = await request(app).post(url).set(as('head')).send({ action: 'approve', requestVersion: v1 });
+      expect(stale.status).toBe(409);
+      expect(stale.body.error.code).toBe('EDIT_REQUEST_CHANGED');
+      expect((await request(app).post(url).set(as('head')).send({ action: 'request_changes', comment: 'x', requestVersion: v1 })).body.error.code).toBe('EDIT_REQUEST_CHANGED');
+      expect((await piece('race')).remarks).toBe('');
+      // A resubmit after changes requested bumps it again; a withdrawn version is never reused.
+      expect((await request(app).post(url).set(as('head')).send({ action: 'request_changes', comment: 'Shorter brief', requestVersion: v2 })).status).toBe(200);
+      const third = await requestEdit('race', { brief: 'third version' });
+      expect(third.body.data.request.version).toBe(v2 + 1);
+      expect((await request(app).delete(`/api/calendar-plans/${planId}/rows/${rows.race}/edit-request`).set(as('sm'))).status).toBe(200);
+      const fresh = await requestEdit('race', { remarks: 'after withdraw' });
+      expect(fresh.body.data.request.version).toBe(v2 + 2);
+      expect((await request(app).post(url).set(as('head')).send({ action: 'approve', requestVersion: v2 + 1 })).body.error.code).toBe('EDIT_REQUEST_CHANGED');
+      expect((await request(app).delete(`/api/calendar-plans/${planId}/rows/${rows.race}/edit-request`).set(as('sm'))).status).toBe(200);
+    });
+
     it('two approvals at once: exactly one applies', async () => {
       await requestEdit('race', { topic: 'EA race renamed' });
       const [a, b] = await Promise.all([decide('head', 'race', { action: 'approve' }), decide('admin', 'race', { action: 'approve' })]);
@@ -331,7 +363,7 @@ describe('Edit requests on approved plan rows', () => {
         expect(noReason.body.error.code).toBe('REASON_REQUIRED');
         const res = await cp('sm', path, { ...body, reason: REASON });
         expect(res.status, JSON.stringify(res.body)).toBe(202);
-        expect(res.body.data.editRequested).toBe(true);
+        expect(res.body.data).toMatchObject({ editRequested: true, request: { status: 'pending', reason: REASON } });
         expect(await snapshot('tracker')).toEqual(before);
         const pe = (await ContentPiece.findById(rows.tracker).lean()).pendingEdit;
         expect(pe.status).toBe('pending');
@@ -354,7 +386,7 @@ describe('Edit requests on approved plan rows', () => {
       expect((await request(app).post('/api/content-pieces/assign').set(as('head')).send(body)).status).toBe(403);
       const res = await request(app).post('/api/content-pieces/assign').set(as('sm')).send(body);
       expect(res.status).toBe(200);
-      expect(res.body.data[0].editRequested).toBe(true);
+      expect(res.body.data).toMatchObject({ editRequested: true, request: { status: 'pending' }, assigned: [] });
       expect(String((await step('tracker', 'Edit')).ownerId)).toBe(String(edit.ownerId));
       expect((await withdraw()).status).toBe(200);
     });
@@ -368,6 +400,28 @@ describe('Edit requests on approved plan rows', () => {
       expect(String((await step('tracker', 'Edit')).ownerId)).toBe(String(edit.ownerId));
     });
 
+    it('PATCH /api/work/:id on a standalone work item (no contentPieceId) keeps the previous behaviour', async () => {
+      const loose = await WorkItem.create({
+        title: 'EA Standalone task', workType: 'Reel', stageKey: 'Edit', status: 'In Progress', calendar: CAL, ownerId: people.editor3._id,
+        departmentId: people.sm._id, deadline: new Date('2032-07-15'), estimatedEffortHrs: 1, startedAt: new Date(),
+      });
+      try {
+        // The planner changes owner and deadline at once.
+        const sm = await request(app).patch(`/api/work/${loose._id}`).set(as('sm')).send({ ownerId: String(people.editor2._id), deadline: '2032-07-16' });
+        expect(sm.status, JSON.stringify(sm.body)).toBe(200);
+        const after = await WorkItem.findById(loose._id).lean();
+        expect(String(after.ownerId)).toBe(String(people.editor2._id));
+        expect(istDateKey(after.deadline)).toBe('2032-07-16');
+        // Admin too (the plan lock applies only to approved posts' steps).
+        expect((await request(app).patch(`/api/work/${loose._id}`).set(as('admin')).send({ deadline: '2032-07-17' })).status).toBe(200);
+        // The owner updates the deliverable link.
+        const owner = await request(app).patch(`/api/work/${loose._id}`).set(as('editor2')).send({ deliverableUrl: 'https://zoho.link/standalone-cut' });
+        expect(owner.status, JSON.stringify(owner.body)).toBe(200);
+      } finally {
+        await WorkItem.deleteOne({ _id: loose._id });
+      }
+    });
+
     it('team reassign: SM Manager → one request per post; approver and Admin → 403', async () => {
       const url = `/api/team/${people.editor2._id}/reassign`;
       const body = { targetPersonId: String(people.editor3._id) };
@@ -375,6 +429,7 @@ describe('Edit requests on approved plan rows', () => {
       expect((await request(app).post(url).set(as('sm')).send(body)).status).toBe(400);
       const res = await request(app).post(url).set(as('sm')).send({ ...body, reason: REASON });
       expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(res.body.data).toMatchObject({ editRequested: true, reassignedCount: 0 });
       expect(res.body.data.editRequests.map((r) => r.rowId)).toEqual([rows.team]);
       expect(String((await step('team', 'Edit')).ownerId)).toBe(String(people.editor2._id));
       expect((await piece('team')).pendingEdit.changes.map((c) => c.label)).toContain('Edit owner');
@@ -390,7 +445,7 @@ describe('Edit requests on approved plan rows', () => {
       expect(noReason.body.error.code).toBe('REASON_REQUIRED');
       const res = await request(app).delete(url).set(as('sm')).send({ reason: 'Campaign cancelled by the client' });
       expect(res.status).toBe(200);
-      expect(res.body.data.editRequested).toBe(true);
+      expect(res.body.data).toMatchObject({ editRequested: true, request: { kind: 'delete', status: 'pending' } });
       expect((await piece('del')).pendingEdit).toMatchObject({ kind: 'delete', status: 'pending' });
       expect((await steps('del')).length).toBe(4);
       expect((await decide('head', 'del', { action: 'approve' })).status).toBe(200);
@@ -420,18 +475,30 @@ describe('Edit requests on approved plan rows', () => {
       expect((await request(app).delete(`/api/calendar-plans/${planId}`).set(as('admin'))).status).toBe(403);
     });
 
-    it('moving a plan with approved rows: a request the current approver decides', async () => {
+    it('moving a plan with approved rows: a request the source calendar\'s approver decides; the target\'s approvers are told', async () => {
       const url = `/api/calendar-plans/${planId}/calendar`;
-      expect((await request(app).patch(url).set(as('head')).send({ calendar: 'sm', reason: REASON })).status).toBe(403);
-      expect((await request(app).patch(url).set(as('admin')).send({ calendar: 'sm', reason: REASON })).status).toBe(403);
-      expect((await request(app).patch(url).set(as('sm')).send({ calendar: 'sm' })).status).toBe(400);
-      const res = await request(app).patch(url).set(as('sm')).send({ calendar: 'sm', reason: 'This plan belongs to the main calendar' });
+      expect((await request(app).patch(url).set(as('head')).send({ calendar: 'ads', reason: REASON })).status).toBe(403);
+      expect((await request(app).patch(url).set(as('admin')).send({ calendar: 'ads', reason: REASON })).status).toBe(403);
+      expect((await request(app).patch(url).set(as('sm')).send({ calendar: 'ads' })).status).toBe(400);
+      const res = await request(app).patch(url).set(as('sm')).send({ calendar: 'ads', reason: 'This campaign belongs to Ads' });
       expect(res.status).toBe(200);
-      expect(res.body.data.editRequested).toBe(true);
+      expect(res.body.data).toMatchObject({ editRequested: true, request: { status: 'pending', calendar: 'ads' } });
+      const v = res.body.data.request.version;
       expect((await CalendarPlan.findById(planId).lean()).calendar).toBe(CAL);
-      const dec = (body) => request(app).post(`/api/calendar-plans/${planId}/move-request/decision`).set(as('head')).send(body);
-      expect((await dec({ action: 'request_changes' })).status).toBe(400);
-      expect((await dec({ action: 'request_changes', comment: 'Not this month.' })).status).toBe(200);
+      // Target calendar (Ads): the Marketing Growth Manager is told, for information only.
+      const info = await noticesFor('growth', 'plan_move_requested');
+      expect(info.length).toBe(1);
+      expect(info[0].message).toMatch(/Its current approver decides/);
+      expect((await noticesFor('head', 'plan_move_requested')).length).toBe(0);
+      const dec = (who, body) => request(app).post(`/api/calendar-plans/${planId}/move-request/decision`).set(as(who)).send(body);
+      // The target calendar's approver does not decide.
+      const wrong = await dec('growth', { action: 'approve', requestVersion: v });
+      expect(wrong.status).toBe(403);
+      expect(wrong.body.error.code).toBe('WRONG_CALENDAR');
+      expect((await dec('head', { action: 'approve' })).status).toBe(400);
+      expect((await dec('head', { action: 'request_changes', requestVersion: v })).status).toBe(400);
+      expect((await dec('head', { action: 'request_changes', comment: 'Not this month.', requestVersion: v + 1 })).body.error.code).toBe('EDIT_REQUEST_CHANGED');
+      expect((await dec('head', { action: 'request_changes', comment: 'Not this month.', requestVersion: v })).status).toBe(200);
       expect((await CalendarPlan.findById(planId).lean()).pendingMove).toMatchObject({ status: 'changes_requested', comment: 'Not this month.' });
       expect((await request(app).delete(`/api/calendar-plans/${planId}/move-request`).set(as('sm'))).status).toBe(200);
       expect((await CalendarPlan.findById(planId).lean()).pendingMove).toBeNull();

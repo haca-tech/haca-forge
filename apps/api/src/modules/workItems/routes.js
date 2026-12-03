@@ -55,6 +55,9 @@ router.post(
 
 router.delete('/:id', requirePermission('work.create'), workItemController.deleteWorkItem);
 
+// Admin emergency reassign of a started step (reason required; emergencyReassign.service.js).
+router.post('/:id/emergency-reassign', requirePermission('user.manage'), workItemController.emergencyReassign);
+
 // Pause with lead approval (rules in pause.service.js: owner requests and cancels; the step's lead decides;
 // the owner, the lead or admin resumes).
 router.post('/:id/pause-request', workItemController.requestPause);

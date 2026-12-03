@@ -1108,6 +1108,8 @@ export async function reassignSteps(sourcePersonId, { targetPersonId, workItemId
   return {
     reassignedCount: result.modifiedCount,
     // Approved posts: edit requests sent to the approver, steps kept (started), requests refused.
+    editRequested: requested.length > 0,
+    request: requested[0] || null,
     editRequests: requested,
     keptStarted: kept.map((s) => String(s._id)),
     failedRequests: failed,

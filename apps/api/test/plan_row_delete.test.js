@@ -79,7 +79,7 @@ describe('Delete a plan row', () => {
     expect(asked.status).toBe(200);
     expect(asked.body.data.editRequested).toBe(true);
     expect(await state(piece)).toMatchObject({ piece: true });
-    return request(app).post(`/api/calendar-plans/${plan._id}/rows/${piece._id}/edit-request/decision`).set(as('admin')).send({ action: 'approve' });
+    return request(app).post(`/api/calendar-plans/${plan._id}/rows/${piece._id}/edit-request/decision`).set(as('admin')).send({ action: 'approve', requestVersion: asked.body.data.request.version });
   };
   const state = async (piece) => ({
     piece: Boolean(await ContentPiece.exists({ _id: piece._id })),

@@ -98,7 +98,8 @@ describe('PG-3 plan grid review and roles', () => {
       .set(as('head'))
       .send({ calendar: CAL, month: MONTH, planId, reason: 'checked by the head', rows: [{ rowId: rowA, cells: { remarks: 'checked by head' } }] });
     expect(headEdit.status).toBe(403);
-    const ok = await request(app).post(`/api/calendar-plans/${planId}/rows/${rowA}/edit-request/decision`).set(as('head')).send({ action: 'approve' });
+    const requestVersion = (await ContentPiece.findById(rowA).lean()).pendingEdit.version;
+    const ok = await request(app).post(`/api/calendar-plans/${planId}/rows/${rowA}/edit-request/decision`).set(as('head')).send({ action: 'approve', requestVersion });
     expect(ok.status).toBe(200);
     expect(await ContentPiece.findById(rowA).lean()).toMatchObject({ rowStatus: 'approved', remarks: 'try', topic: 'PG3 Approved post v2', pendingEdit: null });
     const steps = await WorkItem.find({ contentPieceId: rowA }).lean();

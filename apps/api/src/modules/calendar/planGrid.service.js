@@ -1024,7 +1024,12 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly', appl
     }
   }
 
+  const requests = results.filter((r) => r.status === 'edit_requested').map((r) => r.editRequest);
   return {
+    // A change to an approved row was stored as a request (not applied): the first one, and all.
+    editRequested: requests.length > 0,
+    request: requests[0] || null,
+    requests,
     calendar,
     month,
     dryRun: Boolean(body.dryRun),

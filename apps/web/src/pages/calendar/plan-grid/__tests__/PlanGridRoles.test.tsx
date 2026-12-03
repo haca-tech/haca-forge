@@ -33,12 +33,14 @@ vi.mock('../../../../lib/api', async () => {
       if (url.startsWith('/api/calendar-plans/plan1') && method === 'GET') return { data: { ...approvalPlans[0], rows: [] } };
       if (url.endsWith('/autofill')) return { data: { stages: [] } };
       if (url.endsWith('/review')) return reviewResponse;
+      if (url.includes('/edit-request/decision') && decisionError) throw new ApiError(decisionError.message, decisionError.code);
       return { data: {} };
     }),
   };
 });
 
 let approvalPlans: any[] = [];
+let decisionError: { message: string; code: string } | null = null;
 let reviewResponse: any = { data: {} };
 const monthlyApprovalPlans = [
   { _id: 'plan1', code: 'PLAN-2031-11-001', title: 'SM November 2031', kind: 'monthly', calendar: 'sm', periodStart: '2031-11-01T00:00:00.000Z', periodEnd: '2031-11-30T23:59:59.999Z', status: 'Submitted', createdAt: '2031-10-01T00:00:00.000Z', rowCount: 2, submittedRowCount: 1, approvedRowCount: 0 },
@@ -191,13 +193,27 @@ describe('Marketing Head review in the grid', () => {
   });
 
   it('the approver approves an edit request', async () => {
-    const pendingEdit = { status: 'pending' as const, kind: 'edit' as const, reason: 'Client moved the shoot', requestedAt: null, requestedById: 'sm1', requestedByName: 'Sam SM', changes: [], comment: null, commentAt: null };
+    const pendingEdit = { status: 'pending' as const, kind: 'edit' as const, reason: 'Client moved the shoot', requestedAt: null, requestedById: 'sm1', requestedByName: 'Sam SM', changes: [], comment: null, commentAt: null, version: 3 };
     await show({ rows: [{ ...base, rowId: 'r3', topic: 'Approved reel', rowStatus: 'approved', editable: true, pendingEdit }], permissions: { canEdit: false, canReview: true, readOnly: false }, people });
     fireEvent.click(screen.getByRole('button', { name: 'Row details: Approved reel' }));
     const panel = await screen.findByRole('dialog', { name: 'Approved reel' });
     fireEvent.click(within(panel).getByRole('button', { name: 'Approve edit' }));
     await waitFor(() => expect(calls.filter((c) => c.url.includes('/edit-request/decision'))).toHaveLength(1));
-    expect(calls.find((c) => c.url.includes('/edit-request/decision'))!.body).toEqual({ action: 'approve' });
+    // The decision names the request version the approver saw.
+    expect(calls.find((c) => c.url.includes('/edit-request/decision'))!.body).toEqual({ action: 'approve', requestVersion: 3 });
+  });
+
+  it('a request changed after the approver opened it: 409 EDIT_REQUEST_CHANGED reloads it and says to review again', async () => {
+    const pendingEdit = { status: 'pending' as const, kind: 'edit' as const, reason: 'Client moved the shoot', requestedAt: null, requestedById: 'sm1', requestedByName: 'Sam SM', changes: [], comment: null, commentAt: null, version: 3 };
+    decisionError = { message: 'This request was updated after you opened it. Review it again.', code: 'EDIT_REQUEST_CHANGED' };
+    await show({ rows: [{ ...base, rowId: 'r3', topic: 'Approved reel', rowStatus: 'approved', editable: true, pendingEdit }], permissions: { canEdit: false, canReview: true, readOnly: false }, people });
+    const loadsBefore = calls.filter((c) => c.url.startsWith('/api/calendar-plans/grid?')).length;
+    fireEvent.click(screen.getByRole('button', { name: 'Row details: Approved reel' }));
+    const panel = await screen.findByRole('dialog', { name: 'Approved reel' });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Approve edit' }));
+    expect(await screen.findAllByText('This request was updated, review it again.')).not.toHaveLength(0);
+    expect(calls.filter((c) => c.url.startsWith('/api/calendar-plans/grid?')).length).toBeGreaterThan(loadsBefore);
+    decisionError = null;
   });
 
   it('the SM Manager edits an approved row by request: reason required, then sent with the change', async () => {

@@ -2167,6 +2167,16 @@ export type PlanRowSuggestions = z.infer<typeof planRowSuggestionsSchema>;
  * suggested values) or on the whole plan (request_changes_all: every submitted row, one
  * message). The old "reject" action is retired and fails validation (400).
  */
+/**
+ * An approver's decision on an edit request (approved row) or a plan move request.
+ * requestVersion: the request version the approver saw; a newer one is 409 EDIT_REQUEST_CHANGED.
+ */
+export const editRequestDecisionSchema = z.object({
+  action: z.enum(["approve", "request_changes"]),
+  comment: z.string().optional(),
+  requestVersion: z.number().int().min(1),
+});
+
 export const calendarPlanReviewSchema = z.object({
   action: z.enum(["approve_all", "approve_selected", "request_changes", "request_changes_all"]),
   approvedRowIds: z.array(z.string()).optional().default([]),
@@ -3216,6 +3226,8 @@ export interface WorkRound {
   submittedAt?: string | Date | null;
   decisionAt?: string | Date | null;
   decision?: "approved" | "changes_requested" | null;
+  /** Closed without a submission: the step was reassigned (emergency reassign) during this round. */
+  endedAt?: string | Date | null;
   intervals?: WorkInterval[];
 }
 
@@ -3479,8 +3491,11 @@ export function calculateIndividualWorkMeasures(
       hasAnyValidRound = true;
 
       const rStart = new Date(round.startedAt);
+      // endedAt: a round closed without a submission (the step was reassigned in an emergency).
       const rEnd = round.submittedAt
         ? new Date(round.submittedAt)
+        : round.endedAt
+        ? new Date(round.endedAt)
         : (item.status === 'Approved' || item.status === 'Published') && item.approvedAt
         ? new Date(item.approvedAt)
         : new Date(now);

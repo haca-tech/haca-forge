@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { toast, resetUiFeedback } from '../../../lib/uiFeedback';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { TeamDirectoryPage } from '../TeamDirectoryPage';
 import { WorkerProfilePage } from '../WorkerProfilePage';
@@ -214,5 +215,48 @@ describe('Team Directory and Worker Profile Frontend Suite', () => {
       expect(screen.queryByText('writer1@demo.haca.local')).not.toBeInTheDocument();
       expect(screen.queryByText('Reassign Steps')).not.toBeInTheDocument();
     });
+
+    // Team reassign: one message per outcome (moved now = success; sent for approval = info).
+    const outcomes: [string, Record<string, unknown>, { success?: RegExp; info?: RegExp[] }][] = [
+      ['only moved now', { reassignedCount: 2, editRequested: false, editRequests: [], keptStarted: [] }, { success: /^2 steps moved now\.$/ }],
+      ['only sent for approval', { reassignedCount: 0, editRequested: true, editRequests: [{ rowId: 'r1' }], keptStarted: [] }, { info: [/^Sent to the approver for approval: 1 approved post/] }],
+      ['both, with started steps kept', { reassignedCount: 1, editRequested: true, editRequests: [{ rowId: 'r1' }, { rowId: 'r2' }], keptStarted: ['w9'] }, { success: /^1 step moved now\.$/, info: [/^Sent to the approver for approval: 2 approved posts/, /^1 started step stays with the current owner\.$/] }],
+    ];
+    for (const [label, answer, expected] of outcomes) {
+      it(`team reassign, ${label}: one message per outcome`, async () => {
+        resetUiFeedback();
+        const success = vi.spyOn(toast, 'success');
+        const info = vi.spyOn(toast, 'info');
+        (authContext.useAuth as any).mockReturnValue({ user: { _id: 'sm-1', role: 'sm_manager', name: 'SM' } });
+        (apiModule.apiFetch as any).mockImplementation((url: string, opts?: any) => {
+          if (url.includes('/overview')) return Promise.resolve({ success: true, data: { rightNow: [], nextUp: [], loadTrend: [] } });
+          if (url.startsWith('/api/team?')) return Promise.resolve({ success: true, data: { items: [{ _id: 'user-2', name: 'Second Writer', role: 'executive', status: 'active' }] } });
+          if (url.endsWith('/reassign') && opts?.method === 'POST') return Promise.resolve({ success: true, data: answer });
+          return Promise.resolve({ success: true, data: mockWorkerProfile });
+        });
+        render(
+          <MemoryRouter initialEntries={['/team/user-1']}>
+            <Routes>
+              <Route path="/team/:id" element={<WorkerProfilePage />} />
+            </Routes>
+          </MemoryRouter>
+        );
+        fireEvent.click(await screen.findByRole('button', { name: 'Reassign Steps' }));
+        const modal = await screen.findByRole('dialog', { name: 'Reassign Steps' });
+        await waitFor(() => expect(within(modal).getAllByRole('option').length).toBeGreaterThan(1));
+        fireEvent.change(within(modal).getByRole('combobox'), { target: { value: 'user-2' } });
+        fireEvent.click(within(modal).getByRole('button', { name: 'Confirm Reassign' }));
+        const ask = await screen.findByRole('dialog', { name: 'Reason for moving these steps' });
+        fireEvent.change(within(ask).getByRole('textbox'), { target: { value: 'Writer is on leave this week' } });
+        fireEvent.click(within(ask).getByRole('button', { name: 'Continue' }));
+        await waitFor(() => expect(success.mock.calls.length + info.mock.calls.length).toBe((expected.success ? 1 : 0) + (expected.info?.length || 0)));
+        if (expected.success) expect(String(success.mock.calls[0][0])).toMatch(expected.success);
+        else expect(success).not.toHaveBeenCalled();
+        (expected.info || []).forEach((re, i) => expect(String(info.mock.calls[i][0])).toMatch(re));
+        if (!expected.info) expect(info).not.toHaveBeenCalled();
+        success.mockRestore();
+        info.mockRestore();
+      });
+    }
   });
 });

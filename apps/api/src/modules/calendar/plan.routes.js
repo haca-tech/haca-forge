@@ -6,6 +6,7 @@ import { validate } from '../../middleware/validate.js';
 import {
   calendarPlanCreateSchema,
   calendarPlanReviewSchema,
+  editRequestDecisionSchema,
   isWorker,
 } from '@mmp/shared';
 import * as planController from './plan.controller.js';
@@ -102,7 +103,7 @@ router.patch(
 );
 
 // The current calendar's approver decides a move request; the SM Manager withdraws it.
-router.post('/:id/move-request/decision', requirePermission('calendar.approve'), planController.decidePlanMove);
+router.post('/:id/move-request/decision', requirePermission('calendar.approve'), validate(editRequestDecisionSchema), planController.decidePlanMove);
 router.delete('/:id/move-request', requirePermission('calendar.plan'), planController.withdrawPlanMove);
 
 router.patch(
@@ -132,7 +133,7 @@ router.patch(
 
 // Edit requests on approved rows: the calendar's approver approves or requests changes (comment
 // required); the SM Manager withdraws. Resubmitting is another PATCH / grid save with a reason.
-router.post('/:id/rows/:rowId/edit-request/decision', requirePermission('calendar.approve'), planController.decideRowEdit);
+router.post('/:id/rows/:rowId/edit-request/decision', requirePermission('calendar.approve'), validate(editRequestDecisionSchema), planController.decideRowEdit);
 router.delete('/:id/rows/:rowId/edit-request', requirePermission('calendar.plan'), planController.withdrawRowEdit);
 
 // SM Manager only (service). An approved row: a delete request with a reason.

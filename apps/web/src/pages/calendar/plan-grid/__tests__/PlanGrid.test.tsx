@@ -12,6 +12,8 @@ let gridResponse: GridData;
 let saveHandler: (body: any) => any;
 let autofillHandler: (body: any) => any = () => ({ stages: [] });
 let workloadPeople: any[] = [];
+// What DELETE /rows/:rowId answers (editRequested for an approved row).
+let deleteAnswer: Record<string, unknown> = { editRequested: false };
 
 vi.mock('../../../../lib/api', async () => {
   class ApiError extends Error {
@@ -35,6 +37,7 @@ vi.mock('../../../../lib/api', async () => {
       }
       if (url.startsWith('/api/calendar-plans/working-copy')) return { data: method === 'GET' ? null : { version: 1, fileName: '', planId: null, rows: body?.rows || [] } };
       if (url === '/api/workload') return { data: { bands: { available: 0, busy: 0, over: 0 }, people: workloadPeople, jobRoles: [], canEditLimit: true } };
+      if (method === 'DELETE' && /\/rows\/[^/]+$/.test(url)) return { data: deleteAnswer };
       return { data: {} };
     }),
   };
@@ -471,6 +474,9 @@ describe('Grid basics kept from PG-2', () => {
 
 describe('Delete a row', () => {
   const deleteCalls = () => calls.filter((c) => c.method === 'DELETE');
+  beforeEach(() => {
+    deleteAnswer = { editRequested: false };
+  });
 
   it('each deletable row has a delete action; an approved row asks for a reason and sends a delete request', async () => {
     await renderGrid({ rows: [reel, { ...approvedRow, deletable: true }] });
@@ -481,10 +487,24 @@ describe('Delete a row', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send delete request' }));
     expect(await within(dialog).findByText(/Give a reason of at least 10 characters/)).toBeInTheDocument();
     expect(deleteCalls()).toHaveLength(0);
+    deleteAnswer = { editRequested: true, request: { status: 'pending', kind: 'delete' } };
     fireEvent.change(within(dialog).getByLabelText(/Reason/), { target: { value: 'The campaign was cancelled' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send delete request' }));
     await waitFor(() => expect(deleteCalls()).toHaveLength(1));
     expect(deleteCalls()[0]).toMatchObject({ url: '/api/calendar-plans/plan1/rows/r3', body: { reason: 'The campaign was cancelled' } });
+    // A request is not a success: the info notice says it went to the approver.
+    expect(await screen.findByText(/Sent to the approver for approval: deleting "Approved reel"/)).toBeInTheDocument();
+    expect(screen.queryByText('"Approved reel" deleted.')).not.toBeInTheDocument();
+  });
+
+  it('a draft row deleted at once: the success notice says it was deleted', async () => {
+    await renderGrid({ rows: [reel] });
+    fireEvent.click(screen.getByRole('button', { name: 'Delete row: Founder reel' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete this row?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete row' }));
+    await waitFor(() => expect(deleteCalls()).toHaveLength(1));
+    expect(await screen.findByText('"Founder reel" deleted.')).toBeInTheDocument();
+    expect(screen.queryByText(/Sent to the approver for approval/)).not.toBeInTheDocument();
   });
 
   it('cancel deletes nothing', async () => {

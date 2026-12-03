@@ -148,11 +148,15 @@ const contentPieceSchema = new mongoose.Schema(
           commentById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
           commentAt: { type: Date, default: null },
           claimedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
+          // Bumped on every merge / resubmit; the approver's decision names the version it saw.
+          version: { type: Number, default: 1 },
         },
         { _id: false }
       ),
       default: null,
     },
+    // Last edit request version used on this row (never reused, even after a withdraw).
+    editRequestSeq: { type: Number, default: 0 },
     stagePlan: [
       {
         stageKey: {

@@ -35,11 +35,15 @@ const calendarPlanSchema = new mongoose.Schema(
           comment: { type: String, trim: true, default: null },
           commentById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
           commentAt: { type: Date, default: null },
+          // Bumped on every resubmit; the approver's decision names the version it saw.
+          version: { type: Number, default: 1 },
         },
         { _id: false }
       ),
       default: null,
     },
+    // Last move request version used on this plan (never reused).
+    moveRequestSeq: { type: Number, default: 0 },
     kind: {
       type: String,
       enum: CALENDAR_PLAN_KINDS,

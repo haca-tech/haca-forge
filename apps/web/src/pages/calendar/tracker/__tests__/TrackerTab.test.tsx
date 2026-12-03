@@ -5,10 +5,13 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { TrackerTab } from '../../TrackerTab';
 import * as authContext from '../../../../context/AuthContext';
+import { toast, resetUiFeedback } from '../../../../lib/uiFeedback';
 
 vi.mock('../../../../context/AuthContext', () => ({ useAuth: vi.fn() }));
 
 const calls: string[] = [];
+// What a Tracker write (reschedule, skip, assign) answers in a test.
+let writeResponse: Record<string, unknown> = {};
 const st = (stageKey: string, order: number, over: Record<string, unknown> = {}) => ({
   _id: `${stageKey}-${order}-${Math.random()}`, stageKey, stageOrder: order, status: 'Not Started', dueDate: '2026-11-20T00:00:00.000Z', isLocked: order > 1, isSkipped: false, revisions: 0, ...over,
 });
@@ -16,7 +19,8 @@ const PIECES = [
   {
     _id: 'p1', topic: 'Founder story', postingDate: '2026-11-20T00:00:00.000Z', contentType: 'Reel', workflowLabel: 'Reel · Full', calendar: 'sm', priority: 'Urgent',
     needsScript: true, needsShoot: true, pipeline: 'reel_a', rowStatus: 'approved', planId: { _id: 'pl', code: 'PLAN-2026-11-001', title: 'Nov' },
-    stages: [st('Script', 1, { status: 'Approved' }), st('Shoot', 2, { status: 'In Progress', isLocked: false, ownerId: { _id: 'u1', name: 'Ravi Shooter' } }), st('Edit', 3), st('Post', 4)],
+    stages: [st('Script', 1, { status: 'Approved' }), st('Shoot', 2, { status: 'In Progress', isLocked: false, ownerId: { _id: 'u1', name: 'Ravi Shooter' } }), st('Edit', 3, { isLocked: false }), st('Post', 4)],
+    pendingEdit: { status: 'pending', kind: 'edit' },
     hasOverdue: true, hasBlocked: false, hasNeedsOwner: false, hasWaitingApproval: false, turnaroundDays: null, waitingFormatted: '1d 1h', workTimeFormatted: '—', approvalWaitFormatted: '—', lateByFormatted: '1d', remarks: 'Shoot on Tuesday',
   },
   {
@@ -34,6 +38,7 @@ const PIECES = [
 vi.mock('../../../../lib/api', () => ({
   apiFetch: vi.fn(async (url: string) => {
     calls.push(url);
+    if (/\/(reschedule|skip)$/.test(url) || url === '/api/content-pieces/assign') return { data: writeResponse };
     if (url === '/api/content-pieces/recommend-owners') return { data: RECS };
     if (url.startsWith('/api/content-pieces')) return { data: PIECES };
     return { data: [] };
@@ -166,4 +171,85 @@ describe('Content Flow Tracker', () => {
     expect(screen.queryByRole('button', { name: /^Change publish date:/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^More actions:/ })).not.toBeInTheDocument();
   });
+});
+
+describe('Tracker actions on approved posts: a reason first; a request is not a success', () => {
+  let info: ReturnType<typeof vi.spyOn>;
+  let success: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    resetUiFeedback();
+    writeResponse = {};
+    info = vi.spyOn(toast, 'info');
+    success = vi.spyOn(toast, 'success');
+  });
+  const giveReason = async (title: string) => {
+    const dlg = await screen.findByRole('dialog', { name: title });
+    fireEvent.change(within(dlg).getByRole('textbox'), { target: { value: 'The client moved the launch' } });
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Send for approval' }));
+  };
+
+  it('shows the same pending badge as the grid after a refetch', async () => {
+    show('/calendar?tab=tracker');
+    await waitFor(() => expect(titles()).toHaveLength(2));
+    const row = screen.getAllByTestId('tracker-row')[0];
+    expect(within(row).getByTestId('pending-edit-badge')).toHaveTextContent('Edit waiting for approval');
+    expect(within(screen.getAllByTestId('tracker-row')[1]).queryByTestId('pending-edit-badge')).not.toBeInTheDocument();
+  });
+
+  for (const requested of [true, false]) {
+    const outcome = requested ? 'request → info message' : 'applied → success message';
+
+    it(`reschedule: ${outcome}`, async () => {
+      writeResponse = { editRequested: requested };
+      show('/calendar?tab=tracker');
+      await waitFor(() => expect(titles()).toHaveLength(2));
+      fireEvent.click(screen.getByRole('button', { name: 'Change publish date: Founder story' }));
+      const dlg = await screen.findByRole('dialog', { name: 'Change publish date' });
+      fireEvent.change(dlg.querySelector('input[type="date"]')!, { target: { value: '2026-11-25' } });
+      fireEvent.click(within(dlg).getByRole('button', { name: 'Update Date' }));
+      await giveReason('Reason for the new publish date');
+      await waitFor(() => expect(calls.some((u) => u.endsWith('/p1/reschedule'))).toBe(true));
+      if (requested) {
+        await waitFor(() => expect(info).toHaveBeenCalledWith(expect.stringContaining('Sent to the approver for approval')));
+        expect(success).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() => expect(success).toHaveBeenCalledWith('Publish date changed.'));
+        expect(info).not.toHaveBeenCalled();
+      }
+    });
+
+    it(`skip a step: ${outcome}`, async () => {
+      writeResponse = { editRequested: requested };
+      show('/calendar?tab=tracker');
+      await waitFor(() => expect(titles()).toHaveLength(2));
+      fireEvent.click(screen.getByRole('button', { name: 'More actions: Founder story' }));
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Skip Edit step' }));
+      await giveReason('Reason to skip this step');
+      if (requested) {
+        await waitFor(() => expect(info).toHaveBeenCalledWith(expect.stringContaining('Sent to the approver for approval')));
+        expect(success).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() => expect(success).toHaveBeenCalledWith('Step skipped.'));
+        expect(info).not.toHaveBeenCalled();
+      }
+    });
+
+    it(`assign owners: ${outcome}`, async () => {
+      writeResponse = requested ? { editRequested: true, assigned: [], requests: [{}] } : { editRequested: false, assigned: [{}], requests: [] };
+      show('/calendar?tab=tracker');
+      await waitFor(() => expect(titles()).toHaveLength(2));
+      fireEvent.click(screen.getByRole('button', { name: /^Assign owners: Campus walk cutdown/ }));
+      await waitFor(() => expect(screen.getAllByRole('combobox', { name: 'Assign owner' })).toHaveLength(2));
+      fireEvent.change(screen.getAllByRole('combobox', { name: 'Assign owner' })[0], { target: { value: 'u5' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Save Stage Assignments' }));
+      await giveReason('Reason for these owner changes');
+      if (requested) {
+        await waitFor(() => expect(info).toHaveBeenCalledWith(expect.stringContaining('Sent to the approver for approval')));
+        expect(success).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() => expect(success).toHaveBeenCalledWith('1 owner assigned.'));
+        expect(info).not.toHaveBeenCalled();
+      }
+    });
+  }
 });

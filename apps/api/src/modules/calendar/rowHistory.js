@@ -18,6 +18,8 @@ export const ROW_HISTORY_ACTIONS = [
   'row.edit_changes_requested',
   'row.edit_approved',
   'row.edit_withdrawn',
+  // Admin moved a started step to another owner (workItems/emergencyReassign.service.js).
+  'row.emergency_reassign',
 ];
 
 export function logRowHistory(rowId, actor, action, metadata = {}) {

@@ -94,7 +94,7 @@ export async function reschedulePiece(req, res, next) {
       { postingDate, shiftUnstartedStages },
       req.user
     );
-    res.json({ data: piece });
+    res.json({ data: { ...piece.toObject(), editRequested: false } });
   } catch (err) {
     next(err);
   }
@@ -114,7 +114,7 @@ export async function skipStage(req, res, next) {
       isSkipped !== false,
       req.user
     );
-    res.json({ data: stage });
+    res.json({ data: { ...stage.toObject(), editRequested: false } });
   } catch (err) {
     next(err);
   }
@@ -134,7 +134,7 @@ export async function reassignStage(req, res, next) {
       { stageKey, newOwnerId, overrideReason },
       req.user
     );
-    res.json({ success: true, data: stage });
+    res.json({ success: true, data: { ...stage.toObject(), editRequested: false } });
   } catch (err) {
     next(err);
   }
@@ -153,7 +153,7 @@ export async function changeDeadline(req, res, next) {
       { stageKey, newDeadline },
       req.user
     );
-    res.json({ success: true, data: stage });
+    res.json({ success: true, data: { ...stage.toObject(), editRequested: false } });
   } catch (err) {
     next(err);
   }

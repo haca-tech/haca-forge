@@ -2,6 +2,7 @@ import * as workItemService from './service.js';
 import * as pauseService from './pause.service.js';
 import * as helpService from './help.service.js';
 import * as transitionService from './transition.service.js';
+import { emergencyReassign as emergencyReassignStep } from './emergencyReassign.service.js';
 import { applyWorkItemViewerRules } from './viewerRules.js';
 
 export async function createWorkItem(req, res, next) {
@@ -135,3 +136,12 @@ export const listHelpRequests = wrap((req) => helpService.listHelpRequests(req.p
 export const createHelpRequest = wrap((req) => helpService.createHelpRequest(req.params.id, req.body, req.user), 201);
 export const replyToHelpRequest = wrap((req) => helpService.replyToHelpRequest(req.params.id, req.params.helpId, req.body, req.user));
 export const resolveHelpRequest = wrap((req) => helpService.resolveHelpRequest(req.params.id, req.params.helpId, req.user));
+
+/** Admin: move a started step to another owner (reason required). */
+export async function emergencyReassign(req, res, next) {
+  try {
+    res.json({ success: true, data: await emergencyReassignStep(req.params.id, req.body || {}, req.user) });
+  } catch (err) {
+    next(err);
+  }
+}

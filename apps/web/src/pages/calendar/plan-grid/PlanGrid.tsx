@@ -24,6 +24,8 @@ import { statusClass, statusTone } from '../../../lib/statusTone';
 import { PlanGridPreviewDialog } from './PlanGridPreviewDialog';
 import { PlanGridRowPanel } from './PlanGridRowPanel';
 import { PlanGridConfirmDialog } from './PlanGridConfirmDialog';
+import { PendingEditBadge } from './PendingEditBadge';
+import { REQUEST_SENT_TEXT, wasRequested } from '../../../lib/requestResult';
 import { PlanChangesDialog } from './PlanRowChangeRequest';
 import { PlanGridPasteDialog } from './PlanGridPasteDialog';
 import { PlanGridReview } from './PlanGridReview';
@@ -209,7 +211,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const [lines, setLines] = useState<GridLine[]>([newLine()]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'error' | 'info'; text: string } | null>(null);
   const [savingKeys, setSavingKeys] = useState<Set<string>>(new Set());
   const [showProgress, setShowProgress] = useState(false);
   const [panelKey, setPanelKeyRaw] = useState<string | null>(null);
@@ -946,10 +948,11 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       const r = res.results[0];
       if (r?.status === 'edit_requested' || r?.status === 'unchanged') {
         if (r.row) setLines((prev) => withTrailingBlank(prev.map((l) => (l.key === line.key ? savedLine(r.row!) : l))));
-        setNotice({
-          tone: 'ok',
-          text: r.status === 'unchanged' ? 'Nothing changed.' : `Edit request for "${line.saved?.topic}" sent to the approver. The post and its steps stay as they are until it is approved.`,
-        });
+        setNotice(
+          r.status === 'unchanged'
+            ? { tone: 'ok', text: 'Nothing changed.' }
+            : { tone: 'info', text: `${REQUEST_SENT_TEXT}: "${line.saved?.topic}". The post and its steps stay as they are until it is approved.` }
+        );
         return true;
       }
       applyResults(res.results, { [line.key]: cells });
@@ -965,7 +968,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     if (!panelLine?.rowId || !pid) return;
     setPanelSaving(true);
     try {
-      await apiFetch(`/api/calendar-plans/${pid}/rows/${panelLine.rowId}/edit-request/decision`, { method: 'POST', body: JSON.stringify({ action, comment }) });
+      const requestVersion = panelLine.saved?.pendingEdit?.version ?? 1;
+      await apiFetch(`/api/calendar-plans/${pid}/rows/${panelLine.rowId}/edit-request/decision`, { method: 'POST', body: JSON.stringify({ action, comment, requestVersion }) });
       setNotice({
         tone: 'ok',
         text: action === 'approve' ? `Edit request on "${panelLine.saved?.topic}" approved. The post and its steps were updated.` : `Sent the edit request on "${panelLine.saved?.topic}" back with your note.`,
@@ -974,7 +978,14 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       await load(keepUnsaved());
       onChanged?.();
     } catch (err) {
-      reportError(err);
+      if (err instanceof ApiError && err.code === 'EDIT_REQUEST_CHANGED') {
+        // The SM Manager changed the request after it was opened: show the new version.
+        await load(keepUnsaved());
+        setPanelVersion((v) => v + 1);
+        setNotice({ tone: 'warn', text: 'This request was updated, review it again.' });
+      } else {
+        reportError(err);
+      }
     } finally {
       setPanelSaving(false);
     }
@@ -1054,8 +1065,12 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     setConfirm(null);
     setPanelSaving(true);
     try {
-      await apiFetch(`/api/calendar-plans/${pid}/rows/${target.rowId}`, { method: 'DELETE', ...(approved ? { body: JSON.stringify({ reason: deleteReason.trim() }) } : {}) });
-      if (approved) setNotice({ tone: 'ok', text: `Delete request for "${target.saved?.topic}" sent to the approver. The post stays until it is approved.` });
+      const res = await apiFetch<{ data: { editRequested?: boolean } }>(`/api/calendar-plans/${pid}/rows/${target.rowId}`, { method: 'DELETE', ...(approved ? { body: JSON.stringify({ reason: deleteReason.trim() }) } : {}) });
+      setNotice(
+        wasRequested(res?.data)
+          ? { tone: 'info', text: `${REQUEST_SENT_TEXT}: deleting "${target.saved?.topic}". The post stays until it is approved.` }
+          : { tone: 'ok', text: `"${target.saved?.topic}" deleted.` }
+      );
       setDeleteReason('');
       if (panelKey === key) setPanelKey(null);
       await load(keepUnsaved());
@@ -1783,7 +1798,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
           </p>
         )}
         {notice && (
-          <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`status-tint ${notice.tone === 'error' ? 'status-changes' : notice.tone === 'warn' ? 'status-waiting' : 'status-approved'} rounded-ui-control px-3 py-2 text-sm`}>
+          <p role={notice.tone === 'error' ? 'alert' : 'status'} className={`status-tint ${notice.tone === 'error' ? 'status-changes' : notice.tone === 'warn' ? 'status-waiting' : notice.tone === 'info' ? 'status-not-started' : 'status-approved'} rounded-ui-control px-3 py-2 text-sm`}>
             {notice.text}
           </p>
         )}
@@ -1859,9 +1874,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                   ) : (
                     <span className={`status-chip ${wcBadge(line).tone} text-[11px] shrink-0`}>{wcBadge(line).label}</span>
                   )}
-                  {pendingEditBadge(row) && (
-                    <span className={`status-chip ${pendingEditBadge(row)!.tone} text-[11px] shrink-0`} data-testid="pending-edit-badge">{pendingEditBadge(row)!.label}</span>
-                  )}
+                  <PendingEditBadge pendingEdit={row?.pendingEdit} className="shrink-0" />
                 </div>
                 {steps.length > 0 && (
                   <ul className="text-xs text-ui-text space-y-0.5">
@@ -2032,9 +2045,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                               {isCompact && <span className="sr-only">{wcBadge(line).label}</span>}
                             </span>
                           ) : null}
-                          {pendingEditBadge(line.saved) && (
-                            <span className={`status-chip ${pendingEditBadge(line.saved)!.tone} text-[11px]`} data-testid="pending-edit-badge">{pendingEditBadge(line.saved)!.label}</span>
-                          )}
+                          <PendingEditBadge pendingEdit={line.saved?.pendingEdit} />
                           {line.saved?.planKind === 'individual' && (
                             <span className="status-chip status-not-started text-[11px]" title={`Individual work${line.saved.planCode ? ` · ${line.saved.planCode}` : ''}`}>
                               {isCompact ? (
@@ -2117,9 +2128,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                               ) : (
                                 <span className="text-[13px] text-ui-muted">New</span>
                               )}
-                              {pendingEditBadge(line.saved) && (
-                                <span className={`status-chip ${pendingEditBadge(line.saved)!.tone} text-[11px]`} data-testid="pending-edit-badge">{pendingEditBadge(line.saved)!.label}</span>
-                              )}
+                              <PendingEditBadge pendingEdit={line.saved?.pendingEdit} />
 {line.saved?.planKind === 'individual' && (
                                 <span className="status-chip status-not-started text-[11px]" title={`Individual work${line.saved.planCode ? ` · ${line.saved.planCode}` : ''}: edited in its own form; review it here.`}>
                                   Individual

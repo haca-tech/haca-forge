@@ -4,6 +4,7 @@ import { formatShortDate, getCalendarDefinition, getStepStatusLabel } from '@mmp
 import { Avatar } from '../../../components/Avatar';
 import { TimeLabelChips } from '../../../components/TimeLabelChips';
 import { statusClass, statusTone } from '../../../lib/statusTone';
+import { PendingEditBadge } from '../plan-grid/PendingEditBadge';
 import {
   approvalDateOf,
   currentStepOf,
@@ -169,6 +170,7 @@ export const TrackerRow: React.FC<Props> = ({ piece, now = new Date(), canAssign
               {cal.name}
             </span>
             {piece.planId?.code && <span className="text-ui-muted">{piece.planId.code}</span>}
+            <PendingEditBadge pendingEdit={piece.pendingEdit} />
           </div>
           {(piece.projectLabel || piece.priority === 'Urgent' || notApproved) && (
             <div className="mt-1.5 flex flex-wrap gap-1.5">

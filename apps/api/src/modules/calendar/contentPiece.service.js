@@ -394,11 +394,12 @@ export async function assignStages(assignmentList, user) {
     planned.push({ assign, workItem, assignee });
   }
 
-  const results = [];
+  const sent = [];
   for (const { assign, wi, target } of requests) {
     const res = await requestRowCellsEdit(wi.contentPieceId, { [`${OWNER_FIELD_BY_STAGE[wi.stageKey]}Id`]: target }, assign.reason ?? assign.overrideReason, user, 'tracker');
-    results.push({ ...res, workItemId: String(wi._id) });
+    sent.push({ ...res.request, rowId: res.rowId, workItemId: String(wi._id) });
   }
+  const results = [];
 
   for (const { assign, workItem, assignee } of planned) {
     const overrideReason = assign.overrideReason;
@@ -447,7 +448,8 @@ export async function assignStages(assignmentList, user) {
     results.push(workItem);
   }
 
-  return results;
+  // Applied at once: `assigned`; sent to the approver: `requests` (editRequested when any).
+  return { editRequested: sent.length > 0, request: sent[0] || null, requests: sent, assigned: results };
 }
 
 /**

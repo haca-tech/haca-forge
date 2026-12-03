@@ -64,6 +64,8 @@ export interface TrackerStage {
 
 export interface TrackerPiece {
   _id: string;
+  /** An approved post's open edit or delete request (same badge as the plan grid). */
+  pendingEdit?: { status: 'pending' | 'changes_requested' | 'applying'; kind?: 'edit' | 'delete' } | null;
   planId?: { _id: string; code: string; title: string; calendar?: CalendarKey };
   postingDate: string;
   topic: string;

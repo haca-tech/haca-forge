@@ -44,7 +44,7 @@ import { validatePlanAndRows } from './validation.js';
 import { ownerProblem } from '../workItems/ownerRule.js';
 import * as access from '../../lib/accessResolver.js';
 import { hasPermission, isSuperuser, plannerRoles } from '../../lib/roleAccess.js';
-import { assertPlanEditor, requireReason, storeRowEditRequest, requestPlanMove } from './editRequest.service.js';
+import { assertPlanEditor, requireReason, storeRowEditRequest, requestPlanMove, requested } from './editRequest.service.js';
 
 /**
  * Generate sequential unique plan code: PLAN-YYYY-MM-001
@@ -689,7 +689,10 @@ async function updateApprovedRow(planId, piece, updates, user) {
       { planKind: plan.kind === 'individual' ? 'individual' : 'monthly' }
     );
     const result = res.results[0];
-    if (!result || !['edit_requested', 'unchanged'].includes(result.status)) {
+    if (result?.status === 'edit_requested') {
+      return { ...(await ContentPiece.findById(piece._id).lean()), ...requested(result.editRequest) };
+    }
+    if (!result || result.status !== 'unchanged') {
       const messages = Object.values(result?.cellErrors || {}).flat();
       const error = new Error(messages.join(' ') || 'This row could not be saved.');
       error.statusCode = result?.status === 'locked' ? 403 : 400;
@@ -698,7 +701,7 @@ async function updateApprovedRow(planId, piece, updates, user) {
       throw error;
     }
   }
-  return ContentPiece.findById(piece._id);
+  return { ...(await ContentPiece.findById(piece._id).lean()), editRequested: false };
 }
 
 /**
@@ -765,7 +768,7 @@ export async function updateRow(planId, rowId, updates, user) {
   }
 
   await piece.save();
-  return piece;
+  return { ...piece.toObject(), editRequested: false };
 }
 
 /**
@@ -858,9 +861,9 @@ export async function deleteRow(planId, rowId, user, { reason } = {}) {
       { kind: 'delete', changes: [{ key: 'delete', label: 'Post', from: 'In the plan', to: 'Deleted' }], reason: text, source: 'delete' },
       user
     );
-    return { ...(await getPlanById(planId, user)), editRequested: true, pendingEdit };
+    return { ...(await getPlanById(planId, user)), ...requested(pendingEdit) };
   }
-  return performRowDelete(plan, piece, user);
+  return { ...(await performRowDelete(plan, piece, user)), editRequested: false };
 }
 
 /**
@@ -1855,9 +1858,9 @@ export async function movePlanCalendar(id, newCalendar, user, { reason } = {}) {
   if ((plan.calendar || 'sm') === newCalendar) return getPlanById(plan._id, user);
   if (await ContentPiece.exists({ planId: plan._id, rowStatus: 'approved' })) {
     const pendingMove = await requestPlanMove(plan, newCalendar, reason, user);
-    return { ...(await getPlanById(plan._id, user)), editRequested: true, pendingMove };
+    return { ...(await getPlanById(plan._id, user)), ...requested(pendingMove) };
   }
-  return performPlanMove(plan, newCalendar, user);
+  return { ...(await performPlanMove(plan, newCalendar, user)), editRequested: false };
 }
 
 /** Move the plan, its rows and steps to another calendar, and tell the approvers of both. */

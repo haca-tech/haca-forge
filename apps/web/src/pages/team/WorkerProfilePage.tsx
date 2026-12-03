@@ -47,6 +47,7 @@ import {
   formatDuration,
 } from '@mmp/shared';
 import { promptDialog, toast } from '../../lib/uiFeedback';
+import { REQUEST_SENT_TEXT } from '../../lib/requestResult';
 import { roleAccess, useAccess } from '../../lib/access';
 
 import { DataLoader } from '../../components/DataLoader';
@@ -588,17 +589,19 @@ export const WorkerProfilePage: React.FC = () => {
     if (reason === null) return;
     try {
       setReassigning(true);
-      const res = await apiFetch<{ data: { reassignedCount: number; editRequests?: unknown[]; keptStarted?: unknown[]; failedRequests?: { message: string }[] } }>(`/api/team/${targetId}/reassign`, {
+      const res = await apiFetch<{ data: { reassignedCount: number; editRequested?: boolean; editRequests?: unknown[]; keptStarted?: unknown[]; failedRequests?: { message: string }[] } }>(`/api/team/${targetId}/reassign`, {
         method: 'POST',
         body: JSON.stringify({ targetPersonId: targetAssigneeId, reason: reason.trim() }),
       });
       setShowReassignModal(false);
+      // One message per outcome.
       const d = res?.data;
-      const parts = [`${d?.reassignedCount ?? 0} moved now`];
-      if (d?.editRequests?.length) parts.push(`${d.editRequests.length} approved ${d.editRequests.length === 1 ? 'post' : 'posts'} sent to the approver`);
-      if (d?.keptStarted?.length) parts.push(`${d.keptStarted.length} started ${d.keptStarted.length === 1 ? 'step' : 'steps'} kept`);
-      toast.success(`Steps: ${parts.join(', ')}.`);
+      const moved = d?.reassignedCount ?? 0;
+      if (moved) toast.success(`${moved} ${moved === 1 ? 'step' : 'steps'} moved now.`);
+      if (d?.editRequested) toast.info(`${REQUEST_SENT_TEXT}: ${d.editRequests?.length || 1} approved ${(d.editRequests?.length || 1) === 1 ? 'post' : 'posts'}. Their steps move when approved.`);
+      if (d?.keptStarted?.length) toast.info(`${d.keptStarted.length} started ${d.keptStarted.length === 1 ? 'step stays' : 'steps stay'} with the current owner.`);
       if (d?.failedRequests?.length) toast.error(`${d.failedRequests.length} request(s) could not be sent: ${d.failedRequests[0].message}`);
+      if (!moved && !d?.editRequested && !d?.keptStarted?.length && !d?.failedRequests?.length) toast.info('Nothing to move.');
       fetchBaseProfile();
     } catch (err: any) {
       toast.error(err?.message || 'Failed to reassign steps');

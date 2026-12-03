@@ -64,7 +64,9 @@ import { resolveStepBlocker } from '../../lib/blockers';
 import { FromPlanCard, type FromPlan } from './FromPlanCard';
 import { AskForHelpDialog, HelpRequestsCard, useHelpRequests } from '../../components/help/HelpRequests';
 import { confirmDialog, promptDialog, toast } from '../../lib/uiFeedback';
+import { announceResult } from '../../lib/requestResult';
 import { useAccess } from '../../lib/access';
+import { EmergencyReassignDialog } from './EmergencyReassignDialog';
 
 import { DataLoader } from '../../components/DataLoader';
 const NO_SUBMISSION_TO_REVIEW =
@@ -542,6 +544,7 @@ export const WorkDetailPage: React.FC = () => {
     }
   };
 
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
   const handleSkipStep = async () => {
     if (!item) return;
     // A plan step: skipping it is an edit request on its approved post (the approver decides).
@@ -555,11 +558,11 @@ export const WorkDetailPage: React.FC = () => {
       });
       if (reason === null) return;
       try {
-        await apiFetch(`/api/content-pieces/${item.contentPieceId}/stages/${item._id}/skip`, {
+        const res = await apiFetch<{ data: { editRequested?: boolean } }>(`/api/content-pieces/${item.contentPieceId}/stages/${item._id}/skip`, {
           method: 'PATCH',
           body: JSON.stringify({ isSkipped: true, reason: reason.trim() }),
         });
-        toast.success('Skip request sent to the approver. The step stays until it is approved.');
+        announceResult(res?.data, 'Step skipped.');
         await fetchItemData();
       } catch (err: any) {
         toast.error(err?.message || 'Could not send the skip request');
@@ -707,6 +710,9 @@ export const WorkDetailPage: React.FC = () => {
   const isChangesRequested = reviewState === 'changes_requested';
   const isReworkInProgress = reviewState === 'rework_in_progress';
   const isReworkRequested = isChangesRequested || isReworkInProgress;
+  // Admin: a started, unfinished step not waiting on a reviewer can be moved to another owner.
+  const canEmergencyReassign =
+    access.can('user.manage') && ['In Progress', 'Blocked', 'Feedback'].includes(item.status) && !isUnderReview;
   const reworkMs = reworkTimeMs(item as never);
   const handoffEntries = (item.handoff || []).filter((entry) => entry && entry.stageKey);
 
@@ -1008,6 +1014,23 @@ export const WorkDetailPage: React.FC = () => {
                 <Play className="w-3.5 h-3.5 fill-current" />
                 Resolve blocker
               </button>
+            )}
+
+            {canEmergencyReassign && (
+              <button type="button" onClick={() => setEmergencyOpen(true)} className="ui-btn ui-btn-secondary h-11 gap-1.5" data-testid="emergency-reassign">
+                Emergency reassign
+              </button>
+            )}
+            {emergencyOpen && (
+              <EmergencyReassignDialog
+                item={item}
+                onClose={() => setEmergencyOpen(false)}
+                onDone={async () => {
+                  setEmergencyOpen(false);
+                  toast.success('Step reassigned. The new owner starts it when they are ready.');
+                  await fetchItemData();
+                }}
+              />
             )}
 
             {actions.includes('skip_step') && (

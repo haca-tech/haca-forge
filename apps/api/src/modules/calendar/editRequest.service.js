@@ -49,6 +49,19 @@ export function requireReason(reason) {
   return text;
 }
 
+/** The request version the approver saw: required (400 REQUEST_VERSION_REQUIRED). */
+function requireVersion(requestVersion) {
+  const v = Number(requestVersion);
+  if (!Number.isInteger(v) || v < 1) throw fail(400, 'REQUEST_VERSION_REQUIRED', 'Send the request version you reviewed (requestVersion).');
+  return v;
+}
+
+const changedError = () =>
+  fail(409, 'EDIT_REQUEST_CHANGED', 'This request was updated after you opened it. Review it again.');
+
+/** A request was stored instead of applying the change: the shape every route returns. */
+export const requested = (request, extra = {}) => ({ editRequested: true, request, ...extra });
+
 function requireComment(comment) {
   const text = String(comment ?? '').trim();
   if (!text) throw fail(400, 'COMMENT_REQUIRED', 'Say what should change in this request.');
@@ -69,6 +82,7 @@ export function pendingEditForGrid(pe) {
     requestedByName: by && typeof by === 'object' && by.name ? by.name : '',
     comment: pe.comment || null,
     commentAt: pe.commentAt || null,
+    version: pe.version || 1,
   };
 }
 
@@ -115,7 +129,10 @@ export async function storeRowEditRequest(row, { kind = 'edit', cells, ops = [],
   }
 
   const { rowFingerprint } = await import('./planGrid.service.js');
+  // A new version on every store (merge, resubmit or a new request): never reused on this row.
+  const version = Math.max(fresh.editRequestSeq || 0, prev?.version || 0) + 1;
   const pendingEdit = {
+    version,
     status: 'pending',
     kind,
     cells: nextCells,
@@ -133,7 +150,7 @@ export async function storeRowEditRequest(row, { kind = 'edit', cells, ops = [],
   };
   const res = await ContentPiece.updateOne(
     { _id: fresh._id, $or: [{ pendingEdit: null }, { 'pendingEdit.status': { $ne: 'applying' } }] },
-    { $set: { pendingEdit } }
+    { $set: { pendingEdit, editRequestSeq: version } }
   );
   if (!res.matchedCount) throw fail(409, 'EDIT_REQUEST_BUSY', 'An approver is applying the edit request on this post. Try again in a moment.');
 
@@ -193,9 +210,11 @@ async function applyOps(row, ops, user) {
  * and the request stays pending.
  * request_changes: comment required; the SM Manager is told.
  */
-export async function decideRowEdit(planId, rowId, { action, comment } = {}, user) {
+export async function decideRowEdit(planId, rowId, { action, comment, requestVersion } = {}, user) {
   const { plan, row } = await loadRow(planId, rowId);
   const pe = row.pendingEdit;
+  const seen = requireVersion(requestVersion);
+  if (pe && (pe.version || 1) !== seen) throw changedError();
   if (!pe || pe.status !== 'pending') throw fail(409, 'EDIT_REQUEST_NOT_PENDING', 'No edit request is waiting on this post.');
   await assertDecidesOn(user, calendarOf(plan), {
     permission: 'calendar.approve',
@@ -205,7 +224,14 @@ export async function decideRowEdit(planId, rowId, { action, comment } = {}, use
   });
   if (!['approve', 'request_changes'].includes(action)) throw fail(400, 'INVALID_ACTION', 'Approve the request or request changes.');
   const me = idOf(user);
-  const match = { _id: row._id, 'pendingEdit.status': 'pending', 'pendingEdit.requestedAt': pe.requestedAt };
+  // Claimed on the version the approver saw: a resubmit in between makes this 409 EDIT_REQUEST_CHANGED.
+  const match = { _id: row._id, 'pendingEdit.status': 'pending', 'pendingEdit.version': seen };
+  const lost = async () => {
+    const now = await ContentPiece.findById(row._id).select('pendingEdit').lean();
+    return now?.pendingEdit && (now.pendingEdit.version || 1) !== seen
+      ? changedError()
+      : fail(409, 'EDIT_REQUEST_NOT_PENDING', 'This request was already decided or changed. Reload to see it.');
+  };
 
   if (action === 'request_changes') {
     const text = requireComment(comment);
@@ -214,7 +240,7 @@ export async function decideRowEdit(planId, rowId, { action, comment } = {}, use
       { $set: { 'pendingEdit.status': 'changes_requested', 'pendingEdit.comment': text, 'pendingEdit.commentById': me, 'pendingEdit.commentAt': new Date() } },
       { new: true }
     ).lean();
-    if (!done) throw fail(409, 'EDIT_REQUEST_NOT_PENDING', 'This request was already decided or changed. Reload to see it.');
+    if (!done) throw await lost();
     await logRowHistory(row._id, user, 'row.edit_changes_requested', { planId: plan._id, topic: row.topic, message: text, kind: pe.kind });
     if (pe.requestedById && String(pe.requestedById) !== me) {
       await createNotification({
@@ -231,7 +257,7 @@ export async function decideRowEdit(planId, rowId, { action, comment } = {}, use
 
   // Approve: claim first, so two approvals never both apply.
   const claimed = await ContentPiece.findOneAndUpdate(match, { $set: { 'pendingEdit.status': 'applying', 'pendingEdit.claimedById': me } }, { new: true }).lean();
-  if (!claimed) throw fail(409, 'EDIT_REQUEST_NOT_PENDING', 'This request was already decided or changed. Reload to see it.');
+  if (!claimed) throw await lost();
   const release = () => ContentPiece.updateOne({ _id: row._id, 'pendingEdit.status': 'applying' }, { $set: { 'pendingEdit.status': 'pending', 'pendingEdit.claimedById': null } });
 
   let warnings = [];
@@ -339,7 +365,7 @@ export async function requestRowCellsEdit(pieceId, cells, reason, user, source) 
       cellErrors: result?.cellErrors || {},
     });
   }
-  return { editRequested: true, rowId: String(piece._id), pendingEdit: result.editRequest };
+  return requested(result.editRequest, { rowId: String(piece._id) });
 }
 
 /** The SM Manager asks to skip or restore a step that has not started on an approved row. */
@@ -364,7 +390,7 @@ export async function requestStepSkip(pieceId, stageKey, isSkipped, reason, user
     },
     user
   );
-  return { editRequested: true, rowId: String(piece._id), pendingEdit };
+  return requested(pendingEdit, { rowId: String(piece._id) });
 }
 
 // ── Moving a plan with approved rows to another calendar ─────────────────────────────────────
@@ -379,6 +405,7 @@ export function pendingMoveForView(pm) {
     requestedById: pm.requestedById ? String(pm.requestedById._id || pm.requestedById) : null,
     comment: pm.comment || null,
     commentAt: pm.commentAt || null,
+    version: pm.version || 1,
   };
 }
 
@@ -388,8 +415,9 @@ export async function requestPlanMove(plan, newCalendar, reason, user) {
   const text = requireReason(reason);
   if (plan.pendingMove?.status === 'applying') throw fail(409, 'EDIT_REQUEST_BUSY', 'An approver is applying the move request on this plan.');
   const prev = plan.pendingMove && OPEN.includes(plan.pendingMove.status) ? plan.pendingMove : null;
-  const pendingMove = { status: 'pending', calendar: newCalendar, reason: text, requestedById: idOf(user) || null, requestedAt: new Date(), comment: null, commentById: null, commentAt: null };
-  await CalendarPlan.updateOne({ _id: plan._id }, { $set: { pendingMove } });
+  const version = Math.max(plan.moveRequestSeq || 0, plan.pendingMove?.version || 0) + 1;
+  const pendingMove = { status: 'pending', calendar: newCalendar, reason: text, requestedById: idOf(user) || null, requestedAt: new Date(), comment: null, commentById: null, commentAt: null, version };
+  await CalendarPlan.updateOne({ _id: plan._id }, { $set: { pendingMove, moveRequestSeq: version } });
   await logActivity({
     entityType: 'calendar_plan',
     entityId: plan._id,
@@ -397,7 +425,9 @@ export async function requestPlanMove(plan, newCalendar, reason, user) {
     action: prev ? 'plan.move_resubmitted' : 'plan.move_requested',
     metadata: { fromCalendar: plan.calendar || 'sm', toCalendar: newCalendar, reason: text },
   });
-  for (const p of await approversOf(plan.calendar)) {
+  // The source calendar's approvers decide; the target calendar's approvers are told (info only).
+  const deciders = await approversOf(plan.calendar);
+  for (const p of deciders) {
     if (String(p._id) === idOf(user)) continue;
     await createNotification({
       recipient: p._id,
@@ -408,14 +438,28 @@ export async function requestPlanMove(plan, newCalendar, reason, user) {
       metadata: { planId: plan._id, kind: 'move', toCalendar: newCalendar },
     });
   }
+  const deciderIds = new Set(deciders.map((p) => String(p._id)));
+  for (const p of await approversOf(newCalendar)) {
+    if (deciderIds.has(String(p._id)) || String(p._id) === idOf(user)) continue;
+    await createNotification({
+      recipient: p._id,
+      type: 'plan_move_requested',
+      title: 'A plan may move to your calendar',
+      message: `${user.name || 'The SM Manager'} asked to move "${plan.title}" (${plan.code}) from ${plan.calendar || 'sm'} to ${newCalendar}. Its current approver decides; you are told for information. Reason: ${text}`,
+      link: `/calendar?tab=plans&planId=${plan._id}`,
+      metadata: { planId: plan._id, kind: 'move', fromCalendar: plan.calendar || 'sm', toCalendar: newCalendar },
+    });
+  }
   return pendingMoveForView(pendingMove);
 }
 
-export async function decidePlanMove(planId, { action, comment } = {}, user) {
+export async function decidePlanMove(planId, { action, comment, requestVersion } = {}, user) {
   if (!mongoose.isValidObjectId(String(planId))) throw fail(404, 'NOT_FOUND', 'Calendar plan not found');
   const plan = await CalendarPlan.findById(planId);
   if (!plan) throw fail(404, 'NOT_FOUND', 'Calendar plan not found');
   const pm = plan.pendingMove;
+  const seen = requireVersion(requestVersion);
+  if (pm && (pm.version || 1) !== seen) throw changedError();
   if (!pm || pm.status !== 'pending') throw fail(409, 'EDIT_REQUEST_NOT_PENDING', 'No move request is waiting on this plan.');
   await assertDecidesOn(user, calendarOf(plan), {
     permission: 'calendar.approve',
@@ -424,12 +468,19 @@ export async function decidePlanMove(planId, { action, comment } = {}, user) {
     ownerId: pm.requestedById,
   });
   if (!['approve', 'request_changes'].includes(action)) throw fail(400, 'INVALID_ACTION', 'Approve the request or request changes.');
-  const match = { _id: plan._id, 'pendingMove.status': 'pending', 'pendingMove.requestedAt': pm.requestedAt };
+  // The source (current) calendar's approver decides, on the version they saw.
+  const match = { _id: plan._id, 'pendingMove.status': 'pending', 'pendingMove.version': seen };
   const me = idOf(user);
+  const lost = async () => {
+    const now = await CalendarPlan.findById(plan._id).select('pendingMove').lean();
+    return now?.pendingMove && (now.pendingMove.version || 1) !== seen
+      ? changedError()
+      : fail(409, 'EDIT_REQUEST_NOT_PENDING', 'This request was already decided or changed. Reload to see it.');
+  };
   if (action === 'request_changes') {
     const text = requireComment(comment);
     const done = await CalendarPlan.findOneAndUpdate(match, { $set: { 'pendingMove.status': 'changes_requested', 'pendingMove.comment': text, 'pendingMove.commentById': me, 'pendingMove.commentAt': new Date() } }, { new: true });
-    if (!done) throw fail(409, 'EDIT_REQUEST_NOT_PENDING', 'This request was already decided or changed. Reload to see it.');
+    if (!done) throw await lost();
     await logActivity({ entityType: 'calendar_plan', entityId: plan._id, actor: user, action: 'plan.move_changes_requested', metadata: { comment: text } });
     if (pm.requestedById && String(pm.requestedById) !== me) {
       await createNotification({
@@ -444,7 +495,7 @@ export async function decidePlanMove(planId, { action, comment } = {}, user) {
     return { status: 'changes_requested' };
   }
   const claimed = await CalendarPlan.findOneAndUpdate(match, { $set: { 'pendingMove.status': 'applying' } }, { new: true });
-  if (!claimed) throw fail(409, 'EDIT_REQUEST_NOT_PENDING', 'This request was already decided or changed. Reload to see it.');
+  if (!claimed) throw await lost();
   try {
     const { performPlanMove } = await import('./plan.service.js');
     await performPlanMove(claimed, pm.calendar, user);

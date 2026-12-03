@@ -4390,3 +4390,33 @@ Rule change: only the SM Manager edits plan rows. Approvers (Creative Manager, M
 - API tests: **2019 / 2019 passed, 128 files** (baseline 2007; +30 in the rewritten `plan_row_edit_after_approval.test.js`, old approver-edit and direct-delete tests updated).
 - Web tests: **622 / 622 passed, 78 files** (baseline 619).
 - Pushed to `develop` only; `main` untouched until release.
+
+---
+
+## Follow-up: request responses, request versions, emergency reassign (Status: COMPLETE on develop, 2026-12-03)
+
+Follow-up to `6783d91`. Decisions: [A] no change (Admin does not plan). [B] emergency reassign built.
+
+### What changed
+- **One response shape:** every route that can create an edit, delete or move request answers `{ editRequested: true, request }` when it stored one, or `{ editRequested: false, ... }` when the change applied directly. This covers grid save, PATCH row, delete row, move plan, Tracker reassign/reschedule/deadline/skip/assign, and team reassign.
+- **Web (`apps/web/src/lib/requestResult.ts`):** every caller branches on `editRequested`. A request shows the info message "Sent to the approver for approval"; an applied change shows a success message saying what changed. Team reassign shows one message per outcome (moved now, sent for approval, started steps kept). A reason (at least 10 characters) is asked before every action on an approved post. The Plans tab gained a delete-request button on approved rows; only the SM Manager sees the move picker.
+- **Tracker badge:** the same `PendingEditBadge` as the grid and Plans tab ("Edit waiting for approval", "Delete waiting for approval", "Edit changes requested").
+- **Request versions:**
+  - `pendingEdit.version` and `pendingMove.version` are bumped on every merge or resubmit and never reused (`editRequestSeq` / `moveRequestSeq`).
+  - Decisions require `requestVersion` (shared `editRequestDecisionSchema`) and claim on that version.
+  - A changed request answers `409 EDIT_REQUEST_CHANGED`; the web reloads and says "This request was updated, review it again".
+- **Move requests:** still decided by the source calendar's approver. The target calendar's approvers are told when the request is sent (`plan_move_requested`, info only).
+- **Emergency reassign (Admin):** `POST /api/work-items/:id/emergency-reassign`, guarded by `user.manage`, reason at least 10 characters.
+  - Allowed for started, unfinished steps (In Progress, Blocked, paused, Feedback with changes requested). Refused while a version waits for review (`SUBMISSION_AWAITING_REVIEW`), for finished steps (`STEP_FINISHED`) and for steps that haven't started (`STEP_NOT_STARTED`). The new owner must pass the owner rule.
+  - The step returns to Not Started with `startedAt` cleared. The open round is closed (`round.endedAt`; the shared work-time measure stops there), and the new owner's Start opens a new round. Submissions, comments, rounds and intervals are kept.
+  - A pending pause request is cancelled and an approved pause ends; an active blocker stays.
+  - Notified: the old owner, the new owner, the SM Managers and the calendar's approvers. Logged as `work_item.emergency_reassigned` (`actingAs: admin`, reason) and in row history.
+  - Admin-only button on Work Detail, with an owner picker filtered by the owner rule.
+- **API-only routes:** `PATCH /api/content-pieces/:id/reassign` and `/:id/deadline` have no web caller; they are guarded and unchanged.
+
+### Gate
+Full gate on the final commit of this change, one step at a time, with no edits during the run:
+- `npm run typecheck`: pass. `npm run build --workspace=@mmp/web`: pass.
+- Web tests: **645 / 645 passed, 80 files** (was 622 / 78).
+- API tests: **2028 / 2028 passed, 129 files** (was 2019 / 128).
+- Pushed to `develop` only.

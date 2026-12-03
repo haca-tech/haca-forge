@@ -408,7 +408,8 @@ describe('Phase 13: approval routing by calendar and plan row Request changes', 
       expect(asked.status).toBe(200);
       expect(asked.body.data.editRequested).toBe(true);
       expect((await WorkItem.findById(s._id).lean()).calendar).toBe('sm');
-      expect((await as('creativeLead').post(`/api/calendar-plans/${planId}/move-request/decision`, { action: 'approve' })).status).toBe(200);
+      const requestVersion = asked.body.data.request.version;
+      expect((await as('creativeLead').post(`/api/calendar-plans/${planId}/move-request/decision`, { action: 'approve', requestVersion })).status).toBe(200);
       expect(await notes('growthLead')).toBeGreaterThan(before);
       expect((await WorkItem.findById(s._id).lean()).calendar).toBe('ads');
       const queue = (await as('growthLead').get('/api/submissions/review-queue')).body.data.map((q) => String(q._id));
