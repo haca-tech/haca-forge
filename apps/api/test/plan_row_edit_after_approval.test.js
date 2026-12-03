@@ -475,7 +475,7 @@ describe('Edit requests on approved plan rows', () => {
       expect((await request(app).delete(`/api/calendar-plans/${planId}`).set(as('admin'))).status).toBe(403);
     });
 
-    it('moving a plan with approved rows: a request the source calendar\'s approver decides; the target\'s approvers are told', async () => {
+    it('moving a plan with approved rows: a request the source calendar\'s approver decides', async () => {
       const url = `/api/calendar-plans/${planId}/calendar`;
       expect((await request(app).patch(url).set(as('head')).send({ calendar: 'ads', reason: REASON })).status).toBe(403);
       expect((await request(app).patch(url).set(as('admin')).send({ calendar: 'ads', reason: REASON })).status).toBe(403);
@@ -485,11 +485,8 @@ describe('Edit requests on approved plan rows', () => {
       expect(res.body.data).toMatchObject({ editRequested: true, request: { status: 'pending', calendar: 'ads' } });
       const v = res.body.data.request.version;
       expect((await CalendarPlan.findById(planId).lean()).calendar).toBe(CAL);
-      // Target calendar (Ads): the Marketing Growth Manager is told, for information only.
-      const info = await noticesFor('growth', 'plan_move_requested');
-      expect(info.length).toBe(1);
-      expect(info[0].message).toMatch(/Its current approver decides/);
-      expect((await noticesFor('head', 'plan_move_requested')).length).toBe(0);
+      // The target calendar's approvers are not told when the request is sent (only when the move is applied).
+      expect((await noticesFor('growth')).filter((n) => n.metadata?.kind === 'move')).toHaveLength(0);
       const dec = (who, body) => request(app).post(`/api/calendar-plans/${planId}/move-request/decision`).set(as(who)).send(body);
       // The target calendar's approver does not decide.
       const wrong = await dec('growth', { action: 'approve', requestVersion: v });

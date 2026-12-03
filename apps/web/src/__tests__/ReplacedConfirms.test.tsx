@@ -186,55 +186,6 @@ describe('Replaced confirms: Cancel keeps things, Confirm acts', () => {
       });
     }
 
-    it('Emergency reassign: Admin only, on a started step not waiting for review; owners filtered by the owner rule; reason required', async () => {
-      const posted: any[] = [];
-      apiFetch.mockImplementation(async (url: string, o?: any) => {
-        if (url === '/api/work/w1') return { data: item({ status: 'In Progress', startedAt: new Date().toISOString(), calendar: 'sm' }) };
-        if (url.startsWith('/api/calendar-plans/owner-choices')) {
-          return { data: [
-            { _id: 'owner-1', name: 'Owner', workPreferences: ['Edit'] },
-            { _id: 'ed-2', name: 'Esha Editor', workPreferences: ['Edit'] },
-            { _id: 'wr-1', name: 'Wren Writer', workPreferences: ['Script'] },
-          ] };
-        }
-        if (url.endsWith('/emergency-reassign')) {
-          posted.push(JSON.parse(o.body));
-          return { data: {} };
-        }
-        return { data: [] };
-      });
-      useAuth.mockReturnValue({ user: { _id: 'admin-1', id: 'admin-1', role: 'admin', name: 'Admin' }, hasPermission: () => true });
-      render(
-        <MemoryRouter initialEntries={['/work/w1']}>
-          <Routes><Route path="/work/:id" element={<WorkDetailPage />} /></Routes>
-        </MemoryRouter>
-      );
-      fireEvent.click(await screen.findByTestId('emergency-reassign'));
-      const dlg = await screen.findByRole('dialog', { name: 'Emergency reassign' });
-      const select = within(dlg).getByLabelText('New owner') as HTMLSelectElement;
-      await waitFor(() => expect([...select.options].map((o) => o.textContent)).toEqual(['Choose a person', 'Esha Editor']));
-      fireEvent.change(select, { target: { value: 'ed-2' } });
-      fireEvent.change(within(dlg).getByLabelText('Reason (kept in the history)'), { target: { value: 'short' } });
-      fireEvent.click(within(dlg).getByRole('button', { name: 'Reassign now' }));
-      expect(await within(dlg).findByText(/at least 10 characters/)).toBeInTheDocument();
-      expect(posted).toHaveLength(0);
-      fireEvent.change(within(dlg).getByLabelText('Reason (kept in the history)'), { target: { value: 'Editor left the company today' } });
-      fireEvent.click(within(dlg).getByRole('button', { name: 'Reassign now' }));
-      await waitFor(() => expect(posted).toEqual([{ newOwnerId: 'ed-2', reason: 'Editor left the company today' }]));
-    });
-
-    it('Emergency reassign is not offered to the SM Manager, nor while a version waits for review', async () => {
-      useAuth.mockReturnValue({ user: { _id: 'sm-1', id: 'sm-1', role: 'sm_manager', name: 'SM' }, hasPermission: () => true });
-      show(item({ status: 'In Progress' }));
-      expect((await screen.findAllByText('Spring reel: Edit')).length).toBeGreaterThan(0);
-      expect(screen.queryByTestId('emergency-reassign')).not.toBeInTheDocument();
-      cleanup();
-      useAuth.mockReturnValue({ user: { _id: 'admin-1', id: 'admin-1', role: 'admin', name: 'Admin' }, hasPermission: () => true });
-      show(item({ status: 'Feedback', latestSubmission: { status: 'submitted', version: 1 } }));
-      expect((await screen.findAllByText('Spring reel: Edit')).length).toBeGreaterThan(0);
-      expect(screen.queryByTestId('emergency-reassign')).not.toBeInTheDocument();
-    });
-
     it('Reopen step asks for an optional reason (was a browser prompt)', async () => {
       useAuth.mockReturnValue({ user: { _id: 'lead-1', id: 'lead-1', role: 'creative_lead', name: 'Lead' }, hasPermission: () => true });
       show(item({ status: 'Approved', canReopen: true }));

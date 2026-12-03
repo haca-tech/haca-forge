@@ -4443,3 +4443,20 @@ Full gate on the final commit, one step at a time, with no edits during the run:
 - Web tests: **660 / 660 passed, 81 files** (was 645 / 80).
 - API tests: **2033 / 2033 passed, 130 files** (was 2028 / 129).
 - Pushed to `develop` only.
+
+---
+
+## Removed: Admin emergency reassign and the target-calendar move notice (2026-12-03)
+
+Two items from `c3208c6` were taken back out as out of scope. They were removed by hand, not by reverting the commit, so the rest of `c3208c6` and all of the no-link work (`e3e81f9`) stay.
+- **Emergency reassign removed:** `POST /api/work-items/:id/emergency-reassign`, `emergencyReassign.service.js`, the controller handler, `EmergencyReassignDialog.tsx`, the Work Detail button, the `row.emergency_reassign` history action, `emergency_reassign.test.js`, the two Work Detail tests, and the route snapshot entry. Started steps are locked for everyone again, with no exception.
+- **Round `endedAt` removed** from the WorkItem model and the shared `WorkRound` type. The shared work-time calculation and the Start transition are back to their behaviour before `c3208c6`.
+- **Move requests:** the target calendar's approvers are no longer notified when a request is sent. They are still told when the move is applied (`performPlanMove`). The source calendar's approver still decides.
+- **Docs:** `CURRENT_STATE.md` §3a (244 routes), §3b.4 and §3d updated.
+
+### Gate
+Full gate on the final commit, one step at a time, with no edits during the run:
+- `npm run typecheck`: pass. `npm run build --workspace=@mmp/web`: pass.
+- Web tests: **658 / 658 passed, 81 files** (was 660; the 2 emergency-reassign tests removed).
+- API tests: **2026 / 2026 passed, 129 files** (was 2033 / 130; `emergency_reassign.test.js`, 7 tests, removed).
+- Pushed to `develop` only.

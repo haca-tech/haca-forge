@@ -339,7 +339,7 @@ export async function transitionWorkItem(id, transitionData, user, options = {})
       ];
     } else {
       const curRound = workItem.rounds[workItem.rounds.length - 1];
-      if (curRound && (curRound.decision || curRound.submittedAt || curRound.endedAt)) {
+      if (curRound && (curRound.decision || curRound.submittedAt)) {
         workItem.rounds.push({
           roundNumber: workItem.rounds.length + 1,
           startedAt: now,

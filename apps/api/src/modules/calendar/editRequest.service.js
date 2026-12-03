@@ -425,9 +425,7 @@ export async function requestPlanMove(plan, newCalendar, reason, user) {
     action: prev ? 'plan.move_resubmitted' : 'plan.move_requested',
     metadata: { fromCalendar: plan.calendar || 'sm', toCalendar: newCalendar, reason: text },
   });
-  // The source calendar's approvers decide; the target calendar's approvers are told (info only).
-  const deciders = await approversOf(plan.calendar);
-  for (const p of deciders) {
+  for (const p of await approversOf(plan.calendar)) {
     if (String(p._id) === idOf(user)) continue;
     await createNotification({
       recipient: p._id,
@@ -436,18 +434,6 @@ export async function requestPlanMove(plan, newCalendar, reason, user) {
       message: `${user.name || 'The SM Manager'} asked to move "${plan.title}" (${plan.code}) to another calendar (${newCalendar}). Reason: ${text}`,
       link: `/calendar?tab=plans&planId=${plan._id}`,
       metadata: { planId: plan._id, kind: 'move', toCalendar: newCalendar },
-    });
-  }
-  const deciderIds = new Set(deciders.map((p) => String(p._id)));
-  for (const p of await approversOf(newCalendar)) {
-    if (deciderIds.has(String(p._id)) || String(p._id) === idOf(user)) continue;
-    await createNotification({
-      recipient: p._id,
-      type: 'plan_move_requested',
-      title: 'A plan may move to your calendar',
-      message: `${user.name || 'The SM Manager'} asked to move "${plan.title}" (${plan.code}) from ${plan.calendar || 'sm'} to ${newCalendar}. Its current approver decides; you are told for information. Reason: ${text}`,
-      link: `/calendar?tab=plans&planId=${plan._id}`,
-      metadata: { planId: plan._id, kind: 'move', fromCalendar: plan.calendar || 'sm', toCalendar: newCalendar },
     });
   }
   return pendingMoveForView(pendingMove);

@@ -218,12 +218,6 @@ const workItemSchema = new mongoose.Schema(
           enum: ['approved', 'changes_requested', null],
           default: null,
         },
-        // Closed without a submission: the step was reassigned in an emergency during this round
-        // (the next Start opens a new round for the new owner).
-        endedAt: {
-          type: Date,
-          default: null,
-        },
         intervals: [
           {
             kind: {

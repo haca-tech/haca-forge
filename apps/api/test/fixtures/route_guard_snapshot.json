@@ -1867,16 +1867,6 @@
    "sm_manager"
   ]
  },
- "POST /api/work/:id/emergency-reassign": {
-  "guards": [
-   [
-    "user.manage"
-   ]
-  ],
-  "roles": [
-   "admin"
-  ]
- },
  "POST /api/work/:id/transition": {
   "guards": [
    [

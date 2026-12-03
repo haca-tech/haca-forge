@@ -3236,8 +3236,6 @@ export interface WorkRound {
   submittedAt?: string | Date | null;
   decisionAt?: string | Date | null;
   decision?: "approved" | "changes_requested" | null;
-  /** Closed without a submission: the step was reassigned (emergency reassign) during this round. */
-  endedAt?: string | Date | null;
   intervals?: WorkInterval[];
 }
 
@@ -3501,11 +3499,8 @@ export function calculateIndividualWorkMeasures(
       hasAnyValidRound = true;
 
       const rStart = new Date(round.startedAt);
-      // endedAt: a round closed without a submission (the step was reassigned in an emergency).
       const rEnd = round.submittedAt
         ? new Date(round.submittedAt)
-        : round.endedAt
-        ? new Date(round.endedAt)
         : (item.status === 'Approved' || item.status === 'Published') && item.approvedAt
         ? new Date(item.approvedAt)
         : new Date(now);
