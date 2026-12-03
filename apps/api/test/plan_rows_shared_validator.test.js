@@ -95,9 +95,10 @@ describe('IST "today" and the off-by-one', () => {
 describe('Deadlines, quick-fix helpers and owner names', () => {
   const reelFull = rowPipeline('Reel', { needsScript: true, needsShoot: true });
 
-  it('automatic deadlines never fall before today: usual offsets, or spread from today in order', () => {
+  it('automatic deadlines use 2-3 day offsets before publish, or same day when < 2 days remain', () => {
     expect(autoDeadlineKeys('2026-12-20', reelFull, TODAY)).toEqual({ Script: '2026-12-12', Shoot: '2026-12-15', Edit: '2026-12-18', Post: '2026-12-20' });
-    expect(autoDeadlineKeys('2026-12-04', reelFull, TODAY)).toEqual({ Script: '2026-11-30', Shoot: '2026-12-01', Edit: '2026-12-02', Post: '2026-12-04' });
+    expect(autoDeadlineKeys('2026-12-04', reelFull, TODAY)).toEqual({ Script: '2026-11-30', Shoot: '2026-11-30', Edit: '2026-12-02', Post: '2026-12-04' });
+    expect(autoDeadlineKeys('2026-12-01', reelFull, TODAY)).toEqual({ Script: '2026-12-01', Shoot: '2026-12-01', Edit: '2026-12-01', Post: '2026-12-01' });
     expect(autoDeadlineKeys('2026-11-30', reelFull, TODAY)).toEqual({ Script: '2026-11-30', Shoot: '2026-11-30', Edit: '2026-11-30', Post: '2026-11-30' });
     for (let d = 0; d < 12; d++) {
       const keys = Object.values(autoDeadlineKeys(addDaysKey(TODAY, d), reelFull, TODAY));

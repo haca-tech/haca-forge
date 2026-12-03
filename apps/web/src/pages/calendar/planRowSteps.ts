@@ -79,22 +79,18 @@ export function buildDefaultSteps(type: string, needsScript: boolean, needsShoot
   });
 }
 
-/** Posting date changed: automatic deadlines follow it, manual ones stay, Publish = posting date. */
+/** Posting date changed: automatic deadlines follow it (2-3 days before publish, or same day if < 2 days), manual ones stay, Publish = posting date. */
 export function applyPostingDateChange(steps: StepLineState[], newDate: string): StepLineState[] {
   if (!newDate) return steps;
-  // The same spread as the API: the usual offsets, or from today (IST) when those would be past.
   const today = todayKey();
-  const usual = Object.fromEntries(steps.map((s) => [s.stageKey, calculateDueDateString(newDate, s.offsetDays)]));
-  const production = steps.filter((s) => s.stageKey !== 'Post');
-  const earliest = production.map((s) => usual[s.stageKey]).sort()[0];
-  const spread = Boolean(earliest && earliest < today && newDate >= today);
-  const span = spread ? Math.round((Date.parse(`${newDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000) : 0;
+  const span = Math.round((Date.parse(`${newDate}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  const sameDay = newDate >= today && span < 2;
   return steps.map((s) => {
     if (s.stageKey === 'Post') return { ...s, dueDate: newDate };
     if (s.dueDateSource === 'manual') return s;
-    if (!spread) return { ...s, dueDate: usual[s.stageKey] };
-    const i = production.findIndex((p) => p.stageKey === s.stageKey);
-    return { ...s, dueDate: calculateDueDateString(today, -Math.floor((i * span) / production.length)) };
+    if (sameDay) return { ...s, dueDate: newDate };
+    const normal = calculateDueDateString(newDate, s.offsetDays);
+    return { ...s, dueDate: newDate >= today && normal < today ? today : normal };
   });
 }
 

@@ -9,6 +9,8 @@ export type PlanColKey =
   | 'brief'
   | 'scriptOwner'
   | 'scriptDeadline'
+  | 'designOwner'
+  | 'designDeadline'
   | 'shootOwner'
   | 'shootDeadline'
   | 'editOwner'
@@ -20,7 +22,7 @@ export type PlanColKey =
   /** Simple view: every step's owner and deadline in one cell (edited in the row panel). */
   | 'team';
 
-export type PlanColGroup = 'Plan' | 'Script / Content' | 'Shoot' | 'Edit' | 'Posting' | 'Details' | 'Progress';
+export type PlanColGroup = 'Plan' | 'Script / Content' | 'Design' | 'Shoot' | 'Edit' | 'Posting' | 'Details' | 'Progress';
 
 export interface PlanCol {
   key: PlanColKey | PlanGridColumnKey;
@@ -46,6 +48,8 @@ export const PLANNING_COLUMNS: PlanCol[] = [
   { key: 'brief', header: 'Brief', group: 'Plan', kind: 'text', width: 220 },
   { key: 'scriptOwner', header: 'Script / Content Owner', group: 'Script / Content', kind: 'owner', stage: 'Script', altStage: 'Content', excelKey: 'scriptOwner', width: 190 },
   { key: 'scriptDeadline', header: 'Script / Content Deadline', group: 'Script / Content', kind: 'deadline', stage: 'Script', altStage: 'Content', width: 170 },
+  { key: 'designOwner', header: 'Design Owner', group: 'Design', kind: 'owner', stage: 'Design', excelKey: 'designOwner', width: 180 },
+  { key: 'designDeadline', header: 'Design Deadline', group: 'Design', kind: 'deadline', stage: 'Design', width: 160 },
   { key: 'shootOwner', header: 'Shoot Owner', group: 'Shoot', kind: 'owner', stage: 'Shoot', excelKey: 'shootOwner', width: 180 },
   { key: 'shootDeadline', header: 'Shoot Deadline', group: 'Shoot', kind: 'deadline', stage: 'Shoot', width: 160 },
   { key: 'editOwner', header: 'Edit Owner', group: 'Edit', kind: 'owner', stage: 'Edit', excelKey: 'editOwner', width: 180 },

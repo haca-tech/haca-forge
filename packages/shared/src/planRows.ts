@@ -177,22 +177,22 @@ export function normalDeadlineKeys(postingKey: string, info: PipelineInfo): Reco
 }
 
 /**
- * Automatic deadlines, never before today. The usual offsets when they all fall today or later.
- * Otherwise the production steps are spread evenly from today to the posting date, in step order
- * (several can share a day when there are fewer days than steps); Post is the posting date.
- * A posting date already in the past keeps the usual offsets: the posting date itself is the error.
+ * Automatic deadlines based purely on the 2-3 day offsets before the publish day (STAGE_DUE_OFFSETS):
+ * - When there are < 2 days before the publish day (e.g. today or tomorrow), all workflow steps
+ *   share the publish day (same day for all workflow).
+ * - Otherwise, each step keeps its offset before the publish day, clamped to >= today.
  */
 export function autoDeadlineKeys(postingKey: string, info: PipelineInfo, today: string): Record<string, string> {
   const normal = normalDeadlineKeys(postingKey, info);
-  const production = info.stages.filter((s) => s !== "Post");
-  const earliest = production.map((s) => normal[s]).sort()[0];
-  if (!earliest || earliest >= today || postingKey < today) return normal;
-  const span = daysBetweenKeys(today, postingKey);
+  if (postingKey < today) return normal;
+  if (daysBetweenKeys(today, postingKey) < 2) {
+    return Object.fromEntries(info.stages.map((s) => [s, postingKey]));
+  }
   const out: Record<string, string> = {};
-  production.forEach((s, i) => {
-    out[s] = addDaysKey(today, Math.floor((i * span) / production.length));
-  });
-  if (info.stages.includes("Post")) out.Post = postingKey;
+  for (const s of info.stages) {
+    const k = normal[s];
+    out[s] = k < today ? today : k;
+  }
   return out;
 }
 

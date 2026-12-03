@@ -129,14 +129,14 @@ describe('1. Default planning view and hidden Progress view', () => {
   it('shows the planning columns in order: Workflow next to Type, one Script / Content group, no status columns', async () => {
     await renderGrid();
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent || '');
-    const expected = ['Posting Date', 'Topic', 'Type', 'Workflow', 'Brief', 'Script / Content Owner', 'Script / Content Deadline', 'Shoot Owner', 'Shoot Deadline', 'Edit Owner', 'Edit Deadline', 'Posting Owner', 'Posting Deadline', 'Content Link', 'Remarks'];
+    const expected = ['Posting Date', 'Topic', 'Type', 'Workflow', 'Brief', 'Script / Content Owner', 'Script / Content Deadline', 'Design Owner', 'Design Deadline', 'Shoot Owner', 'Shoot Deadline', 'Edit Owner', 'Edit Deadline', 'Posting Owner', 'Posting Deadline', 'Content Link', 'Remarks'];
     expect(PLANNING_COLUMNS.map((c) => c.header)).toEqual(expected);
     // A header with help reads "Header: help" (the help is screen-reader text).
     const positions = expected.map((h) => headers.findIndex((x) => x === h || x.startsWith(`${h}:`)));
     expect(screen.getByRole('columnheader', { name: 'Script / Content' })).toBeInTheDocument();
     expect(positions.every((p) => p >= 0)).toBe(true);
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
-    for (const gone of ['Publish Time', 'Content Owner', 'Design Owner', 'Script Status', 'Approval Status', 'Turnaround (Days)']) expect(headers).not.toContain(gone);
+    for (const gone of ['Publish Time', 'Content Owner', 'Script Status', 'Approval Status', 'Turnaround (Days)']) expect(headers).not.toContain(gone);
     // No per-group hide controls.
     expect(screen.queryByRole('button', { name: /hide columns|collapsed/i })).not.toBeInTheDocument();
     // No approved rows yet, so no Progress view to offer.
