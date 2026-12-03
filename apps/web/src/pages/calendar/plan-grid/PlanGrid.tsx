@@ -87,11 +87,27 @@ function workflowOf(line: GridLine): string | null {
   return defaultWorkflowFor(type);
 }
 
+const CUSTOM_OTHER_STAGES: StageKey[] = ['Content', 'Script', 'Shoot', 'Design', 'Edit', 'Post'];
+const DEFAULT_OTHER_STAGES: StageKey[] = ['Content', 'Design'];
+
+function customStagesOf(line: GridLine): StageKey[] {
+  if (Array.isArray(line.draft.customStages) && line.draft.customStages.length) {
+    return line.draft.customStages as StageKey[];
+  }
+  if (line.saved && line.draft.type === undefined && Array.isArray(line.saved.customStages) && line.saved.customStages.length) {
+    return line.saved.customStages;
+  }
+  return DEFAULT_OTHER_STAGES;
+}
+
 /** Steps a line has: from the saved row, or worked out from the typed type and workflow (defaults: Full / With content). */
 function stagesOf(line: GridLine): StageKey[] | null {
-  if (line.saved && line.draft.type === undefined && line.draft.workflow === undefined) return line.saved.stages;
+  if (line.saved && line.draft.type === undefined && line.draft.workflow === undefined && line.draft.customStages === undefined) return line.saved.stages;
   const type = typeOf(line);
   if (!type) return null;
+  if (type === 'Other') {
+    return getPipelineForContent({ contentType: type, customStages: customStagesOf(line) }).stages as StageKey[];
+  }
   const w = workflowOf(line);
   const flags = w ? workflowFlags(w as keyof typeof ROW_WORKFLOW_LABELS) : { needsScript: true, needsShoot: true, needsContent: true };
   return getPipelineForContent({ contentType: type, ...flags }).stages as StageKey[];
@@ -1166,7 +1182,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     }
     const typeNow = typeOf(line);
     const workflowChoices = workflowOptionsFor(typeNow);
-    if (col.kind === 'workflow' && !workflowChoices.length) {
+    if (col.kind === 'workflow' && typeNow !== 'Other' && !workflowChoices.length) {
       return (
         <span className="block px-2 text-sm text-ui-muted" title={typeNow ? `${typeNow} has fixed steps` : 'Choose a type first'}>
           –<span className="sr-only">{typeNow ? `: ${typeNow} has fixed steps` : ': choose a type first'}</span>
@@ -1178,7 +1194,11 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     if (locked) {
       let text = '';
       if (col.kind === 'deadline' && stage) text = line.saved?.stepDeadlines[stage] ? formatGridDate(line.saved.stepDeadlines[stage]!) : '';
-      else if (col.kind === 'workflow') text = ROW_WORKFLOW_LABELS[workflowOf(line) as keyof typeof ROW_WORKFLOW_LABELS] || '';
+      else if (col.kind === 'workflow') {
+        text = typeNow === 'Other'
+          ? customStagesOf(line).map((s) => STAGE_LABEL[s]).join(' · ')
+          : ROW_WORKFLOW_LABELS[workflowOf(line) as keyof typeof ROW_WORKFLOW_LABELS] || '';
+      }
       else if (col.kind === 'owner' && stage) text = String((line.saved as unknown as Record<string, unknown> | null)?.[OWNER_FIELD_BY_STAGE[stage]] || '');
       else if (col.kind === 'date') text = line.saved ? formatGridDate(line.saved.postingDate) : textOf(line, key);
       else if (col.kind === 'type') text = deliverableTypeLabel(textOf(line, key));
@@ -1265,7 +1285,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       const known = (data?.types || []).includes(current);
       return (
         <>
-          <select {...common} className={`ui-select h-11 w-full${invalidCls}`} value={current} onChange={(e) => commit(line, { type: e.target.value, typeExact: true })}>
+          <select {...common} className={`ui-select h-11 w-full${invalidCls}`} value={current} onChange={(e) => commit(line, e.target.value === 'Other' ? { type: e.target.value, typeExact: true, customStages: customStagesOf(line) } : { type: e.target.value, typeExact: true })}>
             <option value="">Choose type</option>
             {!known && current && <option value={current}>{current}</option>}
             {(data?.types || []).map((t) => (
@@ -1278,6 +1298,38 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     }
 
     if (col.kind === 'workflow') {
+      if (typeNow === 'Other') {
+        const selected = customStagesOf(line);
+        return (
+          <>
+            <div className="flex flex-wrap gap-1 py-1" role="group" aria-label="Custom workflow steps">
+              {CUSTOM_OTHER_STAGES.map((st) => {
+                const active = selected.includes(st);
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => {
+                      const next = active
+                        ? selected.filter((s) => s !== st)
+                        : CUSTOM_OTHER_STAGES.filter((s) => s === st || selected.includes(s));
+                      if (!next.length) return;
+                      commit(line, { customStages: next });
+                    }}
+                    className={`rounded-md border px-1.5 py-0.5 text-[11px] font-medium leading-tight transition-colors ${
+                      active ? 'border-ui-ink bg-ui-ink text-white' : 'border-ui-line bg-white text-ui-muted hover:border-ui-ink/50'
+                    }`}
+                  >
+                    {st === 'Edit' ? 'Editor' : st === 'Design' ? 'Designer' : st === 'Post' ? 'Publish' : st}
+                  </button>
+                );
+              })}
+            </div>
+            {errNode}
+          </>
+        );
+      }
       const current = workflowOf(line) || '';
       return (
         <>
