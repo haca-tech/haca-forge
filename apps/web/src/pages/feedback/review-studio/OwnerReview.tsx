@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { PlayCircle, Send } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
 import { StepSubmitDialog } from '../../../components/StepSubmitDialog';
+import { submitButtonLabel } from '../../../lib/stepLinks';
 import { timeAgo } from '../FeedbackPage';
 
 /**
@@ -227,7 +228,7 @@ export const OwnerReviewBar: React.FC<{
         )}
         {mainAction.kind === 'resubmit' && (
           <button type="button" onClick={() => setResubmitting(true)} className="ui-btn ui-btn-primary h-11 gap-1.5">
-            <Send className="w-4 h-4" aria-hidden="true" /> Resubmit link
+            <Send className="w-4 h-4" aria-hidden="true" /> {submitButtonLabel(step.stageKey, true)}
           </button>
         )}
       </div>

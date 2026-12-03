@@ -6,6 +6,7 @@ import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips'
 import { hasTimeLabel, formatDuration, reworkTimeMs, stepReviewState } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
+import { InPersonWarning, NO_LINK_SUBMITTED_TEXT, NO_LINK_VERIFIED_TEXT, NoLinkNote, isNoLinkVersion, submitButtonLabel } from '../../lib/stepLinks';
 import { statusClass, statusTone } from '../../lib/statusTone';
 import { useAuth } from '../../context/AuthContext';
 import {
@@ -886,6 +887,7 @@ export const WorkDetailPage: React.FC = () => {
             {/* Reviewer Actions: Creative Manager & Admin direct approval cockpit */}
             {isReviewer && !isOwner && (isUnderReview || item.status === 'Pending' || (item.status === 'Feedback' && item.latestSubmission?.status === 'submitted')) && (
               <>
+                <InPersonWarning stageKey={item.stageKey} className="basis-full" />
                 <button
                   onClick={() => setShowApproveModal(true)}
                   className="ui-btn ui-btn-primary h-11 gap-1.5"
@@ -945,7 +947,7 @@ export const WorkDetailPage: React.FC = () => {
                       className="ui-btn ui-btn-primary h-11 gap-1.5"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      {isReworkInProgress ? 'Resubmit link' : 'Submit link'}
+                      {submitButtonLabel(item.stageKey, isReworkInProgress)}
                     </button>
                   )
                 )}
@@ -1192,6 +1194,8 @@ export const WorkDetailPage: React.FC = () => {
                     )}
                   </button>
                 </div>
+              ) : isNoLinkVersion(item.latestSubmission as never) ? (
+                <NoLinkNote text={item.latestSubmission?.status === 'approved' ? NO_LINK_VERIFIED_TEXT : NO_LINK_SUBMITTED_TEXT} />
               ) : (
                 <p className="text-xs text-ui-muted italic">No deliverable link uploaded yet.</p>
               )}
@@ -1241,6 +1245,7 @@ export const WorkDetailPage: React.FC = () => {
           {/* Reviewer Action Bar inside Cockpit */}
           {isReviewer && !isOwner && (isUnderReview || item.status === 'Pending' || (item.status === 'Feedback' && item.latestSubmission?.status === 'submitted')) && (
             <div className="p-3 bg-white/60 rounded-ui-card flex flex-wrap items-center justify-between gap-3">
+              <InPersonWarning stageKey={item.stageKey} className="basis-full" />
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold text-ui-ink">Reviewer Decision:</span>
                 <span className="text-xs text-ui-muted">Evaluate deliverable against brief</span>
@@ -1461,7 +1466,7 @@ export const WorkDetailPage: React.FC = () => {
                           {entry.ownerName ? ` by ${entry.ownerName}` : ''}
                           {entry.version ? `, approved version ${entry.version}` : ''}
                         </p>
-                        <AssetLinks items={links} emptyText="No links on the approved version." testId={`earlier-links-${entry.stageKey}`} />
+                        <AssetLinks items={links} emptyText={entry.version ? NO_LINK_VERIFIED_TEXT : 'No links on the approved version.'} testId={`earlier-links-${entry.stageKey}`} />
                       </div>
                     );
                   })}
@@ -1678,6 +1683,9 @@ export const WorkDetailPage: React.FC = () => {
                     <span className="text-ui-text font-semibold">
                       Owner: {item.previousStage.owner?.name || 'Unassigned'}
                     </span>
+                    {!item.previousStage.deliverableUrl && ['Approved', 'Published'].includes(item.previousStage.status) && (
+                      <span className="text-xs text-ui-muted italic" data-testid="previous-no-link">{NO_LINK_VERIFIED_TEXT}</span>
+                    )}
                     {item.previousStage.deliverableUrl && (
                       <a
                         href={item.previousStage.deliverableUrl}
@@ -1789,7 +1797,7 @@ export const WorkDetailPage: React.FC = () => {
                   <p className="text-xs text-ui-text mb-2">
                     This design is approved and ready to hand over{item.handover.version ? ` (version ${item.handover.version})` : ''}.
                   </p>
-                  <AssetLinks items={item.handover.items || []} emptyText="No approved files found." testId="handover-files" />
+                  <AssetLinks items={item.handover.items || []} emptyText={item.handover.version ? NO_LINK_VERIFIED_TEXT : 'No approved files found.'} testId="handover-files" />
                 </div>
               )}
 
@@ -1799,6 +1807,8 @@ export const WorkDetailPage: React.FC = () => {
                 </span>
                 {item.approvedOutput?.items?.length ? (
                   <AssetLinks items={item.approvedOutput.items} testId="approved-output" />
+                ) : item.approvedOutput ? (
+                  <NoLinkNote text={NO_LINK_VERIFIED_TEXT} testId="approved-output-no-link" />
                 ) : (
                   <div className="p-4 rounded-ui-card bg-white/60 text-xs text-ui-muted italic" data-testid="approved-output-none">
                     Not approved yet.

@@ -916,8 +916,18 @@ export function stepAllowsManyLinks(stageKey: string | null | undefined): boolea
   return stageKey === "Design";
 }
 
+/**
+ * Shoot, Edit and Design are usually verified in person by the calendar's approver, so their link
+ * is optional (Shoot/Edit: 0 or 1, Design: 0 to MAX_SUBMIT_LINKS). Every other step needs one.
+ */
+export const LINK_OPTIONAL_STAGES = ["Shoot", "Edit", "Design"] as const;
+export function stepRequiresLink(stageKey: string | null | undefined): boolean {
+  return !(LINK_OPTIONAL_STAGES as readonly string[]).includes(String(stageKey || ""));
+}
+
+// Whether the step needs a link is checked by the API (cleanSubmitLinks), which knows the step.
 export const stepLinkSubmitSchema = z.object({
-  links: z.array(z.string().trim().min(1, "Enter a link")).min(1, "Enter a link").max(MAX_SUBMIT_LINKS),
+  links: z.array(z.string().trim().min(1, "Enter a link")).max(MAX_SUBMIT_LINKS).optional().default([]),
   note: z.string().trim().max(5000).optional(),
 });
 export type StepLinkSubmitInput = z.infer<typeof stepLinkSubmitSchema>;

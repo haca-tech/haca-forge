@@ -101,7 +101,8 @@ describe('Review Hub', () => {
     ['open_review_studio', { kind: 'open_review_studio', href: '/feedback/review-studio?submissionId=s2' }, /Open in Review Studio/],
     ['classify', { kind: 'classify', flagId: 'f1' }, /Classify root cause/],
     ['start_rework', { kind: 'start_rework' }, /Start rework/],
-    ['resubmit', { kind: 'resubmit' }, /Resubmit link/],
+    // An Edit step: the link is optional, so the button says "Edit done – Submit".
+    ['resubmit', { kind: 'resubmit' }, /Edit done – Submit/],
     ['open_work_detail', { kind: 'open_work_detail', href: '/work/w1' }, /Open Work Detail/],
   ])('shows exactly one main action: %s', async (_k, action, name) => {
     as('creative_lead');

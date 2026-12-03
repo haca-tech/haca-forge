@@ -25,6 +25,8 @@ How the numbers were taken: each command was run once on this commit, one after 
 
 > **Update 3 Dec (request responses, request versions, Admin emergency reassign):** sections 3a, 3b.4 and 3d updated. Gate on that commit: typecheck pass, web build pass, API **2028/2028** (129 files), web **645/645** (80 files).
 
+> **Update 3 Dec (Shoot / Edit / Design without a link):** sections 3b.2 and 3c updated. Gate on that commit: typecheck pass, web build pass, API **2033/2033** (130 files), web **660/660** (81 files).
+
 ## 1. Changes since 3 Nov 2026 (`git log --since="2026-11-03 00:00 +0530"`)
 
 177 commits, 2487 file changes, +162838 / −44491 lines in total. Newest first. Numbers come from `git log --shortstat` (`—` = merge commit with no own diff).
@@ -624,7 +626,7 @@ Global guards in `transitionWorkItem`: read-only roles refused (`:58–63`, `FOR
 
 ### 3b.2 "Waiting for approval" vs "Changes requested" (important for bugs)
 
-A step submitted with links is saved as **`Feedback`**, not `Pending`: `submitStepLinks` (`apps/api/src/modules/submissions/service.js:434`) → `saveSubmittedVersion` (`:315`, sets `workItem.status = toStatus` with default `'Feedback'`, `:339`). The two meanings of `Feedback` are told apart by the latest version's status (`apps/api/src/modules/workItems/reviewState.js`, shared `stepReviewState`):
+A step submitted with links is saved as **`Feedback`**, not `Pending`: `submitStepLinks` (`apps/api/src/modules/submissions/service.js:442`) → `saveSubmittedVersion` (`:316`, sets `workItem.status = toStatus` with default `'Feedback'`, `:340`). The two meanings of `Feedback` are told apart by the latest version's status (`apps/api/src/modules/workItems/reviewState.js`, shared `stepReviewState`):
 
 | Step status | Latest version (`Submission.status`) | Shown as |
 |---|---|---|
@@ -633,7 +635,15 @@ A step submitted with links is saved as **`Feedback`**, not `Pending`: `submitSt
 
 `Pending` is still written by the Shoot clip flow (`submitClipsForApproval`, `apps/api/src/modules/media/service.js:762` → `:870`) and legacy paths. Any query that filters on `status: 'Pending'` alone misses link-submitted steps waiting for review; lists use `markAwaitingReview` / `awaitingReviewIds` (`reviewState.js`).
 
-`submit-link` refusals (`submissions/service.js:434–468`): not the owner (`FORBIDDEN_OWNERSHIP`), Post step (`POST_STEP_NOT_SUBMITTED`), skipped (`STEP_SKIPPED`), locked (`STEP_LOCKED`), manually paused, `Not Started` (`MUST_START_BEFORE_SUBMIT`), `Blocked` (`STEP_BLOCKED`), already `Approved`/`Published` (`ALREADY_DECIDED`), already waiting (`SUBMISSION_AWAITING_REVIEW`), rework not started, invalid link (`INVALID_OUTPUT_URL`; any `https` link, Design up to 20, others 1).
+`submit-link` refusals (`submissions/service.js:442–475`): not the owner (`FORBIDDEN_OWNERSHIP`), Post step (`POST_STEP_NOT_SUBMITTED`), skipped (`STEP_SKIPPED`), locked (`STEP_LOCKED`), manually paused, `Not Started` (`MUST_START_BEFORE_SUBMIT`), `Blocked` (`STEP_BLOCKED`), already `Approved`/`Published` (`ALREADY_DECIDED`), already waiting (`SUBMISSION_AWAITING_REVIEW`), rework not started, invalid link (`INVALID_OUTPUT_URL`; any `https` link, Design up to 20, others 1).
+
+**Submitting without a link (3 Dec).**
+- **Which steps.** Shoot, Edit and Design may be submitted with no link: `stepRequiresLink` and `LINK_OPTIONAL_STAGES` (`packages/shared/src/index.ts:923-924`). The schema `stepLinkSubmitSchema` (`:929`) allows 0 to 20 links. `cleanSubmitLinks` (`apps/api/src/modules/submissions/service.js:407`) still answers `LINK_REQUIRED` for Script and Content. Shoot and Edit take 0 or 1 link (`ONE_LINK_ONLY` above that); Design takes 0 to 20.
+- **Status and other checks.** The status is `Feedback` with a `submitted` version, exactly as with a link, and every other refusal above is unchanged.
+- **What is stored.** A no-link version is `kind: 'link'` with `files: []`, `fileUrl: ''` and `linkUrl: ''`. No new kind or status was added, and `deliverableUrl` is not set.
+- **Owner's button.** "Shoot done – Submit" / "Edit done – Submit" / "Design done – Submit" (`apps/web/src/lib/stepLinks.tsx`), also after rework. The link field is marked optional.
+- **Approver's screens.** Review Studio and Work Detail show the in-person warning for these three steps above Approve / Request changes. Approve still needs a 1–5 rating, and Request changes still needs a comment.
+- **Missing link on screen.** Where the link would be, the screens say "Submitted without a link — verify in person", or "No link — verified in person" once approved. That covers Review Studio, Review Hub history (`noLink` on the `submitted` event), Work Detail (deliverable, approved output, earlier steps, previous step, design handover). The Published page falls back to the live post, and a chat share has no preview.
 
 ### 3b.3 Flags beside the status
 
@@ -677,6 +687,8 @@ Types: `DELIVERABLE_TYPES_CONFIG` (`packages/shared/src/index.ts:1716`). Steps: 
 | Static Post, Carousel Post | yes | Design only (`needsContent=false`) | `design` | Design → Post | Design 2, Post 0 |
 | Story | yes | fixed | `design` | Content → Design → Post | Content 5, Design 2, Post 0 |
 | Poster ("Print Poster"), Brochure, Flyer, Banner, Standee, Certificate, ID Card, Presentation, Newsletter, Merchandise, Other | no | fixed | `design` (`design_non_postable`) | Content → Design (handover) | Content 5, Design 2 |
+
+Submit links: Script and Content need one https link. Shoot and Edit take 0 or 1 link, and Design 0 to 20 (`stepRequiresLink`, `packages/shared/src/index.ts:924`); with no link, the calendar's approver verifies the work in person (§3b.2). Post is marked posted with its live link.
 
 Deadline rules:
 - Grid / validator: `normalDeadlineKeys` + `autoDeadlineKeys` (`packages/shared/src/planRows.ts:145`, `:156`). Automatic deadlines are never before today: when the usual offsets would fall in the past, the production steps are spread evenly from today to F; Post stays on F. Manual deadlines are kept.

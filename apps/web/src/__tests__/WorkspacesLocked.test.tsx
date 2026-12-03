@@ -106,7 +106,9 @@ describe('No workspace buttons while locked', () => {
   for (const stageKey of ['Script', 'Content', 'Shoot', 'Edit', 'Design', 'Post']) {
     it(`Work Detail, ${stageKey} owner: no workspace button, and a link action instead`, async () => {
       showDetail(detail(stageKey));
-      expect(await screen.findByRole('button', { name: stageKey === 'Post' ? 'Mark as posted' : 'Submit link' })).toBeInTheDocument();
+      // Shoot, Edit, Design: "<Step> done – Submit" (a link is optional for them).
+      const label = stageKey === 'Post' ? 'Mark as posted' : ['Shoot', 'Edit', 'Design'].includes(stageKey) ? `${stageKey} done – Submit` : 'Submit link';
+      expect(await screen.findByRole('button', { name: label })).toBeInTheDocument();
       expect(screen.queryAllByRole('button', { name: WORKSPACE_BUTTON })).toHaveLength(0);
       expect(screen.queryByText(/Open .*Workspace|Open Writing Studio|Launch .* Workspace/)).not.toBeInTheDocument();
     });
@@ -123,7 +125,7 @@ describe('No workspace buttons while locked', () => {
   it('Work Detail, a step not started: Start work only', async () => {
     showDetail(detail('Edit', { status: 'Not Started' }));
     expect(await screen.findByRole('button', { name: 'Start work' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Submit link/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Submit link|done – Submit/ })).not.toBeInTheDocument();
   });
 
   it('with the switch off, the workspace buttons come back', async () => {
@@ -143,7 +145,8 @@ describe('No workspace buttons while locked', () => {
         : { data: {} }
     );
     render(<MemoryRouter><MyWorkPage /></MemoryRouter>);
-    expect(await screen.findAllByRole('button', { name: 'Submit link' })).toHaveLength(5);
+    expect(await screen.findAllByRole('button', { name: 'Submit link' })).toHaveLength(2);
+    for (const done of ['Shoot done – Submit', 'Edit done – Submit', 'Design done – Submit']) expect(screen.getByRole('button', { name: done })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Mark as posted' })).toHaveLength(1);
     expect(screen.queryAllByRole('button', { name: WORKSPACE_BUTTON })).toHaveLength(0);
   });

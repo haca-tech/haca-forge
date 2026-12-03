@@ -24,6 +24,7 @@ import { apiFetch } from '../../lib/api';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
+import { NO_LINK_SUBMITTED_TEXT, submitButtonLabel } from '../../lib/stepLinks';
 import { PlansApprovalTab } from './PlansApprovalTab';
 import { PauseRequestsTab } from './PauseRequestsTab';
 import { useAccess } from '../../lib/access';
@@ -66,6 +67,8 @@ interface TimelineEvent {
   by?: string;
   version?: number;
   links?: Array<{ url: string; kind: string }>;
+  /** A link version sent with no link (Shoot, Edit, Design verified in person). */
+  noLink?: boolean;
   note?: string;
   message?: string;
   rootCause?: string | null;
@@ -142,7 +145,9 @@ function describe(e: TimelineEvent): { icon: React.ComponentType<{ className?: s
         icon: Send,
         title: `Version ${e.version} submitted${by}`,
         body: e.note,
-        extra: e.links?.length ? (
+        extra: e.noLink ? (
+          <span className="text-xs text-ui-muted italic" data-testid="history-no-link">{NO_LINK_SUBMITTED_TEXT}</span>
+        ) : e.links?.length ? (
           <ul className="space-y-0.5">
             {e.links.map((l) => (
               <li key={l.url}>
@@ -298,7 +303,7 @@ const DetailPanel: React.FC<{ workItemId: string; onBack: () => void; onChanged:
       case 'resubmit':
         return (
           <button type="button" className="ui-btn ui-btn-primary h-11 gap-1.5" onClick={() => setResubmitting(true)}>
-            <Send className="w-4 h-4" aria-hidden="true" /> Resubmit link
+            <Send className="w-4 h-4" aria-hidden="true" /> {submitButtonLabel(step.stageKey, true)}
           </button>
         );
       default:

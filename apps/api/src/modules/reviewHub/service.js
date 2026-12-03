@@ -229,7 +229,9 @@ export async function stepTimeline(workItemId, user) {
   const text = (v) => (privateOk ? v || '' : '');
 
   for (const v of versions) {
-    add({ kind: 'submitted', at: v.submittedAt, by: v.submittedById?.name || '', version: v.version, links: outputItems(v).map((i) => ({ url: i.url, kind: i.kind })), note: text(v.notes) });
+    const links = outputItems(v).map((i) => ({ url: i.url, kind: i.kind }));
+    // noLink: a link version sent with no link (Shoot, Edit, Design verified in person).
+    add({ kind: 'submitted', at: v.submittedAt, by: v.submittedById?.name || '', version: v.version, links, noLink: v.kind === 'link' && links.length === 0, note: text(v.notes) });
     if (v.status === 'changes_requested' && v.reviewedAt) {
       const ev = revisionEvents.find((e) => idOf(e.entityId) === String(v._id));
       // Shoot clip review and transitions leave the message on the status event instead.

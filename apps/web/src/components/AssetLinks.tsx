@@ -40,7 +40,7 @@ export const AssetLinks: React.FC<{ items: AssetItem[]; emptyText?: string; test
     .map((item) => ({ ...item, href: safeUrl(item.url), kind: item.kind || assetKind(item.url) }))
     .filter((item) => item.href);
   if (safe.length === 0) {
-    return <p className="text-xs text-ui-muted italic">{emptyText}</p>;
+    return <p className="text-xs text-ui-muted italic" data-testid={`${testId}-empty`}>{emptyText}</p>;
   }
   return (
     <ul className="space-y-2" data-testid={testId}>

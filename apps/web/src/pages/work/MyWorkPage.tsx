@@ -6,6 +6,7 @@ import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips'
 import { hasTimeLabel, normalizePriority, stepReviewState } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
+import { submitButtonLabel } from '../../lib/stepLinks';
 import { statusClass, statusTone } from '../../lib/statusTone';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import { useAuth } from '../../context/AuthContext';
@@ -674,7 +675,7 @@ export const MyWorkPage: React.FC = () => {
                       className="ui-btn ui-btn-primary h-11 px-4"
                     >
                       <Send className="w-3 h-3" />
-                      {isReworkInProgress ? 'Resubmit link' : 'Submit link'}
+                      {submitButtonLabel(item.stageKey, isReworkInProgress)}
                     </button>
                   )}
 

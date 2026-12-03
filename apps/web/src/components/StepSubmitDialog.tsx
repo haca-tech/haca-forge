@@ -9,7 +9,9 @@ import {
   embedPreviewText,
   livePostUrlError,
   stepAllowsManyLinks,
+  stepRequiresLink,
 } from '@mmp/shared';
+import { submitButtonLabel } from '../lib/stepLinks';
 import { apiFetch } from '../lib/api';
 import { useDialogFocus } from '../lib/useDialogFocus';
 
@@ -31,13 +33,16 @@ interface StepSubmitDialogProps {
 
 /**
  * The one submit dialog, used on My Work and Work Detail by the step owner.
- * - Script, Content, Shoot, Edit: one https link (Google Drive, Docs, Zoho, ...).
- * - Design: one or more https links (one per slide or file).
+ * - Script, Content: one https link (Google Drive, Docs, Zoho, ...).
+ * - Shoot, Edit: one https link, optional ("Shoot done – Submit": the approver verifies in person).
+ * - Design: optional, one or more https links (one per slide or file).
  * - Post: the live post link only, then the step is marked posted.
  */
 export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubmit = false, onClose, onDone }) => {
   const isPost = step.stageKey === 'Post';
   const many = stepAllowsManyLinks(step.stageKey);
+  // Shoot, Edit, Design: the link is optional (verified in person by the approver).
+  const optional = !isPost && !stepRequiresLink(step.stageKey);
   const [links, setLinks] = useState<string[]>([isPost ? step.publishedUrl || '' : '']);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,7 +53,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
 
   const linkError = (value: string): string | null => {
     const v = value.trim();
-    if (!v) return isPost ? LIVE_URL_ERROR : 'Enter a link.';
+    if (!v) return isPost ? LIVE_URL_ERROR : optional ? null : 'Enter a link.';
     if (isPost) return livePostUrlError(v);
     return isWebLink(v) ? null : DRIVE_LINK_ERROR;
   };
@@ -85,7 +90,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
     }
   };
 
-  const title = isPost ? 'Mark as posted' : resubmit ? 'Resubmit link' : 'Submit link';
+  const title = isPost ? 'Mark as posted' : optional ? `${step.stageKey} done` : resubmit ? 'Resubmit link' : 'Submit link';
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 ui-scrim">
@@ -117,7 +122,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
             {links.map((value, i) => {
               const id = `step-submit-link-${i}`;
               const rowError = showErrors && (i === 0 || value.trim()) ? linkError(value) : null;
-              const label = isPost ? 'Live post link' : many ? `Link ${i + 1}` : 'Link';
+              const label = `${isPost ? 'Live post link' : many ? `Link ${i + 1}` : 'Link'}${optional ? ' (optional)' : ''}`;
               return (
                 <div key={i} className="space-y-1.5">
                   <label htmlFor={id} className="block text-[13px] font-medium text-ui-muted">
@@ -169,7 +174,9 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
             <p id="step-submit-hint" className="text-xs text-ui-muted">
               {isPost
                 ? 'Paste the link of the published post. It must start with https://'
-                : `${many ? 'One link per slide or file. ' : ''}${DRIVE_LINK_HINT}`}
+                : optional
+                  ? `No link to share? Leave it empty: the approver checks the work with you in person.${many ? ' Or add one link per slide or file.' : ''} ${DRIVE_LINK_HINT}`
+                  : `${many ? 'One link per slide or file. ' : ''}${DRIVE_LINK_HINT}`}
             </p>
           </div>
 
@@ -200,7 +207,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
               Cancel
             </button>
             <button type="submit" disabled={busy} className="ui-btn ui-btn-primary h-11 gap-1.5">
-              {busy ? 'Sending...' : isPost ? 'Mark as posted' : resubmit ? 'Resubmit' : 'Submit for approval'}
+              {busy ? 'Sending...' : isPost ? 'Mark as posted' : optional ? submitButtonLabel(step.stageKey) : resubmit ? 'Resubmit' : 'Submit for approval'}
             </button>
           </div>
         </form>

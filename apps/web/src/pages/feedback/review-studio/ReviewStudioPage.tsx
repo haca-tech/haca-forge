@@ -21,6 +21,7 @@ import { DocumentViewer, DocumentCommentAnchor } from './DocumentViewer';
 import { VideoPlayerViewer } from './VideoPlayerViewer';
 import { ImageViewer, ImageCommentAnchor, ReviewComment } from './ImageViewer';
 import { LinkOpenerViewer } from './LinkOpenerViewer';
+import { InPersonWarning, NO_LINK_SUBMITTED_TEXT, isNoLinkVersion } from '../../../lib/stepLinks';
 import { ReviewStudioSidebar } from './ReviewStudioSidebar';
 import { OwnerReviewBar, OwnerReviewHeader, revisionRequestComments, useOwnerTimeline } from './OwnerReview';
 import { DecisionBar, RootCause } from './DecisionBar';
@@ -713,6 +714,9 @@ export const ReviewStudioPage: React.FC = () => {
       currentQueueItem?.workItemId?.step === 'Shoot'
     )
   );
+  // A Shoot, Edit or Design version sent with no link: nothing to open, verified in person.
+  const activeStageKey = activeSubmission?.stageKey || activeSubmission?.workItemId?.stageKey || null;
+  const noLinkVersion = Boolean(activeSubmission && isNoLinkVersion(activeSubmission) && !hasDocumentText(activeSubmission));
   const isShootStage = Boolean(
     activeSubmission &&
       (typeof activeSubmission.clipReview === 'boolean'
@@ -992,6 +996,12 @@ export const ReviewStudioPage: React.FC = () => {
           <>
             {/* Left Viewer (~70% desktop width) */}
             <main className="flex-1 h-full overflow-hidden p-3 md:p-4 flex flex-col gap-3">
+              {noLinkVersion && (
+                <section className="p-6 rounded-xl bg-white/70 border border-ui-line space-y-2 text-center" data-testid="no-link-version">
+                  <h3 className="text-sm font-bold text-ui-ink">{NO_LINK_SUBMITTED_TEXT}</h3>
+                  {activeSubmission.notes && <p className="text-sm text-ui-text whitespace-pre-wrap">Note: {activeSubmission.notes}</p>}
+                </section>
+              )}
               {viewerType !== 'link' && externalLinks(activeSubmission).length > 0 && (
                 <section className="p-3 rounded-xl bg-white/70 border border-ui-line space-y-2" data-testid="review-links-panel">
                   <h3 className="text-xs font-bold text-ui-ink">Links in this version</h3>
@@ -999,7 +1009,7 @@ export const ReviewStudioPage: React.FC = () => {
                   <p className="text-[11px] text-ui-muted">{DRIVE_LINK_HINT} Comments on links go in the general comments.</p>
                 </section>
               )}
-              {viewerType === 'document' && (
+              {viewerType === 'document' && !noLinkVersion && (
                 <DocumentViewer
                   title={activeSubmission.workItemId?.title || 'Deliverable Document'}
                   content={activeSubmission.textContent || activeSubmission.document?.htmlSnapshot || activeSubmission.notes || ''}
@@ -1073,6 +1083,9 @@ export const ReviewStudioPage: React.FC = () => {
       {ownerMode && activeSubmission && <OwnerReviewBar timeline={ownerTimeline.data} onChanged={reloadOwnerView} revisionComments={revisionComments} onShowComment={showComment} />}
 
       {/* Persistent Docked Decision Bar (only for non-shoot stages since ShootReviewView has its own dedicated review controls) */}
+      {activeSubmission && !isShootStage && canDecide && (
+        <InPersonWarning stageKey={activeStageKey} className="mx-3 md:mx-4 mb-2" />
+      )}
       {activeSubmission && !isShootStage && canDecide && (
         <DecisionBar
           key={`${activeSubmission._id || activeSubmission.id}-${decisionResetKey}`}

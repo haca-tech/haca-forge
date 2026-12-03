@@ -127,12 +127,12 @@ describe('Review Studio: "my review" for the step owner', () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/work/w1/transition', { method: 'POST', body: JSON.stringify({ toStatus: 'In Progress' }) }));
   });
 
-  it('Resubmit link opens the existing submit dialog during rework', async () => {
+  it('an Edit step resubmits with "Edit done – Submit", which opens the existing submit dialog during rework', async () => {
     signIn('executive', 'owner-1');
     mock(version(), timeline('rework_in_progress', 'In Progress', 'resubmit', [{ kind: 'rework_started', at: ago(2), by: 'Esha Editor' }]));
     openAs('/work/w1/review');
     expect(await screen.findByTestId('owner-review-status')).toHaveTextContent('Rework in progress');
-    fireEvent.click(screen.getByRole('button', { name: /Resubmit link/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit done – Submit' }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
@@ -146,7 +146,7 @@ describe('Review Studio: "my review" for the step owner', () => {
     expect(await screen.findByTestId('owner-review-status')).toHaveTextContent('Approved ★4');
     expect(screen.getByTestId('owner-decision')).toHaveTextContent('Approved by Check Lead (version 2)');
     expect(screen.getByTestId('owner-decision')).toHaveTextContent('Much better pacing.');
-    expect(screen.queryByRole('button', { name: /Start rework|Resubmit link/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Start rework|Resubmit link|done – Submit/ })).not.toBeInTheDocument();
   });
 });
 

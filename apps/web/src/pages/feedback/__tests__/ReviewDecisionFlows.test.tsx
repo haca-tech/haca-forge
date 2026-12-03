@@ -175,7 +175,7 @@ describe('My Work submit button', () => {
 
   it('after a Shoot send-back, rework in progress is resubmitted with a link, not in the workspace', async () => {
     showItem({ stageKey: 'Shoot', title: 'Shoot step', status: 'In Progress', revisions: 1, latestSubmissionStatus: 'changes_requested' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Resubmit link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Shoot done – Submit' }));
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(screen.getByText('Rework in progress')).toBeInTheDocument();
     await fillAndSend(DRIVE);
@@ -209,9 +209,9 @@ describe('My Work submit button', () => {
 
   it('a Shoot owner submits with a link; there is no workspace button and nothing is approved', async () => {
     show('Shoot');
-    expect(await screen.findByRole('button', { name: 'Submit link' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Shoot done – Submit' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Workspace/ })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Submit link' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Shoot done – Submit' }));
     await fillAndSend('https://drive.google.com/drive/folders/footage');
     await waitFor(() => expect(posts('/submit-link')).toHaveLength(1));
     expect(mockNavigate).not.toHaveBeenCalled();
@@ -221,7 +221,7 @@ describe('My Work submit button', () => {
 
   it('an invalid link is refused in the dialog and nothing is sent', async () => {
     show('Edit');
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit done – Submit' }));
     const dialog = await fillAndSend('http://example.test/cut');
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('valid https link');
     expect(within(dialog).getByText(/shared with HACA reviewers/)).toBeInTheDocument();
@@ -235,7 +235,7 @@ describe('My Work submit button', () => {
 
   it('Design takes several links; other steps take one', async () => {
     show('Design');
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Design done – Submit' }));
     const dialog = await screen.findByTestId('step-submit-dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add another link' }));
     const boxes = within(dialog).getAllByRole('textbox');
@@ -278,7 +278,7 @@ describe('My Work submit button', () => {
       return url.includes('/my-work') ? myWork('Edit') : { data: {} };
     });
     render(<MemoryRouter><MyWorkPage /></MemoryRouter>);
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit done – Submit' }));
     await fillAndSend(DRIVE);
     expect(await screen.findByTestId('step-submit-error')).toHaveTextContent('already waiting for approval');
     expect(screen.getByTestId('step-submit-dialog')).toBeInTheDocument();
@@ -332,11 +332,11 @@ describe('Work Detail', () => {
   it('a Shoot owner submits with a link on Work Detail; no workspace buttons are shown', async () => {
     asOwner();
     show(item({ status: 'In Progress', stageKey: 'Shoot', isLocked: false }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Submit link' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Shoot done – Submit' }));
     expect(mockNavigate).not.toHaveBeenCalled();
     const dialog = await screen.findByTestId('step-submit-dialog');
     expect(screen.queryByRole('button', { name: /Workspace|Writing Studio/ })).not.toBeInTheDocument();
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Link' }), { target: { value: 'https://drive.google.com/drive/folders/footage' } });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Link (optional)' }), { target: { value: 'https://drive.google.com/drive/folders/footage' } });
     fireEvent.submit(dialog.querySelector('form')!);
     await waitFor(() => expect(posts('/submit-link')).toHaveLength(1));
     expect(posts('/transition')).toHaveLength(0);
@@ -364,7 +364,7 @@ describe('Work Detail', () => {
     expect(JSON.parse(posts('/transition')[0][1].body)).toEqual({ toStatus: 'In Progress' });
   });
 
-  it('rework in progress offers Resubmit link and shows the rework time', async () => {
+  it('rework in progress offers the Edit done – Submit button and shows the rework time', async () => {
     asOwner();
     const start = Date.now() - 3 * 3600000;
     show(
@@ -381,7 +381,7 @@ describe('Work Detail', () => {
         ],
       })
     );
-    expect(await screen.findByRole('button', { name: 'Resubmit link' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Edit done – Submit' })).toBeInTheDocument();
     expect(screen.getAllByText('Rework in progress').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Start rework' })).not.toBeInTheDocument();
     expect(screen.getByTestId('rework-time')).toHaveTextContent('Rework time');
@@ -391,7 +391,7 @@ describe('Work Detail', () => {
   it('a step never sent back shows no rework time', async () => {
     asOwner();
     show(item({ status: 'In Progress', stageKey: 'Edit', isLocked: false, rounds: [{ roundNumber: 1, startedAt: new Date(Date.now() - 3600000).toISOString(), intervals: [] }] }));
-    await screen.findByRole('button', { name: 'Submit link' });
+    await screen.findByRole('button', { name: 'Edit done – Submit' });
     expect(screen.queryByTestId('rework-time')).not.toBeInTheDocument();
   });
 
@@ -419,7 +419,7 @@ describe('Work Detail', () => {
   it('with no handoff from the API (a viewer not allowed to see it), the panel is not shown', async () => {
     asOwner();
     show(item({ status: 'In Progress', stageKey: 'Edit', isLocked: false }));
-    await screen.findByRole('button', { name: 'Submit link' });
+    await screen.findByRole('button', { name: 'Edit done – Submit' });
     expect(screen.queryByTestId('earlier-steps-panel')).not.toBeInTheDocument();
   });
 

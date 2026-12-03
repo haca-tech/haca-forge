@@ -239,7 +239,7 @@ describe('Locked workspaces: link submission, direct Shoot approval, Post link, 
         ['/uploads/some-file.png'],
         ['not a link'],
         [DRIVE('good'), 'http://dropbox.com/s/bad'],
-        [],
+        // No link at all is accepted for Design (verified in person; no_link_submit.test.js).
         ['   '],
       ]) {
         const res = await submitLink(w, 'designer', bad);

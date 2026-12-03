@@ -37,6 +37,7 @@ import {
   normalizeRole,
   getWorkspaceMode,
   stepAllowsManyLinks,
+  stepRequiresLink,
   APPROVER_ROLES,
   READ_ONLY_VIEWER_ROLES,
   isApprover,
@@ -399,10 +400,16 @@ function submitError(statusCode, code, message, details) {
   return err;
 }
 
-/** Trimmed, no repeats, https web links only; one link unless the step takes several. */
+/**
+ * Trimmed, no repeats, https web links only; one link unless the step takes several. Shoot, Edit
+ * and Design may be submitted with no link (verified in person by the approver; stepRequiresLink).
+ */
 export function cleanSubmitLinks(links, stageKey) {
   const cleaned = [...new Set((Array.isArray(links) ? links : []).map((l) => String(l || '').trim()).filter(Boolean))];
-  if (cleaned.length === 0) throw submitError(400, 'LINK_REQUIRED', 'Enter a link.');
+  if (cleaned.length === 0) {
+    if (stepRequiresLink(stageKey)) throw submitError(400, 'LINK_REQUIRED', 'Enter a link.');
+    return cleaned;
+  }
   if (cleaned.length > 1 && !stepAllowsManyLinks(stageKey)) {
     throw submitError(400, 'ONE_LINK_ONLY', `A ${stageKey || 'step'} is submitted with one link.`);
   }
@@ -420,8 +427,9 @@ export function linkVersionFields(cleaned, note) {
     kind: 'link',
     document: { json: null, htmlSnapshot: '' },
     files: cleaned.map((url, i) => ({ url, name: cleaned.length > 1 ? `Link ${i + 1}` : '' })),
-    fileUrl: cleaned[0],
-    linkUrl: cleaned[0],
+    // No link (Shoot, Edit, Design verified in person): empty, never undefined.
+    fileUrl: cleaned[0] || '',
+    linkUrl: cleaned[0] || '',
     notes: (note || '').trim(),
   };
 }

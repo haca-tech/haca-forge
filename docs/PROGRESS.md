@@ -4420,3 +4420,26 @@ Full gate on the final commit of this change, one step at a time, with no edits 
 - Web tests: **645 / 645 passed, 80 files** (was 622 / 78).
 - API tests: **2028 / 2028 passed, 129 files** (was 2019 / 128).
 - Pushed to `develop` only.
+
+---
+
+## Feature: Shoot, Edit and Design without a link (Status: COMPLETE on develop, 2026-12-03)
+
+Cinematographers, Video Editors and Graphic Designers often have no link to share; the calendar's approver checks their work in person.
+
+### What changed
+- **Shared:** `stepRequiresLink(stageKey)` / `LINK_OPTIONAL_STAGES` (Shoot, Edit, Design). `stepLinkSubmitSchema` allows 0 to 20 links; the API decides per step.
+- **API (`submit-link`):** Shoot, Edit and Design submit with no link. Script and Content still need one (`LINK_REQUIRED`). Shoot and Edit take at most 1 link and Design at most 20; any link given must be valid https. Every other guard is unchanged (owner only, started, not blocked, not waiting for review, rework started), and so is the outcome (`Feedback`, submitted version).
+  - A no-link version is stored as `kind: 'link'` with no files, so no schema or enum change was needed.
+  - The Review Hub step timeline marks such a version `noLink`.
+- **Owner's screens:** the submit button reads "Shoot done – Submit" / "Edit done – Submit" / "Design done – Submit" on My Work, Work Detail, the Review Hub and Review Studio (also after Start rework). The dialog marks the link field optional.
+- **Approver's screens:** Review Studio and Work Detail show the in-person warning above Approve / Request changes for these three steps only. Approve with a 1–5 rating and Request changes with a comment work as before.
+- **Missing link on screen:** wherever a link would be, the screen says "Submitted without a link — verify in person" (waiting) or "No link — verified in person" (approved). That covers Review Studio, Review Hub history, and Work Detail (deliverable, approved output, earlier steps, previous step, design handover). Before this, the approved output wrongly said "Not approved yet" and Review Studio showed a blank document.
+- **Unchanged:** Script, Content and Post behave exactly as before; workspaces stay locked; clip upload code untouched.
+
+### Gate
+Full gate on the final commit, one step at a time, with no edits during the run:
+- `npm run typecheck`: pass. `npm run build --workspace=@mmp/web`: pass.
+- Web tests: **660 / 660 passed, 81 files** (was 645 / 80).
+- API tests: **2033 / 2033 passed, 130 files** (was 2028 / 129).
+- Pushed to `develop` only.
