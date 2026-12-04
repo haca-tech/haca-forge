@@ -14,6 +14,7 @@ import { ContentPiece } from '../src/modules/calendar/contentPiece.model.js';
 import { Notification } from '../src/modules/notifications/model.js';
 import { ActivityEvent } from '../src/modules/activity/model.js';
 import { dayFromToday } from './helpers/dates.js';
+import { planRequests } from '../src/modules/reviewHub/service.js';
 
 const salt = `hubreq-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
 const EMAIL = new RegExp(`${salt}@hubreq\\.test$`);
@@ -154,9 +155,32 @@ describe('Review Hub requests: who sees them', () => {
     }
   });
 
-  it('a worker gets 404', async () => {
+  it('a worker gets 404 with no request data', async () => {
     const res = await list('worker');
     expect(res.status).toBe(404);
+    expect(res.body.data).toBeUndefined();
+    expect(JSON.stringify(res.body)).not.toContain(salt);
+  });
+
+  // Service level (planRequests, apps/api/src/modules/reviewHub/service.js), not only the route.
+  it('service: an executive (worker) gets nothing: planRequests rejects with 404 NOT_FOUND', async () => {
+    const worker = (await Person.findById(P.worker._id).lean());
+    await expect(planRequests(worker)).rejects.toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+  });
+
+  it('service: the SM Manager gets no decidable item (canAct false, every canDecide false)', async () => {
+    const sm = await Person.findById(P.sm._id).lean();
+    const out = await planRequests(sm);
+    expect(out.canAct).toBe(false);
+    expect(out.items.filter((i) => i.plan.code.endsWith(salt)).length).toBeGreaterThan(0);
+    expect(out.items.filter((i) => i.canDecide)).toEqual([]);
+    expect(out.count).toBe(out.items.length);
+  });
+
+  it('the SM Manager is refused a move decision too', async () => {
+    const d = await request(app).post(`/api/calendar-plans/${plans.move._id}/move-request/decision`).set(as('sm')).send({ action: 'approve', requestVersion: 1 });
+    expect(d.status).toBe(403);
+    expect((await CalendarPlan.findById(plans.move._id).lean()).pendingMove.status).toBe('pending');
   });
 
   it('an approver never sees their own request', async () => {
