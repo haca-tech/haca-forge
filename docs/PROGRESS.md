@@ -4582,3 +4582,9 @@ Full gate on the final commit, one step at a time, with no edits during the run:
 - API date tests (`npm run test:dates`) under `TZ=UTC` and `TZ=Asia/Kolkata`: 45 / 45 each.
 - Clock moved 60 days ahead (`CLOCK_SHIFT_DAYS=60`), both suites, on this code before the commit: web 670 / 670 (82 files), API 2082 / 2082 (134 files). The same run before these fixes failed 3 tests (see Findings).
 - Pushed to `develop` only.
+
+---
+
+## Long words wrap at every screen width (2026-12-04)
+
+A title pasted as a long URL ran out of the calendar's quick preview dialog on desktop. Long unbroken text (links, emails, file names) wrapped only below 1024 px (`overflow-wrap: anywhere` on `body` and `.break-words`, `apps/web/src/index.css`); the rule now applies at every width, so cards, dialogs and table cells keep such text inside. Text meant to stay on one line (`truncate`, `whitespace-nowrap`) is unaffected. The calendar preview title also has `break-words`. Gate: typecheck, web build, web and API suites, all passing on the pushed commit (same counts as `bcea217`: web 670 / 670, API 2082 / 2082).
