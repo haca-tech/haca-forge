@@ -15,6 +15,9 @@ import { Notification } from '../src/modules/notifications/model.js';
 import { ActivityEvent } from '../src/modules/activity/model.js';
 import { dayFromToday } from './helpers/dates.js';
 import { planRequests } from '../src/modules/reviewHub/service.js';
+import { WorkflowConfig } from '../src/modules/accessConfig/workflowConfig.model.js';
+import { clearAccessCache, decisionCalendars } from '../src/lib/accessResolver.js';
+import { defaultWorkflowConfig } from '@mmp/shared';
 
 const salt = `hubreq-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
 const EMAIL = new RegExp(`${salt}@hubreq\\.test$`);
@@ -191,6 +194,45 @@ describe('Review Hub requests: who sees them', () => {
     } finally {
       await ContentPiece.updateOne({ _id: rows.otherEdit._id }, { $set: { 'pendingEdit.requestedById': P.sm._id } });
     }
+  });
+});
+
+describe('Review Hub "Plan approvals" count: plan-approver calendars', () => {
+  // Ads: the Creative Manager reviews steps but does not approve plans; the Marketing Growth
+  // Manager approves plans but does not review steps. The count must follow plan approval.
+  const planCount = async (who, calendar) => {
+    const res = await request(app).get('/api/review-hub').query({ calendar }).set(as(who));
+    expect(res.status).toBe(200);
+    return res.body.data.tabs.find((t) => t.key === 'plans').count;
+  };
+  let saved;
+  beforeAll(async () => {
+    saved = await WorkflowConfig.findOne({ calendar: 'ads' }).lean();
+    const base = defaultWorkflowConfig('ads');
+    await WorkflowConfig.deleteMany({ calendar: 'ads' });
+    await WorkflowConfig.create({ ...base, reviewers: { roles: ['creative_lead'], userIds: [] }, planApprovers: { roles: ['growth_lead'], userIds: [] }, version: 1 });
+    clearAccessCache();
+  });
+  afterAll(async () => {
+    await WorkflowConfig.deleteMany({ calendar: 'ads' });
+    if (saved) await WorkflowConfig.collection.insertOne(saved);
+    clearAccessCache();
+  });
+
+  it('the setup splits reviewers and plan approvers on Ads', async () => {
+    expect(await decisionCalendars(await Person.findById(P.cm._id).lean())).toContain('ads');
+    expect(await decisionCalendars(await Person.findById(P.gm._id).lean())).not.toContain('ads');
+  });
+
+  it('counts a waiting Ads plan for its plan approver, not for a reviewer who does not approve plans', async () => {
+    expect(await planCount('gm', 'ads')).toBeGreaterThanOrEqual(1);
+    expect(await planCount('cm', 'ads')).toBe(0);
+  });
+
+  it('matches the Requests section for the same viewer', async () => {
+    const gmReq = (await list('gm')).body.data.items.filter((i) => i.calendar === 'ads');
+    expect(gmReq.map((i) => i.id)).toContain(`row-${rows.adsEdit._id}`);
+    expect((await list('cm')).body.data.items.filter((i) => i.calendar === 'ads')).toEqual([]);
   });
 });
 

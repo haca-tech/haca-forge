@@ -134,7 +134,10 @@ export async function reviewInbox(user, { tab, q = '', calendar = '' } = {}) {
     // Plans waiting on an approver: submitted rows, edit requests on approved rows, move requests.
     const waitingRows = await ContentPiece.aggregate([{ $match: { $or: [{ rowStatus: 'submitted' }, { 'pendingEdit.status': 'pending' }] } }, { $group: { _id: '$planId' } }]);
     const plans = await CalendarPlan.find({ $or: [{ _id: { $in: waitingRows.map((r) => r._id) } }, { 'pendingMove.status': 'pending' }] }).select('calendar title').lean();
-    const allowed = kind === 'lead' ? await access.decisionCalendars(user) : null;
+    // Plan approvers' calendars (calendar.approve via the resolver), as in the Requests section;
+    // viewers who approve on no calendar see every plan.
+    const approves = await planApproverCalendars(user);
+    const allowed = approves.length ? approves : null;
     planCount = plans.filter((p) => (!allowed || allowed.includes(p.calendar || 'sm')) && (!calendar || (p.calendar || 'sm') === calendar)).length;
   }
 
@@ -351,6 +354,13 @@ export async function stepTimeline(workItemId, user) {
 /** The Review Hub id of a request: "row-<rowId>" (edit or delete) or "move-<planId>". */
 export const requestIdOf = (type, id) => `${type === 'move' ? 'move' : 'row'}-${id}`;
 
+/** The calendars where this user approves plans (calendar.approve via the resolver, admin fallback included). */
+export async function planApproverCalendars(user) {
+  const out = [];
+  for (const calendar of CALENDAR_KEYS) if (await access.can(user, 'calendar.approve', { calendar })) out.push(calendar);
+  return out;
+}
+
 /**
  * Pending edit, delete and move requests on plans (monthly and individual), oldest first.
  * Approvers (calendar.approve as the resolver gives it, admin fallback included) see the
@@ -361,8 +371,7 @@ export async function planRequests(user) {
   const kind = viewerKind(user);
   if (kind === 'worker') throw Object.assign(new Error('Not found'), { statusCode: 404, code: 'NOT_FOUND' });
   const me = userIdOf(user);
-  const decides = [];
-  for (const calendar of CALENDAR_KEYS) if (await access.can(user, 'calendar.approve', { calendar })) decides.push(calendar);
+  const decides = await planApproverCalendars(user);
   const canAct = decides.length > 0;
 
   const rows = await ContentPiece.find({ 'pendingEdit.status': 'pending' }).select('planId topic postingDate contentType pendingEdit').lean();

@@ -4615,3 +4615,19 @@ Fixes two live bugs. No other features. Request rules, recipients, notification 
 
 ### Gate
 One run on the pushed commit (with the wrap fix `5d99fcc` under it): shared build, typecheck and web build pass; web **683/683** (83 files); API **2099/2099** (135 files).
+
+---
+
+## Review Hub "Plan approvals" tab: count by plan approvers; move request fields (2026-12-04)
+
+Fixes the two side issues noted in `fc6e51d` (Step 1.3). No other changes.
+
+- **Count:** the tab's count (`reviewInbox`, `apps/api/src/modules/reviewHub/service.js`) filtered plans by `access.decisionCalendars` (reviewers, `review.decide`). It now uses `planApproverCalendars` (`calendar.approve` via the resolver, admin fallback included), the same function the Requests section uses; viewers who approve on no calendar still count every plan.
+- **Move request block** (`apps/web/src/pages/feedback/PlansApprovalTab.tsx`): it read `pendingMove.fromCalendar`, `toCalendar` and `requestedByName`, which the API never sends (`/api/calendar-plans` and `/:id` return the stored `pendingMove`: `status, calendar, reason, requestedById, requestedAt, comment, commentById, commentAt, version`; `plan.model.js`). It now shows the plan's calendar → `pendingMove.calendar` by name, the requester (the plan creator's name when `requestedById` is the creator, else "SM Manager") and `requestedAt`.
+
+### Tests
+- API `review_hub_plan_requests.test.js` (+3, 20): with Ads set so the Creative Manager reviews but the Marketing Growth Manager approves plans, the Ads plan counts for the Marketing Growth Manager and not for the Creative Manager (fails on the old code), matching the Requests section.
+- Web `PlansApprovalMove.test.tsx` (3): "Sales Calendar → Other", requester and time from the stored fields (fails on the old code); another requester shows "SM Manager"; the decision sends the version received.
+
+### Gate
+One run on the pushed commit: shared build, typecheck and web build pass; web **686/686** (84 files); API **2102/2102** (135 files).
