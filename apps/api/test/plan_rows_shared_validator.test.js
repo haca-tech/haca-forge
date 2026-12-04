@@ -113,7 +113,8 @@ describe('Deadlines, quick-fix helpers and owner names', () => {
     expect(shorterWorkflowsFor('Reel', { needsScript: true, needsShoot: true }, '2026-12-02', TODAY)).toEqual(['shoot_edit', 'edit_only']);
     expect(shorterWorkflowsFor('Reel', { needsScript: true, needsShoot: true }, '2026-12-01', TODAY)).toEqual(['edit_only']);
     expect(shorterWorkflowsFor('Static Post', {}, '2026-12-01', TODAY)).toEqual(['design_only']);
-    expect(shorterWorkflowsFor('Story', {}, '2026-12-01', TODAY)).toEqual([]);
+    // Every design type offers Design only (d0624ab), Story included.
+    expect(shorterWorkflowsFor('Story', {}, '2026-12-01', TODAY)).toEqual(['design_only']);
     expect(formatDayKey('2026-12-04')).toBe('4 Dec 2026');
   });
 

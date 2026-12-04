@@ -2003,6 +2003,13 @@ export const STAGE_DUE_OFFSETS: Record<string, Record<string, number>> = {
   reel_c: { Edit: 2, Post: 0 },
 };
 
+/**
+ * A step's usual offset (days before the posting day F), whatever its workflow: Script F-8,
+ * Shoot F-5, Content F-5, Edit F-2, Design F-2, Post F. Used for steps a pipeline has no offset
+ * for, such as the steps chosen for an "Other" deliverable (customStages).
+ */
+export const USUAL_STAGE_OFFSETS: Record<string, number> = { Script: 8, Shoot: 5, Content: 5, Edit: 2, Design: 2, Post: 0 };
+
 // Default stage effort hours (internal engine config, never shown in user forms)
 export const DEFAULT_STAGE_HOURS: Record<StageKey, number> = {
   Content: 2,
@@ -2023,7 +2030,7 @@ export function calculateStageDueDate(
   if (pipeline === "design") {
     key = hasPostStage ? "design_postable" : "design_non_postable";
   }
-  const offsetDays = STAGE_DUE_OFFSETS[key]?.[stage] ?? 0;
+  const offsetDays = STAGE_DUE_OFFSETS[key]?.[stage] ?? USUAL_STAGE_OFFSETS[stage] ?? 0;
   // In IST calendar days (never the process time zone): the posting day minus the offset, stored
   // at 00:00 UTC like every other step date (istDateKeyToDate).
   const postingKey = istDateKey(finalDate);

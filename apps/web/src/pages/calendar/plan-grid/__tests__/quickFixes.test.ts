@@ -20,8 +20,8 @@ describe('Quick fixes for dates', () => {
     expect(quickFixesFor(tomorrow, TODAY).map((f) => f.label)).toEqual(['Move to 4 Nov 2031', 'Use Edit only', 'Remove row']);
     const twoDays = { ...fullReel, postingDate: '2031-11-03' };
     expect(quickFixesFor(twoDays, TODAY).map((f) => f.label)).toEqual(['Move to 4 Nov 2031', 'Use Shoot + Edit', 'Use Edit only', 'Remove row']);
-    // Fixed-step types have no workflow choice.
-    expect(quickFixesFor({ type: 'Story', postingDate: '2031-11-02' }, TODAY).map((f) => f.kind)).toEqual(['move', 'remove']);
+    // Every design type offers Design only (d0624ab), Story included: a tight Story can drop Content.
+    expect(quickFixesFor({ type: 'Story', postingDate: '2031-11-02' }, TODAY).map((f) => f.kind)).toEqual(['move', 'workflow', 'remove']);
   });
 
   it('a hand-set deadline that has passed: use automatic deadlines', () => {

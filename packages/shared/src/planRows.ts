@@ -35,6 +35,7 @@ import {
   workflowFromFlags,
   workflowOptionsFor,
   type OwnerCandidate,
+  USUAL_STAGE_OFFSETS,
 } from "./index";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -166,19 +167,13 @@ function offsetKeyOf(info: PipelineInfo): string {
   return info.pipeline === "design" ? (info.hasPostStage ? "design_postable" : "design_non_postable") : info.pipeline;
 }
 
-const CUSTOM_STAGE_DEFAULT_OFFSETS: Record<string, number> = {
-  Script: 8,
-  Shoot: 5,
-  Content: 5,
-  Design: 2,
-  Edit: 2,
-  Post: 0,
-};
 
 /** Days before the posting date each step is usually due (STAGE_DUE_OFFSETS). */
 export function stageOffsetsFor(info: PipelineInfo): Record<string, number> {
   const offsets = STAGE_DUE_OFFSETS[offsetKeyOf(info)] || {};
-  return Object.fromEntries(info.stages.map((s) => [s, offsets[s] ?? CUSTOM_STAGE_DEFAULT_OFFSETS[s] ?? 0]));
+  // Steps a pipeline has no offset for (an "Other" deliverable's chosen steps) use their usual one
+  // (read here, not copied at load: the shared bundle loads this file before index.ts).
+  return Object.fromEntries(info.stages.map((s) => [s, offsets[s] ?? USUAL_STAGE_OFFSETS[s] ?? 0]));
 }
 
 /** The usual deadlines: counted back from the posting date (STAGE_DUE_OFFSETS). */

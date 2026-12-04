@@ -4468,3 +4468,47 @@ Full gate on the final commit, one step at a time, with no edits during the run:
 - Web tests: **658 / 658 passed, 81 files** (was 660; the 2 emergency-reassign tests removed).
 - API tests: **2026 / 2026 passed, 129 files** (was 2033 / 130; `emergency_reassign.test.js`, 7 tests, removed).
 - Pushed to `develop` only.
+
+---
+
+## Calendar updates of 3 Dec, and their follow-up fixes (2026-12-04)
+
+Commits pushed on 3 Dec (`90a43b9`…`e0ed54a`), documented here, and the fixes made on top of them.
+
+### What the 3 Dec commits do
+- `90a43b9` **One IST date for step deadlines** (see the entry above and `CURRENT_STATE.md` §3c): shared `istDateKeyToDate` / `dateToIstDateKey`, approval copies planned dates, `deadline` is the source of truth, IST-day overdue checks, `repair-step-deadlines.js`, date tests under `TZ=UTC` and `TZ=Asia/Kolkata`.
+- `7ec2f32` **Individual plans:**
+  - Submitting needs an owner on every step (Post too when the calendar has a poster).
+  - A submitted row can't be edited (`409 ROW_SUBMITTED_LOCKED`).
+  - Individual plans keep their planned dates at submit.
+- `43651a3` The Create Plan dialog scrolls instead of growing past the screen.
+- `7a151be` **New automatic deadline rule and Design columns:**
+  - Each step keeps its usual offset before the publish day, clamped to today.
+  - With fewer than 2 days left, every step is due on the publish day.
+  - The plan grid has Design owner and Design deadline columns.
+- `d0624ab` **Design only for every design type** (Story, print types and Other included).
+- `96d200a`, `1101690`, `4d45922` **Custom steps for "Other"** (`ContentPiece.customStages`): the SM Manager ticks the steps in the grid row, row panel or Plans tab; steps follow the order Content, Script, Shoot, Design, Edit, Post.
+- `e0ed54a` **Review Hub requests:** pending edit, delete and move requests in the Plans approval tab. After an approved edit, the people on the post are told.
+
+### Fixes (this commit)
+- **Tests for `d0624ab`:** the two tests that still expected Story to have no workflow choice now expect Design only (`quickFixes.test.ts`, `plan_rows_shared_validator.test.js`). With `d0624ab`, every type has a workflow choice.
+- **"Other" offsets:** chosen steps use their usual offset (Script F-8, Shoot F-5, Content F-5, Edit F-2, Design F-2, Post F; shared `USUAL_STAGE_OFFSETS`) with the same clamp rule. That now also covers the approval fallback `calculateStageDueDate`, which used to give the publish day for Script, Shoot and Edit.
+- **One notice per person per approved edit** (`applyApprovedEdit`):
+  - a deadline-only change sends only `stage_deadline_changed` (the deadline change itself no longer notifies);
+  - details with or without a deadline send one `post_details_changed` that names the new deadline;
+  - a new owner gets only `stage_assigned`, and the old owner only `stage_reassigned_away`;
+  - on a workflow change, each person gets one notice.
+- **`repair-step-deadlines.js` now has the same safety as the other repair scripts:**
+  - dry run by default, `--confirm` to write;
+  - `--db-name` always required and must match `MONGODB_URI`;
+  - refuses remote hosts unless `--allow-remote`, and the test database unless `--allow-test-db`.
+- **`apps/api/.env.example`:** `FRONTEND_URL` back to `http://localhost:5173` (a local 5174 setting had been committed in `90a43b9`).
+- **New tests:** `other_offsets_and_edit_notices.test.js` (7), and the repair-script safety test in `step_deadlines_ist.test.js`.
+
+### Gate
+Full gate on the final commit, one step at a time, with no edits during the run:
+- `npm run typecheck`: pass. `npm run build --workspace=@mmp/web`: pass.
+- Web tests: **658 / 658 passed, 81 files** (were 657 / 658 on `e0ed54a`, 1 failing).
+- API tests: **2044 / 2044 passed, 132 files** (were 2035 / 2036 on `e0ed54a`, 1 failing; +7 in `other_offsets_and_edit_notices.test.js`, +1 repair-script safety test).
+- API date tests (`npm run test:dates`) under `TZ=UTC` and `TZ=Asia/Kolkata`: 7 / 7 each.
+- Pushed to `develop` only; `main` is released after review.

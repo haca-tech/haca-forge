@@ -48,6 +48,7 @@ import {
   keyToStoredDate,
   todayKey,
   formatGridDate,
+  formatDayKey,
   addDaysKey,
   isStepStarted,
   EDIT_REQUEST_REASON_MIN,
@@ -627,7 +628,19 @@ async function applyApprovedEdit(existing, doc, edit, user) {
     await removeGeneratedStages(existing._id);
     const piece = await ContentPiece.findById(existing._id);
     const createdStages = await generateStagesForApprovedRow(piece, user);
+    // One notice per person: the owner of the first unlocked step already got stage_unlocked;
+    // other owners on the new flow get one stage_assigned (all their steps); owners only on the
+    // old flow get one step_removed.
+    const firstUnlocked = createdStages.find((s) => !s.isLocked && s.ownerId);
+    const firstUnlockedOwner = firstUnlocked ? String(firstUnlocked.ownerId) : null;
+    const assigned = new Map();
+    for (const stageItem of createdStages) {
+      const id = stageItem.ownerId ? String(stageItem.ownerId) : '';
+      if (!id || id === actorId) continue;
+      assigned.set(id, [...(assigned.get(id) || []), stageItem]);
+    }
     for (const [ownerId, stageKeys] of owners) {
+      if (assigned.has(ownerId) || ownerId === firstUnlockedOwner) continue;
       await createNotification({
         recipient: ownerId,
         type: 'step_removed',
@@ -637,24 +650,28 @@ async function applyApprovedEdit(existing, doc, edit, user) {
         metadata: { contentPieceId: existing._id, stageKeys },
       });
     }
-    // Notify every assigned person on the regenerated flow (skip the first unlocked stage if it already received stage_unlocked).
-    const firstUnlockedIdx = createdStages.findIndex((s) => !s.isLocked && s.ownerId);
-    for (let i = 0; i < createdStages.length; i++) {
-      const stageItem = createdStages[i];
-      if (!stageItem.ownerId || String(stageItem.ownerId) === actorId) continue;
-      if (i === firstUnlockedIdx) continue;
+    for (const [ownerId, items] of assigned) {
+      if (ownerId === firstUnlockedOwner) continue;
+      const keys = items.map((s) => s.stageKey);
       await createNotification({
-        recipient: stageItem.ownerId,
+        recipient: ownerId,
         type: 'stage_assigned',
         title: 'Step assigned',
-        message: `You are assigned ${stageItem.stageKey} for "${doc.topic}" after the approved plan edit.`,
-        link: `/my-work?id=${stageItem._id}`,
-        metadata: { workItemId: stageItem._id, contentPieceId: existing._id, stageKey: stageItem.stageKey },
+        message: `You are assigned ${keys.join(', ')} for "${doc.topic}" after the approved plan edit.`,
+        link: `/my-work?id=${items[0]._id}`,
+        metadata: { workItemId: items[0]._id, contentPieceId: existing._id, stageKey: keys[0], stageKeys: keys },
       });
     }
   } else {
     const planned = new Map((doc.stagePlan || []).map((sp) => [sp.stageKey, sp]));
+    // One notice per person per edit. `told`: already notified by this edit (reassigned to or
+    // away). `toTell`: everyone else on the post with what changed for them.
+    const told = new Set([actorId]);
     const toTell = new Map();
+    const tellOf = (ownerId, workItemId) => {
+      if (!toTell.has(ownerId)) toTell.set(ownerId, { workItemId, deadlines: [] });
+      return toTell.get(ownerId);
+    };
     for (const w of edit.steps) {
       const done = DONE_STEP.includes(w.status);
       const set = {};
@@ -669,9 +686,11 @@ async function applyApprovedEdit(existing, doc, edit, user) {
       if (sp?.ownerId && String(sp.ownerId) !== String(w.ownerId || '')) {
         const stage = await reassignStage(existing._id, { stageKey: w.stageKey, newOwnerId: sp.ownerId, overrideReason: 'Changed in the approved plan row' }, user);
         newOwner = true;
+        told.add(String(sp.ownerId));
         // The previous owner is told the step left them (the new owner is told by the reassign).
         const oldOwnerId = String(w.ownerId || '');
-        if (oldOwnerId && oldOwnerId !== actorId) {
+        if (oldOwnerId && !told.has(oldOwnerId)) {
+          told.add(oldOwnerId);
           const to = await Person.findById(sp.ownerId).select('name').lean();
           await createNotification({
             recipient: oldOwnerId,
@@ -683,29 +702,46 @@ async function applyApprovedEdit(existing, doc, edit, user) {
           });
         }
       }
-      let deadlineChanged = false;
-      if (sp?.dueDate && dateKeyOf(sp.dueDate) !== dateKeyOf(w.dueDate)) {
-        await changeStageDeadline(existing._id, { stageKey: w.stageKey, newDeadline: sp.dueDate }, user);
-        deadlineChanged = true;
+      let newDeadlineKey = null;
+      if (sp?.dueDate && dateKeyOf(sp.dueDate) !== dateKeyOf(w.deadline || w.dueDate)) {
+        // The owner is told below (one notice per person), not by the deadline change itself.
+        await changeStageDeadline(existing._id, { stageKey: w.stageKey, newDeadline: sp.dueDate }, user, { notify: false });
+        newDeadlineKey = dateKeyOf(sp.dueDate);
       }
-      // The new owner was just told about the step; everyone else hears what changed (details or deadline).
       const ownerId = String(sp?.ownerId || w.ownerId || '');
-      if (!newOwner && ownerId && ownerId !== actorId && (changed.length || deadlineChanged) && !toTell.has(ownerId)) {
-        toTell.set(ownerId, { workItemId: w._id, deadlineChanged });
+      if (!ownerId || newOwner) continue;
+      if (changed.length || newDeadlineKey) {
+        const t = tellOf(ownerId, w._id);
+        if (newDeadlineKey) t.deadlines.push({ stageKey: w.stageKey, key: newDeadlineKey, workItemId: w._id });
       }
     }
     for (const [ownerId, info] of toTell) {
-      const detailText = changed.length
-        ? changed.map((f) => FIELD_WORDS[f] || f).join(', ')
-        : 'step deadline';
-      await createNotification({
-        recipient: ownerId,
-        type: 'post_details_changed',
-        title: 'Post details changed',
-        message: `"${doc.topic}" was updated in the plan: ${detailText}.`,
-        link: `/my-work?id=${info.workItemId}`,
-        metadata: { contentPieceId: existing._id, fields: changed },
-      });
+      if (told.has(ownerId)) continue;
+      const deadlineText = info.deadlines.map((d) => `${d.stageKey} ${formatGridDate(d.key)}`).join(', ');
+      if (changed.length) {
+        // Details changed (and maybe deadlines): one post_details_changed naming everything.
+        await createNotification({
+          recipient: ownerId,
+          type: 'post_details_changed',
+          title: 'Post details changed',
+          message: `"${doc.topic}" was updated in the plan: ${changed.map((f) => FIELD_WORDS[f] || f).join(', ')}${deadlineText ? `; new deadline: ${deadlineText}` : ''}.`,
+          link: `/my-work?id=${info.workItemId}`,
+          metadata: { contentPieceId: existing._id, fields: changed, deadlines: info.deadlines.map((d) => ({ stageKey: d.stageKey, dueDate: d.key })) },
+        });
+      } else {
+        // Only deadlines moved: one stage_deadline_changed (every step of theirs that moved).
+        const first = info.deadlines[0];
+        await createNotification({
+          recipient: ownerId,
+          type: 'stage_deadline_changed',
+          title: 'Stage Deadline Changed',
+          message: info.deadlines.length === 1
+            ? `Deadline for stage ${first.stageKey} ("${doc.topic}") changed to ${formatDayKey(first.key)}.`
+            : `Deadlines for "${doc.topic}" changed: ${deadlineText}.`,
+          link: `/my-work?id=${first.workItemId}`,
+          metadata: { workItemId: first.workItemId, contentPieceId: existing._id, deadlines: info.deadlines.map((d) => ({ stageKey: d.stageKey, dueDate: d.key })) },
+        });
+      }
     }
   }
 

@@ -629,7 +629,8 @@ export async function reassignStage(pieceId, { stageKey, newOwnerId, overrideRea
 /**
  * Update an existing stage deadline
  */
-export async function changeStageDeadline(pieceId, { stageKey, newDeadline }, user) {
+/** `notify: false` when the caller tells the owner itself (one notice per person per approved edit). */
+export async function changeStageDeadline(pieceId, { stageKey, newDeadline }, user, { notify = true } = {}) {
   const piece = await ContentPiece.findById(pieceId);
   if (!piece) {
     const error = new Error('Content piece not found');
@@ -668,7 +669,7 @@ export async function changeStageDeadline(pieceId, { stageKey, newDeadline }, us
     },
   });
 
-  if (stage.ownerId) {
+  if (stage.ownerId && notify) {
     await createNotification({
       recipient: stage.ownerId,
       type: 'stage_deadline_changed',

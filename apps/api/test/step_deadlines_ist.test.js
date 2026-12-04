@@ -19,7 +19,7 @@ import { WorkItem } from '../src/modules/workItems/model.js';
 import { Notification } from '../src/modules/notifications/model.js';
 import { ActivityEvent } from '../src/modules/activity/model.js';
 import { jobRoleFor } from './fixtures/jobRoles.js';
-import { checkTarget, repairStepDeadlines } from '../scripts/repair-step-deadlines.js';
+import { checkTarget, parseArgs, repairStepDeadlines } from '../scripts/repair-step-deadlines.js';
 
 const EMAIL = /@ist-deadlines\.com$/;
 const MONTH = '2034-04';
@@ -354,6 +354,32 @@ describe(`IST step deadlines (process TZ=${process.env.TZ || 'unset'})`, () => {
     expect(isPastDueDay(step.deadline)).toBe(true);
     expect(step.isOverdue).toBe(true);
     expect(stepIsAtRisk({ deadline: step.deadline, status: step.status })).toBe(false);
+  });
+
+  it('repair-step-deadlines: same safety as the other repair scripts (db name, remote, test DB, dry run by default)', () => {
+    // Dry run unless --confirm; flags are explicit.
+    expect(parseArgs(['--db-name=haca'])).toEqual({ confirm: false, dbName: 'haca', allowRemote: false, allowTestDb: false });
+    expect(parseArgs(['--db-name=haca', '--confirm', '--allow-remote', '--allow-test-db'])).toEqual({ confirm: true, dbName: 'haca', allowRemote: true, allowTestDb: true });
+    expect(() => parseArgs(['--force'])).toThrow(/Unknown option/);
+    const local = 'mongodb://127.0.0.1:27017/haca';
+    const atlas = 'mongodb+srv://user:secret@cluster0.example.mongodb.net/haca?retryWrites=true';
+    const testDb = 'mongodb://127.0.0.1:27017/marketing_portal_test';
+    // The database name is always required and must match, even for a dry run.
+    expect(() => checkTarget({ uri: local, flags: parseArgs([]) })).toThrow(/--db-name/);
+    expect(checkTarget({ uri: local, flags: parseArgs(['--db-name=haca']) })).toMatchObject({ dbName: 'haca', remote: false });
+    // Remote hosts are refused unless --allow-remote (and the secret is never in the message).
+    let err = null;
+    try {
+      checkTarget({ uri: atlas, flags: parseArgs(['--db-name=haca']) });
+    } catch (e) {
+      err = e;
+    }
+    expect(err?.message).toMatch(/remote database/);
+    expect(err?.message).not.toMatch(/secret/);
+    expect(checkTarget({ uri: atlas, flags: parseArgs(['--db-name=haca', '--allow-remote']) })).toMatchObject({ dbName: 'haca', remote: true });
+    // The test database is refused unless --allow-test-db.
+    expect(() => checkTarget({ uri: testDb, flags: parseArgs(['--db-name=marketing_portal_test']) })).toThrow(/test database/);
+    expect(checkTarget({ uri: testDb, flags: parseArgs(['--db-name=marketing_portal_test', '--allow-test-db']) })).toMatchObject({ dbName: 'marketing_portal_test' });
   });
 
   it('repair-step-deadlines: refuses without explicit dbName, dry-run changes nothing, --confirm fixes only TZ-shifted unedited steps', async () => {

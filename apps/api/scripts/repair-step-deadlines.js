@@ -6,9 +6,17 @@
  * time-zone shift, excluding any step or row that was intentionally edited
  * (checked via ActivityEvent / row history).
  *
- * Usage:
- *   node scripts/repair-step-deadlines.js --db-name=<dbName>
- *   node scripts/repair-step-deadlines.js --db-name=<dbName> --confirm
+ * Usage (from apps/api, MONGODB_URI naming the database):
+ *   node scripts/repair-step-deadlines.js --db-name=<dbName>                  dry run (default): reads only
+ *   node scripts/repair-step-deadlines.js --db-name=<dbName> --confirm        writes the fixes
+ *   Options: --allow-remote   a remote database (Atlas etc.), with --db-name equal to the URI's database
+ *            --allow-test-db  the test database (marketing_portal_test), for tests only
+ *
+ * Safety (same rules as the other repair scripts):
+ *   - --db-name is always required and must equal the database in MONGODB_URI, even for a dry run;
+ *   - local databases only (localhost / 127.0.0.1 / ::1) unless --allow-remote;
+ *   - refuses the test database unless --allow-test-db;
+ *   - dry run unless --confirm. Secrets are never printed.
  */
 import 'dotenv/config';
 import { pathToFileURL } from 'url';
@@ -33,10 +41,17 @@ export function hostsOf(uri) {
 export const dbNameOf = (uri) =>
   decodeURIComponent((/^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]*)/i.exec(String(uri || '')) || [])[1] || '');
 
+export const REFUSED_DATABASES = ['marketing_portal_test'];
+
+export const isLocalUri = (uri) =>
+  !/^mongodb\+srv:/i.test(String(uri || '')) && hostsOf(uri).length > 0 && hostsOf(uri).every((h) => ['localhost', '127.0.0.1', '::1'].includes(h));
+
 export function parseArgs(argv = process.argv.slice(2)) {
-  const flags = { confirm: false, dbName: null };
+  const flags = { confirm: false, dbName: null, allowRemote: false, allowTestDb: false };
   for (const arg of argv) {
     if (arg === '--confirm') flags.confirm = true;
+    else if (arg === '--allow-remote') flags.allowRemote = true;
+    else if (arg === '--allow-test-db') flags.allowTestDb = true;
     else if (arg.startsWith('--db-name=')) flags.dbName = arg.slice('--db-name='.length).trim();
     else throw new Error(`Unknown option: ${arg}`);
   }
@@ -57,7 +72,15 @@ export function checkTarget({ uri, flags }) {
   if (flags.dbName !== dbName) {
     throw new Error(`Refusing: --db-name="${flags.dbName}" does not match URI database "${dbName}".`);
   }
-  return { dbName, host: hostsOf(uri).join(',') };
+  if (REFUSED_DATABASES.includes(dbName) && !flags.allowTestDb) {
+    throw new Error(`Refusing: "${dbName}" is the test database. Add --allow-test-db only when testing.`);
+  }
+  const remote = !isLocalUri(uri);
+  const host = hostsOf(uri).join(',');
+  if (remote && !flags.allowRemote) {
+    throw new Error(`Refusing: "${host}" is a remote database. Add --allow-remote --db-name=${dbName} if this is the one to repair.`);
+  }
+  return { dbName, host, remote };
 }
 
 const INTENTIONAL_PIECE_ACTIONS = [
