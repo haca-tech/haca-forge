@@ -4512,3 +4512,122 @@ Full gate on the final commit, one step at a time, with no edits during the run:
 - API tests: **2044 / 2044 passed, 132 files** (were 2035 / 2036 on `e0ed54a`, 1 failing; +7 in `other_offsets_and_edit_notices.test.js`, +1 repair-script safety test).
 - API date tests (`npm run test:dates`) under `TZ=UTC` and `TZ=Asia/Kolkata`: 7 / 7 each.
 - Pushed to `develop` only; `main` is released after review.
+
+---
+
+## Delay reasons for late submissions (2026-12-04)
+
+Display only: no penalties, no ranking, no effect on ratings or performance figures; no new statuses, no notifications, no new dependencies. Built on top of the IST date fix (`90a43b9`, `e3c9a2c`).
+
+### Rule
+- **Late** = today's IST date is after the deadline's IST date (shared `isLateSubmission`, the same rule as overdue). Due today is never late; 00:00 IST the next day is 1 day late (`lateDays`).
+- A late submit needs a **category** (`DELAY_REASONS`: Delayed by previous step, Brief unclear, Technical issue, Leave / personal, Other urgent work, Other) and a **note** of at least 10 characters.
+  - Missing, or the note is too short → `400 DELAY_REASON_REQUIRED`; unknown category → `400 DELAY_REASON_INVALID`. Nothing is saved.
+  - On time: any `delayReason` sent is ignored and nothing is stored.
+- **Upstream delay:** when the previous step on the post (not skipped) was approved after its own deadline, `{stageKey, ownerName, daysLate}` is stored with the reason. Worked out by the server (shared `upstreamDelay`); a value sent by the client is ignored.
+
+### API
+- `apps/api/src/modules/workItems/delayReason.js` (new): `checkDelayReason` before the save, `recordDelayReason` after it, `delayContext`.
+- Checked on every submit path: `submit-link`, `/submit`, `submit-clips`, the owner's transition submit (workspaces open), and Post `mark_as_posted`. Resubmits need a reason again.
+- Stored on the step: `WorkItem.delayReasons` (one entry per late version, or per post: `version`, `kind`, `category`, `note`, `daysLate`, `upstream`, `submittedById`, `at`), `select: false`. Plus ActivityEvent `delay_reason_given`.
+- New `GET /api/work/:id/delay-context` → `{deadline, late, daysLate, upstream, lastReason}` for the submit dialog. Another worker gets the usual 404.
+- Readers: the submission detail (`delayReason` of that version), Review Hub step timeline (`step.delayReason`), Work Detail (`delayReasons`), Tracker list (`stages[].delayReasons`), profile Work tab (`items[].delayReason`), Overdue report done-late rows (`delayReason`, `upstreamDelay`).
+- Privacy: a worker sees reasons only on their own steps. Others' steps drop them (`viewerRules.js` `scrubStages`, the submission detail, activity metadata); read-only roles see them. Existing 404 rules unchanged.
+
+### Web
+- `StepSubmitDialog` (also the Post dialog): when late, "You're submitting N day(s) after the deadline", a required category select and note. With an upstream delay: "Previous step (<Stage>, <first name>) was approved N day(s) late", and "Delayed by previous step" is pre-selected. A resubmit pre-fills the last reason. Not late: the dialog is unchanged. If the day turns while the dialog is open, the API's answer opens the section.
+- `DelayReasonNote` / `DelayReasonChip` (new, read-only): "Late by N day(s) — <category>: <note>" and "Caused by <Stage> approved N day(s) late". Shown in Review Studio above the decision bar, the Review Hub step panel, Work Detail, the Tracker step chip (tooltip), the worker profile Work tab; the Overdue report has "Delay reason" and "Upstream delay" columns.
+
+### Tests
+- API `delay_reasons.test.js` (31): the IST boundary (due today 23:30 IST not late; 00:30 IST the next day late), all four paths (late with no reason → 400; short note / bad category → 400; a valid reason stored with `daysLate`, submitter, one event and no notification; on time → nothing stored), the transition submit, upstream (Script approved 3 days late, client value ignored), resubmit, every display place, privacy, measures unchanged. Also part of `npm run test:dates`, run under `TZ=UTC` and `TZ=Asia/Kolkata`.
+- Web `DelayReason.test.tsx` (11): the dialog (not late, late, 1 day, upstream pre-select, resubmit pre-fill, Post, the day turning), the note, the chip, the Tracker row.
+
+### Gate
+- Changed tests: three older fixtures had deadlines hard-coded in November 2026, now past, so their submits became late; they now use future dates (`media_and_shoot_workspace`, `individual_tracking_and_timing`) or a publish date 14 days ahead (`scope_reset_r4`). The route-guard snapshot has the new route (`scripts/snapshot-route-guards.js`), and the Reports CSV test expects the two new columns.
+
+Full gate on the final commit, one step at a time, with no edits during the run:
+- `npm run typecheck`: pass. `npm run build --workspace=@mmp/web`: pass.
+- Web tests: **669 / 669 passed, 82 files** (+11 in `DelayReason.test.tsx`).
+- API tests: **2075 / 2075 passed, 133 files** (+31 in `delay_reasons.test.js`).
+- API date tests (`npm run test:dates`, now with `delay_reasons.test.js`) under `TZ=UTC` and `TZ=Asia/Kolkata`: 38 / 38 each.
+- Pushed to `develop` only.
+
+---
+
+## Delay reasons follow-up: approval deadlines, "arrived late", test dates (2026-12-04)
+
+Follow-up to `bf3dd21`. No new features; the delay-reason rules, categories and privacy, edit-request rules, no-link flow and started-work lock are unchanged.
+
+### Findings
+- The approval fallback (`calculateStageDueDate`) did not apply the planner's clamp. Reproduced: a reel approved 7 days before its publish date got Script due yesterday, so the worker's first submit asked for a delay reason (`scope_reset_r4` failed with its original 7-day date).
+- Other ways a step can start with a past deadline (unchanged, by design): planned deadlines copied at approval, individual plans, the Tracker reschedule of a post that is not approved, standalone work items. See `CURRENT_STATE.md` §3c.
+- A run with the clock moved 60 days ahead found 3 time-bomb tests: `phase6e_plan_delete_publish` (2; Post step due 2026-12-10) and `TeamWorkloadPage` (1; "Due 20 Nov" gains the year).
+
+### Fixes
+- **Approval deadlines:** `prepareStagesForRow` fills a step with no planned deadline from `autoDeadlineKeys`, the planner's function (usual offsets, never before today IST, all on the publish day when fewer than 2 days are left). Planned deadlines are still copied as-is.
+- **Arrived late:** when a step became available to its owner (`unlockedAt`, or creation for the first step) on a later IST date than its deadline, and no previous-step delay applies, the server sets `upstream = { kind: 'arrived_late', daysLate }` (shared `arrivedLateDelay`). The dialog says "This step reached you N day(s) after its deadline" and pre-selects "Delayed by previous step"; elsewhere it reads "Reached the owner N day(s) after its deadline". Same storage (`delayReasons[].upstream`, now with `kind`) and privacy.
+- **Test dates:** shared helper `apps/api/test/helpers/dates.js` (days from today, IST, on the shared date helpers). The time-bomb fixtures and the ones moved to 2034 in `bf3dd21` now use them; `TeamWorkloadPage` runs on a fixed fake clock (Date only). `scope_reset_r4` is back to its original 7-day publish date.
+- **Clock-shift check:** `CLOCK_SHIFT_DAYS=<n>` moves `Date` forward in both test runners (setup files `apps/api/test/helpers/clockShift.js`, `apps/web/src/test/clockShift.ts`); does nothing when unset.
+
+### Tests
+- API `approval_deadlines_and_arrival.test.js` (7): a reel 7 days out has no deadline before today, equal to `autoDeadlineKeys`; far-ahead and <2-day cases; planned deadlines copied as-is; plan approved after the first step's planned deadline → `arrived_late` with the right days, stored on the late submit (client value ignored); a later step unlocked late; a late previous step still comes first; on-time arrival → no upstream. Part of `npm run test:dates` (TZ=UTC and TZ=Asia/Kolkata).
+- `delay_reasons.test.js`: its fixture steps are created after their deadline, so they now expect `arrived_late`.
+- Web `DelayReason.test.tsx` (+1): the "reached you" line and pre-selection; the read-only text.
+
+### Gate
+Full gate on the final commit, one step at a time, with no edits during the run:
+- `npm run typecheck`: pass. `npm run build --workspace=@mmp/web`: pass.
+- Web tests: **670 / 670 passed, 82 files** (+1).
+- API tests: **2082 / 2082 passed, 134 files** (+7 in `approval_deadlines_and_arrival.test.js`).
+- API date tests (`npm run test:dates`) under `TZ=UTC` and `TZ=Asia/Kolkata`: 45 / 45 each.
+- Clock moved 60 days ahead (`CLOCK_SHIFT_DAYS=60`), both suites, on this code before the commit: web 670 / 670 (82 files), API 2082 / 2082 (134 files). The same run before these fixes failed 3 tests (see Findings).
+- Pushed to `develop` only.
+
+---
+
+## Long words wrap at every screen width (2026-12-04)
+
+A title pasted as a long URL ran out of the calendar's quick preview dialog on desktop. Long unbroken text (links, emails, file names) wrapped only below 1024 px (`overflow-wrap: anywhere` on `body` and `.break-words`, `apps/web/src/index.css`); the rule now applies at every width, so cards, dialogs and table cells keep such text inside. Text meant to stay on one line (`truncate`, `whitespace-nowrap`) is unaffected. The calendar preview title also has `break-words`. Not pushed on its own: its gate failed on two `scope_reset_r3` tests that compared a stored IST-midnight date with `Date.now()` and rounded, so the result depended on the time of day (unrelated to the CSS). Fixed in the next change (compare IST date keys) and pushed with it; see the gate there.
+
+---
+
+## Plan-row requests in the Review Hub; request and plan links (2026-12-04)
+
+Fixes two live bugs. No other features. Request rules, recipients, notification texts, the delay-reason feature, the no-link flow and the started-work lock are unchanged.
+
+### Findings
+- **Links ignored plan kind.** Every row request notice (`row_edit_requested`, `row_edit_changes_requested`, `row_edit_approved`) used `gridLink(plan)` (`editRequest.service.js`), a `/calendar/plan-grid?...&plan=<id>` link. For an individual plan (e.g. PLAN-2026-12-002, Sales) the grid's `loadGrid` (`planGrid.service.js`) only accepts the month's monthly plans and answered 404 `PLAN_NOT_IN_MONTH` ("That plan is not a monthly plan for this calendar and month."). Move notices already used `/calendar?tab=plans&planId=`, but the Plans tab ignored `planId`.
+- **Why a pending delete on an individual Sales row did not show (1.3).** Reproduced with a test plan: the API did list it (`/api/calendar-plans` gave `pendingEditRowCount: 1`, the hub's "Plan approvals" count was 1, the Creative Manager could decide it). It was hidden by the page: the Review Hub opens on "Waiting for review", and requests sat in the 5th tab, "Plan approvals", inside a card per plan. Only the oldest plan opens by itself; the others show one line ("Approved", "0 rows awaiting review", "Waiting since <plan submit date>", "1 edit request" even for a delete), and the request's details load only after the card is opened. Plans are sorted by the plan's submit date, not the request's, so an approved individual plan with a new delete request sits among older plans. Side issues: that tab's count used `review.decide` calendars (reviewers) while deciding needs `calendar.approve` (plan approvers); the move block read fields the API does not send (`toCalendar`, `requestedByName`).
+- Decisions: `POST /api/calendar-plans/:id/rows/:rowId/edit-request/decision` and `POST /api/calendar-plans/:id/move-request/decision` (`decideRowEdit`, `decidePlanMove`), both on `requestVersion`, 409 `EDIT_REQUEST_CHANGED` on a stale one.
+
+### Fixes
+- **Review Hub "Requests"** (`apps/web/src/pages/feedback/PlanRequestsSection.tsx`, `GET /api/review-hub/requests` → `planRequests` in `reviewHub/service.js`): at the top of the hub, "Requests (N)", every pending edit, delete and move request on monthly and individual plans, oldest first. Approvers: the calendars where the resolver gives `calendar.approve` (admin fallback included), never their own. Read-only viewers: all, no actions. Workers: no section (API 404). Each item: type, plan code and title, calendar, row topic and posting date, requested by and when, reason, and for edits the before → after list. Approve / Request changes (comment required) through the existing routes with `requestVersion`; a 409 reloads and says "This request was updated, review it again". Empty: "No requests waiting".
+- **Menu badge:** the Review Hub item shows the same count; refreshed on navigation and after a decision.
+- **Links:** approver notices → `/feedback?request=row-<rowId>` / `move-<planId>` (scrolls to and focuses the request). Notices back to the SM Manager → `/calendar?tab=plans&planId=<id>`; the Plans tab now opens that plan. No other plan-grid links are built from a plan.
+- **Grid with an individual plan's id:** `PlanGridPage` reads the plan's kind and redirects to its Plans tab view, so old stored notices work too (no migration).
+- **Test flake:** `scope_reset_r3` compared stored IST-midnight dates with `Date.now()` offsets and rounded; it now compares IST date keys.
+
+### Tests
+- API `review_hub_plan_requests.test.js` (17): Creative Manager sees Sales / Academics / Other requests (monthly and individual, delete, edit, move) with actions, oldest first, all fields; Marketing Growth Manager only Ads; admin all; SM Manager sees them with no actions and is refused row and move decisions; Marketing Head and Production Head read-only; worker 404 with no data; at the service level (`planRequests`) an executive is rejected with 404 and the SM Manager gets `canAct: false` and no item with `canDecide`; an approver never sees their own request; approver notice links open requests in the list (individual and monthly, move); stale `requestVersion` → 409 (row and move); request changes (comment required) and approve a delete on an individual Sales plan, the count drops, the SM notice links to the Plans tab; the plan kind the grid redirect reads.
+- Web `PlanRequests.test.tsx` (12): section above the tabs with count and details; approve with the version shown and the badge told; request changes needs a comment; 409 reload and message, next decision on the new version; read-only without buttons; worker without the section; empty state; deep link focus (monthly and individual); grid redirect for an individual plan, grid for a monthly one; menu badge count and update; no badge call for workers.
+- Web `PlansTabRequests.test.tsx` (+1): `?planId=` opens that plan.
+- `test/fixtures/route_guard_snapshot.json` regenerated (`scripts/snapshot-route-guards.js`): the only change is the new `GET /api/review-hub/requests`, with the same guard as the other Review Hub routes.
+
+### Gate
+One run on the pushed commit (with the wrap fix `5d99fcc` under it): shared build, typecheck and web build pass; web **683/683** (83 files); API **2099/2099** (135 files).
+
+---
+
+## Review Hub "Plan approvals" tab: count by plan approvers; move request fields (2026-12-04)
+
+Fixes the two side issues noted in `fc6e51d` (Step 1.3). No other changes.
+
+- **Count:** the tab's count (`reviewInbox`, `apps/api/src/modules/reviewHub/service.js`) filtered plans by `access.decisionCalendars` (reviewers, `review.decide`). It now uses `planApproverCalendars` (`calendar.approve` via the resolver, admin fallback included), the same function the Requests section uses; viewers who approve on no calendar still count every plan.
+- **Move request block** (`apps/web/src/pages/feedback/PlansApprovalTab.tsx`): it read `pendingMove.fromCalendar`, `toCalendar` and `requestedByName`, which the API never sends (`/api/calendar-plans` and `/:id` return the stored `pendingMove`: `status, calendar, reason, requestedById, requestedAt, comment, commentById, commentAt, version`; `plan.model.js`). It now shows the plan's calendar → `pendingMove.calendar` by name, the requester (the plan creator's name when `requestedById` is the creator, else "SM Manager") and `requestedAt`.
+
+### Tests
+- API `review_hub_plan_requests.test.js` (+3, 20): with Ads set so the Creative Manager reviews but the Marketing Growth Manager approves plans, the Ads plan counts for the Marketing Growth Manager and not for the Creative Manager (fails on the old code), matching the Requests section.
+- Web `PlansApprovalMove.test.tsx` (3): "Sales Calendar → Other", requester and time from the stored fields (fails on the old code); another requester shows "SM Manager"; the decision sends the version received.
+
+### Gate
+One run on the pushed commit: shared build, typecheck and web build pass; web **686/686** (84 files); API **2102/2102** (135 files).

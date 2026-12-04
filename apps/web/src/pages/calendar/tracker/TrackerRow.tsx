@@ -5,6 +5,7 @@ import { Avatar } from '../../../components/Avatar';
 import { TimeLabelChips } from '../../../components/TimeLabelChips';
 import { statusClass, statusTone } from '../../../lib/statusTone';
 import { PendingEditBadge } from '../plan-grid/PendingEditBadge';
+import { DelayReasonChip, type DelayReasonView } from '../../../components/DelayReasonNote';
 import {
   approvalDateOf,
   currentStepOf,
@@ -146,6 +147,8 @@ export const TrackerRow: React.FC<Props> = ({ piece, now = new Date(), canAssign
           </span>
         )}
         <TimeLabelChips labels={(st.timeLabels || []).filter((l) => l.kind !== 'paused')} showOnTime={false} />
+        {/* A late submission's reason, in the tooltip (only when the API sent it to this viewer). */}
+        <DelayReasonChip reason={(st.delayReasons as DelayReasonView[] | undefined)?.at(-1)} />
       </div>
     );
   };

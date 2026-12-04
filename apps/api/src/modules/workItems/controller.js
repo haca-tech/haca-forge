@@ -3,6 +3,7 @@ import * as pauseService from './pause.service.js';
 import * as helpService from './help.service.js';
 import * as transitionService from './transition.service.js';
 import { applyWorkItemViewerRules } from './viewerRules.js';
+import { delayContext } from './delayReason.js';
 
 export async function createWorkItem(req, res, next) {
   try {
@@ -102,6 +103,14 @@ export async function getTodoItems(req, res, next) {
   try {
     const todo = await workItemService.getTodoItems(req.user);
     return res.status(200).json({ data: todo });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getDelayContext(req, res, next) {
+  try {
+    return res.status(200).json({ data: await delayContext(req.params.id, req.user) });
   } catch (error) {
     next(error);
   }

@@ -914,7 +914,7 @@ export const CalendarPage: React.FC = () => {
                   )}
                 </div>
 
-                <h3 id="cal-preview-title" className="text-lg font-bold text-ui-ink mb-4">
+                <h3 id="cal-preview-title" className="text-lg font-bold text-ui-ink mb-4 break-words">
                   {selectedItem.title}
                 </h3>
 

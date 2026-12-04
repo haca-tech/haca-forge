@@ -719,6 +719,24 @@
    "executive"
   ]
  },
+ "GET /api/review-hub/requests": {
+  "guards": [
+   [
+    "feedback.respond",
+    "feedback.view_all",
+    "review.read_all"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "creative_head",
+   "production_head",
+   "creative_lead",
+   "growth_lead",
+   "sm_manager",
+   "executive"
+  ]
+ },
  "GET /api/review-hub/steps/:workItemId/timeline": {
   "guards": [
    [
@@ -842,6 +860,25 @@
   ]
  },
  "GET /api/work/:id/activity": {
+  "guards": [
+   [
+    "work.request",
+    "work.update.own",
+    "work.view_all"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "creative_head",
+   "production_head",
+   "creative_lead",
+   "growth_lead",
+   "sm_manager",
+   "executive",
+   "viewer"
+  ]
+ },
+ "GET /api/work/:id/delay-context": {
   "guards": [
    [
     "work.request",

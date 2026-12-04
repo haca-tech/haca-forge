@@ -1,4 +1,5 @@
 import crypto from 'crypto';
+import { checkDelayReason, recordDelayReason } from '../workItems/delayReason.js';
 import { flagAfterChangesRequested } from '../feedback/service.js';
 import { assertNotManuallyPaused, clearRequestOnSubmit, finishRequestOnSubmit } from '../workItems/pause.service.js';
 import { calendarOf, canDecideOn, decidersFor, decisionCalendarFilter } from '../workItems/deciders.js';
@@ -299,11 +300,14 @@ export async function submitForApproval(workItemId, submitData = {}, user) {
   validateNonEmptySubmission(kind, workItem.stageKey, sanitizedDoc, files, linkUrl);
 
   const fileUrl = submitData.fileUrl || (files && files[0]?.url) || linkUrl || '';
+  // Late (IST days): a delay reason is required before anything is saved.
+  const delay = await checkDelayReason(workItem, submitData.delayReason);
 
   return saveSubmittedVersion({
     workItem,
     user,
     fields: { kind, document: sanitizedDoc || { json: null, htmlSnapshot: '' }, files, fileUrl, linkUrl, notes },
+    delay,
   });
 }
 
@@ -313,7 +317,7 @@ export async function submitForApproval(workItemId, submitData = {}, user) {
  * never waits for review without a version and a failed submit changes nothing.
  * Events and notifications run after both are saved and cannot fail the submission.
  */
-export async function saveSubmittedVersion({ workItem, user, fields, toStatus = 'Feedback' }) {
+export async function saveSubmittedVersion({ workItem, user, fields, toStatus = 'Feedback', delay = null }) {
   const userId = (user._id || user.id || user.userId)?.toString();
   const latestSubmission = await Submission.findOne({ workItemId: workItem._id, version: { $gt: 0 } }).sort({ version: -1 });
   // Sent back and not started again: the rework round starts when the owner clicks Start rework.
@@ -356,6 +360,8 @@ export async function saveSubmittedVersion({ workItem, user, fields, toStatus = 
     throw error;
   }
   if (withdrewPause) await afterDecision('the pause request withdrawal', () => finishRequestOnSubmit(workItem, user));
+  // A late version keeps its delay reason (one entry per version).
+  if (delay) await recordDelayReason(workItem._id, delay, user, { version: nextVersion, kind: 'submission' });
 
   await afterDecision('the submission event', () =>
     logActivity({
@@ -439,7 +445,7 @@ export function linkVersionFields(cleaned, note) {
  * for Design. Creates a normal version, so review, rating, revisions and handoff work as
  * for any other version. A saved workspace draft is left as it is and is not attached.
  */
-export async function submitStepLinks(workItemId, { links, note }, user) {
+export async function submitStepLinks(workItemId, { links, note, delayReason }, user) {
   const workItem = await WorkItem.findById(workItemId);
   if (!workItem) throw submitError(404, 'NOT_FOUND', 'Work item not found');
 
@@ -471,7 +477,9 @@ export async function submitStepLinks(workItemId, { links, note }, user) {
   assertReworkStarted(workItem, latest);
 
   const cleaned = cleanSubmitLinks(links, workItem.stageKey);
-  return saveSubmittedVersion({ workItem, user, fields: linkVersionFields(cleaned, note) });
+  // Late (IST days): a delay reason is required before anything is saved.
+  const delay = await checkDelayReason(workItem, delayReason);
+  return saveSubmittedVersion({ workItem, user, fields: linkVersionFields(cleaned, note), delay });
 }
 
 // ==========================================
@@ -508,12 +516,19 @@ export async function listSubmissions(workItemId, user) {
     .populate('reviewedById', 'name email role');
 }
 
+/** The delay reason stored with a version (WorkItem.delayReasons, by version number), or null. */
+function versionDelayReason(sub) {
+  const list = Array.isArray(sub?.workItemId?.delayReasons) ? sub.workItemId.delayReasons : [];
+  return list.filter((r) => r.kind !== 'post' && r.version === sub.version).pop() || null;
+}
+
 export async function getSubmissionById(submissionId, user) {
   const submission = await Submission.findById(submissionId)
     .populate('submittedById', 'name email role jobRole')
     .populate('reviewedById', 'name email role')
     .populate({
       path: 'workItemId',
+      select: '+delayReasons',
       populate: [
         { path: 'ownerId', select: 'name email role jobRole' },
       ],
@@ -552,6 +567,9 @@ export async function getSubmissionById(submissionId, user) {
   if (submission.workItemId && !canSeePrivateReview(user, submission.workItemId)) {
     const subPrivate = submission.toObject ? submission.toObject() : { ...submission };
     subPrivate.comments = [];
+    // Delay reasons: a worker sees only their own (read-only roles see them).
+    if (isTeamMember(user) && subPrivate.workItemId && typeof subPrivate.workItemId === 'object') delete subPrivate.workItemId.delayReasons;
+    else subPrivate.delayReason = versionDelayReason(subPrivate);
     return subPrivate;
   }
 
@@ -568,6 +586,8 @@ export async function getSubmissionById(submissionId, user) {
   subObj.comments = comments;
   // Review Studio shows clip review only for a Shoot version that has clips.
   subObj.clipReview = await clipReviewApplies(submission.workItemId, submission);
+  // The delay reason given with this version, if it was late (shown above the decision bar).
+  subObj.delayReason = versionDelayReason(subObj);
 
   return subObj;
 }

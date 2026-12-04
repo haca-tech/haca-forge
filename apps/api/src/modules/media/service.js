@@ -759,7 +759,7 @@ export async function reviewClip(clipId, { action, message }, user) {
  * 12. Submit clips for approval
  * Requires >= 1 clip, none uploading, and after revision every flagged clip must have a replacement or new clip.
  */
-export async function submitClipsForApproval(stageItemId, user) {
+export async function submitClipsForApproval(stageItemId, user, { delayReason } = {}) {
   const workItem = await WorkItem.findById(stageItemId);
   if (!workItem) {
     const error = new Error('Stage item not found');
@@ -779,6 +779,10 @@ export async function submitClipsForApproval(stageItemId, user) {
   }
 
   const allClips = await MediaItem.find({ stageItemId });
+
+  // Late (IST days): a delay reason is required before anything is saved.
+  const { checkDelayReason, recordDelayReason } = await import('../workItems/delayReason.js');
+  const delay = await checkDelayReason(workItem, delayReason);
 
   // 1. Requires at least one clip
   if (allClips.length === 0) {
@@ -873,6 +877,8 @@ export async function submitClipsForApproval(stageItemId, user) {
     user,
     { ownerSubmission: true }
   );
+
+  if (delay) await recordDelayReason(workItem._id, delay, user, { version: nextVersion, kind: 'submission' });
 
   // Notify the lead of the step's calendar (Phase 13)
   const creativeHeads = await decidersFor(calendarOf(workItem));

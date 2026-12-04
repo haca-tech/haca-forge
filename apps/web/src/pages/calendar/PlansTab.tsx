@@ -481,6 +481,13 @@ export const PlansTab: React.FC<PlansTabProps> = ({
     fetchPlans();
   }, [selectedCalendar]);
 
+  // A link to one plan (/calendar?tab=plans&planId=...) opens that plan's view.
+  const linkedPlanId = searchParams.get('planId');
+  useEffect(() => {
+    if (linkedPlanId) fetchPlanDetails(linkedPlanId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedPlanId]);
+
   useEffect(() => {
     if (isIndividualCreateRequested) {
       openCreateModal('individual');

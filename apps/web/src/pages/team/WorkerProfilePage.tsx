@@ -37,6 +37,7 @@ import { displayStatus, statusClass, statusTone, roleClass } from '../../lib/sta
 import { BandChip, countsText, ownerOptionLabel, useTeamWorkload } from '../../lib/workload';
 import { useAuth } from '../../context/AuthContext';
 import { TimeLabelChips } from '../../components/TimeLabelChips';
+import { DelayReasonNote } from '../../components/DelayReasonNote';
 import { Avatar } from '../../components/Avatar';
 import { AvatarCropModal } from '../../components/AvatarCropModal';
 import { AdminAccountActions } from './AdminAccountActions';
@@ -1213,6 +1214,7 @@ export const WorkerProfilePage: React.FC = () => {
                           <TimeLabelChips labels={item.timeLabels} />
                         </div>
                         <h4 className="text-sm font-bold text-slate-900 mt-1">{item.title}</h4>
+                        <DelayReasonNote reason={item.delayReason} className="mt-2" />
                       </div>
 
                       <button

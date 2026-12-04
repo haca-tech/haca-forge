@@ -1250,12 +1250,12 @@ header.shell-scope {
   padding-right: env(safe-area-inset-right);
 }
 
-@media (max-width: 1023px) {
-  /* Long words, emails, links and file names wrap instead of widening the page. */
-  body,
-  .break-words {
-    overflow-wrap: anywhere;
-  }
+/* Long words, emails, links and file names (a title pasted as a URL, for example) wrap instead
+   of running out of their card, dialog or table cell, at every screen width. Text that must stay
+   on one line uses truncate / whitespace-nowrap, which this does not affect. */
+body,
+.break-words {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 767px) {

@@ -9,6 +9,7 @@ import { WorkItem } from '../src/modules/workItems/model.js';
 import { Submission } from '../src/modules/submissions/model.js';
 import { ContentPiece } from '../src/modules/calendar/contentPiece.model.js';
 import { CalendarPlan } from '../src/modules/calendar/plan.model.js';
+import { dayFromToday } from './helpers/dates.js';
 
 const tokenFor = (u) => jwt.sign({ userId: String(u._id), role: u.role }, env.JWT_SECRET, { expiresIn: '1h' });
 const LIVE = 'https://instagram.com/p/p6e-live';
@@ -31,12 +32,12 @@ describe('Phase 6e: plan delete and publishing an invalid piece', () => {
       code: `P6E-${salt}-${seq}`,
       title: `P6e plan ${seq}`,
       kind: 'monthly',
-      periodStart: new Date('2026-12-01'),
-      periodEnd: new Date('2026-12-31'),
+      periodStart: dayFromToday(-5),
+      periodEnd: dayFromToday(25),
       createdById: people.sm._id,
     });
     planIds.push(plan._id);
-    const piece = await ContentPiece.create({ planId: plan._id, topic: `P6e ${salt} ${seq}`, contentType: 'Reel', pipeline: 'reel_a', postingDate: new Date('2026-12-15'), rowStatus });
+    const piece = await ContentPiece.create({ planId: plan._id, topic: `P6e ${salt} ${seq}`, contentType: 'Reel', pipeline: 'reel_a', postingDate: dayFromToday(11), rowStatus });
     pieceIds.push(piece._id);
     return { plan, piece };
   }
@@ -54,7 +55,7 @@ describe('Phase 6e: plan delete and publishing an invalid piece', () => {
       calendarPlanId: piece.planId,
       departmentId: new mongoose.Types.ObjectId(),
       ownerId: people.worker._id,
-      deadline: new Date('2026-12-10'),
+      deadline: dayFromToday(6), // relative to today: never late
       estimatedEffortHrs: 1,
       ...extra,
     });
@@ -138,7 +139,7 @@ describe('Phase 6e: plan delete and publishing an invalid piece', () => {
       const orphan = await WorkItem.create({
         title: `P6e orphan ${salt}`, workType: 'Reel', stageKey: 'Script', stageOrder: 1, status: 'Not Started',
         contentPieceId: new mongoose.Types.ObjectId(), calendarPlanId: plan._id,
-        departmentId: new mongoose.Types.ObjectId(), deadline: new Date('2026-12-10'), estimatedEffortHrs: 1,
+        departmentId: new mongoose.Types.ObjectId(), deadline: dayFromToday(6), estimatedEffortHrs: 1,
       });
       extraItemIds.push(orphan._id);
       expect((await del(plan)).status).toBe(200);

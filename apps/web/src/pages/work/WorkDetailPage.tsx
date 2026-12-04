@@ -6,6 +6,7 @@ import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips'
 import { hasTimeLabel, formatDuration, reworkTimeMs, stepReviewState } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
+import { DelayReasonNote, type DelayReasonView } from '../../components/DelayReasonNote';
 import { dueDayKey, dueDayText } from '../../lib/dueDay';
 import { InPersonWarning, NO_LINK_SUBMITTED_TEXT, NO_LINK_VERIFIED_TEXT, NoLinkNote, isNoLinkVersion, submitButtonLabel } from '../../lib/stepLinks';
 import { statusClass, statusTone } from '../../lib/statusTone';
@@ -178,6 +179,8 @@ interface WorkItemDetail {
     createdAt: string;
   };
   latestSubmission?: any;
+  /** Late submissions of this step (owner, leadership and read-only roles only). Display only. */
+  delayReasons?: DelayReasonView[];
   /** The reviewer's message and notes on the version that was sent back (owner and leadership only). */
   latestFeedback?: { text?: string; reviewer?: string; rootCause?: string | null; createdAt?: string; notes?: Array<{ text: string; author?: string }> } | null;
   /** Approved outputs of the finished steps before this one, for people allowed to see them. */
@@ -765,6 +768,7 @@ export const WorkDetailPage: React.FC = () => {
           <h1 className="text-[26px] sm:text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ui-ink mt-2 break-words">
             {item.title}
           </h1>
+          <DelayReasonNote reason={item.delayReasons?.at(-1)} className="mt-3" />
         </div>
 
         {/* Action Buttons in Header (Only Edit details and Delete for sm_manager and admin) */}

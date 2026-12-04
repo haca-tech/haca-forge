@@ -25,6 +25,7 @@ import { InPersonWarning, NO_LINK_SUBMITTED_TEXT, isNoLinkVersion } from '../../
 import { ReviewStudioSidebar } from './ReviewStudioSidebar';
 import { OwnerReviewBar, OwnerReviewHeader, revisionRequestComments, useOwnerTimeline } from './OwnerReview';
 import { DecisionBar, RootCause } from './DecisionBar';
+import { DelayReasonNote } from '../../../components/DelayReasonNote';
 import { ShootReviewView } from '../../work/workspaces/ShootReviewView';
 import { ShareToChatModal } from '../../chat/ShareToChatModal';
 import { DRIVE_LINK_HINT, isAppUploadPath } from '@mmp/shared';
@@ -1081,6 +1082,9 @@ export const ReviewStudioPage: React.FC = () => {
       </div>
 
       {ownerMode && activeSubmission && <OwnerReviewBar timeline={ownerTimeline.data} onChanged={reloadOwnerView} revisionComments={revisionComments} onShowComment={showComment} />}
+
+      {/* A late version: its delay reason, read-only, above the decision bar. */}
+      {activeSubmission?.delayReason && <DelayReasonNote reason={activeSubmission.delayReason} className="mx-3 md:mx-4 mb-2" />}
 
       {/* Persistent Docked Decision Bar (only for non-shoot stages since ShootReviewView has its own dedicated review controls) */}
       {activeSubmission && !isShootStage && canDecide && (

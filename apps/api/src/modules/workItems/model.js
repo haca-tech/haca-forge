@@ -12,6 +12,7 @@ import {
   dateToIstDateKey,
   istDateKeyToDate,
   isPastDueDay,
+  DELAY_REASONS,
 } from '@mmp/shared';
 
 const workItemSchema = new mongoose.Schema(
@@ -260,6 +261,29 @@ const workItemSchema = new mongoose.Schema(
       type: Date,
       default: null,
       index: true,
+    },
+    // Late submissions (delayReason.js): one entry per late version (or per post for a Post step).
+    // Display only: never used in ratings, rankings or performance figures.
+    delayReasons: {
+      type: [
+        {
+          version: { type: Number, default: null },
+          kind: { type: String, enum: ['submission', 'post'], default: 'submission' },
+          category: { type: String, enum: DELAY_REASONS, required: true },
+          note: { type: String, trim: true, required: true },
+          daysLate: { type: Number, default: 0 },
+          upstream: {
+            // The previous step's delay { stageKey, ownerName, daysLate }, or { kind: 'arrived_late', daysLate }.
+            type: new mongoose.Schema({ kind: String, stageKey: String, ownerName: String, daysLate: Number }, { _id: false }),
+            default: null,
+          },
+          submittedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
+          at: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+      // Private by default: only the readers that show reasons select '+delayReasons'.
+      select: false,
     },
     dueDateSource: {
       type: String,

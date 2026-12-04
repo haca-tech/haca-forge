@@ -7,7 +7,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "test": "vitest run",
-    "test:dates": "vitest run test/step_deadlines_ist.test.js",
+    "test:dates": "vitest run test/step_deadlines_ist.test.js test/delay_reasons.test.js test/approval_deadlines_and_arrival.test.js",
     "test:watch": "vitest",
     "check:syntax": "node scripts/check-syntax.js",
     "seed:admin": "node scripts/seed-admin.js",

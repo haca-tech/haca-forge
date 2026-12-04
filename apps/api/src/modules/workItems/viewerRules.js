@@ -24,7 +24,11 @@ const plainOf = (source) => (typeof source?.toJSON === 'function' ? source.toJSO
 const omit = (source, keys) => Object.fromEntries(Object.entries(plainOf(source)).filter(([k]) => !keys.includes(k)));
 
 function scrubStages(stages, participation) {
-  return (stages || []).map((stage) => (canSeeStepOutput(stage, participation) ? stage : omit(stage, STAGE_OUTPUT_FIELDS)));
+  return (stages || []).map((stage) => {
+    const seen = canSeeStepOutput(stage, participation) ? plainOf(stage) : omit(stage, STAGE_OUTPUT_FIELDS);
+    // Delay reasons: a worker sees only those on their own steps.
+    return String(stage?.ownerId?._id || stage?.ownerId || '') === participation.userId ? seen : omit(seen, ['delayReasons']);
+  });
 }
 
 /** Script text and approved clips attached to Shoot and Edit steps, for a executive (worker). */
@@ -108,8 +112,11 @@ const PRIVATE_ACTIVITY_KEYS = ['text', 'comment', 'note', 'notes', 'feedback', '
 /** Activity keeps who did what and when; review text and outputs stay private. */
 export function sanitizeActivities(activities, user, workItem) {
   if (workItem ? canSeePrivateReview(user, workItem) : hasPermission(user, 'review.read_all')) return activities;
+  const worker = isTeamMember(user);
   return (activities || []).map((event) => {
     const plain = event?.toObject ? event.toObject() : event;
+    // A delay reason: read-only roles see it; a worker only on their own step (never here).
+    if (plain.action === 'delay_reason_given') return worker ? { ...plain, metadata: {} } : plain;
     return { ...plain, metadata: plain.metadata ? omit(plain.metadata, PRIVATE_ACTIVITY_KEYS) : plain.metadata };
   });
 }

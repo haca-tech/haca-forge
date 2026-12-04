@@ -507,6 +507,7 @@ export async function getPersonWork(targetPersonId, actor, query = {}) {
 
   const total = await WorkItem.countDocuments(filter);
   const items = await WorkItem.find(filter)
+    .select('+delayReasons')
     .populate('contentPieceId', 'title topic code calendar channel')
     .sort({ deadline: 1, createdAt: -1 })
     .skip(skip)
@@ -537,6 +538,8 @@ export async function getPersonWork(targetPersonId, actor, query = {}) {
       intervals: it.intervals || [],
       measures,
       contentPieceId: it.contentPieceId?._id || it.contentPieceId,
+      // The latest delay reason on this step (display only; never in the measures).
+      delayReason: (it.delayReasons || []).at(-1) || null,
     };
   });
 

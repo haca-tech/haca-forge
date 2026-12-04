@@ -86,10 +86,10 @@ export function pendingEditForGrid(pe) {
   };
 }
 
-function gridLink(plan) {
-  const month = plan?.periodStart ? planMonthKey(plan.periodStart) : '';
-  return `/calendar/plan-grid?calendar=${plan?.calendar || 'sm'}${month ? `&month=${month}` : ''}&plan=${plan?._id}`;
-}
+/** Approver notices open the request in the Review Hub ("row-<rowId>" or "move-<planId>"). */
+export const reviewRequestLink = (type, id) => `/feedback?request=${type === 'move' ? 'move' : 'row'}-${id}`;
+/** Notices back to the SM Manager open the plan in the Plans tab (monthly and individual plans). */
+export const planViewLink = (plan) => `/calendar?tab=plans&planId=${plan?._id}`;
 
 async function approversOf(calendar) {
   return (await access.planApproversFor({ calendar: calendar || 'sm' })).people;
@@ -173,7 +173,7 @@ export async function storeRowEditRequest(row, { kind = 'edit', cells, ops = [],
       type: 'row_edit_requested',
       title: resubmitted ? 'Edit request sent again' : 'Edit request on an approved post',
       message: `${who} asked to ${what} "${fresh.topic}". Reason: ${text}`,
-      link: gridLink(plan),
+      link: reviewRequestLink('row', fresh._id),
       metadata: { planId: fresh.planId, contentPieceId: fresh._id, kind },
     });
   }
@@ -248,7 +248,7 @@ export async function decideRowEdit(planId, rowId, { action, comment, requestVer
         type: 'row_edit_changes_requested',
         title: 'Changes requested on your edit request',
         message: `${user.name || 'The approver'} asked for changes to your ${pe.kind === 'delete' ? 'delete' : 'edit'} request on "${row.topic}": ${text}`,
-        link: gridLink(plan),
+        link: planViewLink(plan),
         metadata: { planId: plan._id, contentPieceId: row._id },
       });
     }
@@ -310,7 +310,7 @@ export async function decideRowEdit(planId, rowId, { action, comment, requestVer
       type: 'row_edit_approved',
       title: pe.kind === 'delete' ? 'Delete request approved' : 'Edit request approved',
       message: `${user.name || 'The approver'} approved your ${pe.kind === 'delete' ? 'request to delete' : 'edit request on'} "${row.topic}".${pe.kind === 'delete' ? '' : ' The steps were updated.'}`,
-      link: gridLink(plan),
+      link: planViewLink(plan),
       metadata: { planId: plan._id, contentPieceId: row._id },
     });
   }
@@ -432,7 +432,7 @@ export async function requestPlanMove(plan, newCalendar, reason, user) {
       type: 'row_edit_requested',
       title: 'Request to move an approved plan',
       message: `${user.name || 'The SM Manager'} asked to move "${plan.title}" (${plan.code}) to another calendar (${newCalendar}). Reason: ${text}`,
-      link: `/calendar?tab=plans&planId=${plan._id}`,
+      link: reviewRequestLink('move', plan._id),
       metadata: { planId: plan._id, kind: 'move', toCalendar: newCalendar },
     });
   }
@@ -474,7 +474,7 @@ export async function decidePlanMove(planId, { action, comment, requestVersion }
         type: 'row_edit_changes_requested',
         title: 'Changes requested on your move request',
         message: `${user.name || 'The approver'} asked for changes to moving "${plan.title}": ${text}`,
-        link: `/calendar?tab=plans&planId=${plan._id}`,
+        link: planViewLink(plan),
         metadata: { planId: plan._id, kind: 'move' },
       });
     }
@@ -496,7 +496,7 @@ export async function decidePlanMove(planId, { action, comment, requestVersion }
       type: 'row_edit_approved',
       title: 'Move request approved',
       message: `${user.name || 'The approver'} approved moving "${plan.title}" to ${pm.calendar}.`,
-      link: `/calendar?tab=plans&planId=${plan._id}`,
+      link: planViewLink(plan),
       metadata: { planId: plan._id, kind: 'move' },
     });
   }

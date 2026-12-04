@@ -108,7 +108,9 @@ describe('Reports page', () => {
     expect(captured).toHaveLength(1);
     expect(captured[0].name).toBe('haca_overdue_done-late_2026-11.csv');
     expect(parseCsv(captured[0].text)).toEqual(screenRows);
-    expect(screenRows[1]).toEqual(['Reel, "B"', 'Ads', 'Edit', 'Unassigned', '2026-11-01', '2026-11-04 (from history)', '3', 'Done 3 days late']);
+    // The last two columns: "Delay reason" and "Upstream delay" (none given for this row).
+    expect(screenRows[0].slice(-2)).toEqual(['Delay reason', 'Upstream delay']);
+    expect(screenRows[1]).toEqual(['Reel, "B"', 'Ads', 'Edit', 'Unassigned', '2026-11-01', '2026-11-04 (from history)', '3', 'Done 3 days late', '—', '—']);
   });
 
   it('shows no person totals: owners appear only on list rows', async () => {

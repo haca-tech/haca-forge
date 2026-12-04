@@ -115,7 +115,7 @@ export async function reviewClipHandler(req, res, next) {
 export async function submitClipsHandler(req, res, next) {
   try {
     const { stageItemId } = req.params;
-    const result = await mediaService.submitClipsForApproval(stageItemId, req.user);
+    const result = await mediaService.submitClipsForApproval(stageItemId, req.user, { delayReason: req.body?.delayReason });
     res.status(200).json(result);
   } catch (err) {
     next(err);

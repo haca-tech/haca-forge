@@ -26,8 +26,11 @@ import {
   REVIEW_STAGES,
   STAGE_DUE_OFFSETS,
   effectiveStepsFor,
+  dateKeyOf,
 } from '@mmp/shared';
 import { setWorkspacesLockedForTests } from '../src/lib/workspaceLock.js';
+
+const keyDiffDays = (a, b) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86400000);
 
 // These tests cover the workspace flows, which stay in the code behind the one switch
 // (WORKSPACES_LOCKED). They run with it off, as the app will when it is unlocked.
@@ -421,9 +424,8 @@ describe('SCOPE RESET R3: Calendar Plans, Marketing Head Approval and Assignment
       expect(scriptStage.unlockedAt).toBeDefined();
       expect(scriptStage.reviewRequired).toBe(true);
 
-      const fTime = finalDate.getTime();
-      const scriptDue = new Date(scriptStage.dueDate).getTime();
-      const diffDays = Math.round((fTime - scriptDue) / (1000 * 3600 * 24));
+      // Compare IST calendar days (stored dates are IST midnights; finalDate carries the time of day).
+      const diffDays = keyDiffDays(dateKeyOf(finalDate), dateKeyOf(scriptStage.dueDate));
       expect([8, 10]).toContain(diffDays); // Workflow V2: F - 8 days (formerly 10)
 
       expect(shootStage.stageKey).toBe('Shoot');
@@ -795,10 +797,7 @@ describe('SCOPE RESET R3: Calendar Plans, Marketing Head Approval and Assignment
 
       // Verify stage deadline shifted by 5 days
       const updatedStage = await WorkItem.findById(stage._id);
-      const shiftedDiff = Math.round(
-        (new Date(updatedStage.dueDate).getTime() - new Date(Date.now() + 14 * 86400000).getTime()) /
-          (1000 * 3600 * 24)
-      );
+      const shiftedDiff = keyDiffDays(dateKeyOf(updatedStage.dueDate), dateKeyOf(stage.dueDate));
       expect(shiftedDiff).toBe(5);
     });
 

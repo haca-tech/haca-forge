@@ -24,9 +24,11 @@ import { apiFetch } from '../../lib/api';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
+import { DelayReasonNote, type DelayReasonView } from '../../components/DelayReasonNote';
 import { NO_LINK_SUBMITTED_TEXT, submitButtonLabel } from '../../lib/stepLinks';
 import { PlansApprovalTab } from './PlansApprovalTab';
 import { PauseRequestsTab } from './PauseRequestsTab';
+import { PlanRequestsSection } from './PlanRequestsSection';
 import { useAccess } from '../../lib/access';
 
 import { DataLoader } from '../../components/DataLoader';
@@ -101,6 +103,8 @@ interface Timeline {
     revisionsLabel: string;
     /** Open help requests on the step. */
     openHelpCount?: number;
+    /** The latest delay reason (a late submission or post), read-only. */
+    delayReason?: DelayReasonView | null;
   };
   mainAction: { kind: 'open_review_studio' | 'classify' | 'start_rework' | 'resubmit' | 'open_work_detail'; href?: string; flagId?: string };
   events: TimelineEvent[];
@@ -341,6 +345,7 @@ const DetailPanel: React.FC<{ workItemId: string; onBack: () => void; onChanged:
           </p>
         )}
       </header>
+      <DelayReasonNote reason={step.delayReason} />
       <div className="flex flex-wrap gap-2" data-testid="hub-main-action">{action}</div>
       {error && <p role="alert" className="p-3 rounded-xl status-tint status-changes text-xs font-semibold">{error}</p>}
       <div>
@@ -475,6 +480,9 @@ export const FeedbackPage: React.FC = () => {
           </button>
         )}
       </div>
+
+      {/* Edit, delete and move requests on plans: at the top for approvers and read-only viewers (not workers). */}
+      {data && data.viewer !== 'worker' && <PlanRequestsSection key={`requests-${reloadKey}`} focusId={params.get('request') || ''} />}
 
       <div className="ui-tabs flex-wrap max-w-full rounded-ui-card" role="tablist" aria-label="Review Hub tabs">
         {(data?.tabs || []).map((t) => {

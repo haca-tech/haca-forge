@@ -106,6 +106,58 @@ export function isPastDueDay(due: unknown, now: Date | string | number = new Dat
   return Boolean(key) && (key as string) < todayKey(now);
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Late submissions (the same IST date rule everywhere)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Submitted (or posted) after the deadline: today's IST date is after the deadline's IST date. */
+export function isLateSubmission(deadline: unknown, now: Date | string | number = new Date()): boolean {
+  return isPastDueDay(deadline, now);
+}
+
+/** Whole IST days after the deadline (0 when on time or no deadline). */
+export function lateDays(deadline: unknown, now: Date | string | number = new Date()): number {
+  const key = dateKeyOf(deadline);
+  if (!key) return 0;
+  return Math.max(0, daysBetweenKeys(key, todayKey(now)));
+}
+
+/** A step as upstreamDelay reads it. */
+export interface DelayStep {
+  stageKey?: string | null;
+  deadline?: unknown;
+  dueDate?: unknown;
+  approvedAt?: unknown;
+  ownerId?: { name?: string | null } | string | null;
+  ownerName?: string | null;
+}
+
+/**
+ * The previous step finished late: approved after its own deadline (IST days). Then the late
+ * submission of `step` is shown as caused by it ({ stageKey, ownerName, daysLate }); else null.
+ */
+export function upstreamDelay(_step: DelayStep | null | undefined, previousStep: DelayStep | null | undefined): { stageKey: string; ownerName: string; daysLate: number } | null {
+  if (!previousStep || !previousStep.approvedAt) return null;
+  const dueKey = dateKeyOf(previousStep.deadline || previousStep.dueDate);
+  const doneKey = dateKeyOf(previousStep.approvedAt);
+  if (!dueKey || !doneKey || doneKey <= dueKey) return null;
+  const owner = previousStep.ownerName || (previousStep.ownerId && typeof previousStep.ownerId === "object" ? previousStep.ownerId.name : "") || "";
+  return { stageKey: String(previousStep.stageKey || ""), ownerName: owner, daysLate: daysBetweenKeys(dueKey, doneKey) };
+}
+
+/**
+ * The step reached its owner after its own deadline: it became available (`availableAt`: its
+ * unlock, or its creation for the first step) on a later IST date than the deadline. Then
+ * { kind: 'arrived_late', daysLate } with daysLate = available date − deadline date; else null.
+ * Used only when no previous-step delay applies (upstreamDelay comes first).
+ */
+export function arrivedLateDelay(deadline: unknown, availableAt: unknown): { kind: "arrived_late"; daysLate: number } | null {
+  const dueKey = dateKeyOf(deadline);
+  const availableKey = dateKeyOf(availableAt);
+  if (!dueKey || !availableKey || availableKey <= dueKey) return null;
+  return { kind: "arrived_late", daysLate: daysBetweenKeys(dueKey, availableKey) };
+}
+
 /** First and last day of a 'YYYY-MM' month. */
 export function monthKeys(month: string): { startKey: string; endKey: string } | null {
   if (!isMonthKey(month)) return null;

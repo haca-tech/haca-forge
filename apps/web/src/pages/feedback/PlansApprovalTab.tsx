@@ -11,7 +11,7 @@ import {
   ChevronUp,
   FileSpreadsheet,
 } from 'lucide-react';
-import { planMonthKey, type CalendarPlanStatus, type RowStatus } from '@mmp/shared';
+import { formatShortDateTime, getCalendarDefinition, planMonthKey, type CalendarPlanStatus, type RowStatus } from '@mmp/shared';
 import { toast } from '../../lib/uiFeedback';
 import { useAccess } from '../../lib/access';
 
@@ -58,12 +58,12 @@ interface CalendarPlanWaiting {
   submittedRowCount: number;
   approvedRowCount: number;
   pendingEditRowCount?: number;
+  // As stored on the plan (GET /api/calendar-plans and /:id): `calendar` is the target calendar.
   pendingMove?: {
     status?: string;
-    fromCalendar?: string;
-    toCalendar?: string;
-    requestedById?: string;
-    requestedByName?: string;
+    calendar?: string;
+    requestedById?: string | null;
+    requestedAt?: string | null;
     reason?: string;
     version?: number;
   } | null;
@@ -430,10 +430,12 @@ export const PlansApprovalTab: React.FC = () => {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <p className="text-xs font-bold text-ui-ink">
-                            Calendar Move Request ({plan.pendingMove.fromCalendar || plan.calendar} → {plan.pendingMove.toCalendar})
+                            Calendar Move Request ({getCalendarDefinition(plan.calendar || 'sm').name} → {getCalendarDefinition(plan.pendingMove.calendar).name})
                           </p>
                           <p className="text-[11px] text-ui-muted">
-                            Requested by {plan.pendingMove.requestedByName || 'SM Manager'}
+                            {/* The API sends the requester's id only: named when it is the plan's creator. */}
+                            Requested by {plan.pendingMove.requestedById && String(plan.pendingMove.requestedById) === plan.createdById?._id ? plan.createdById.name : 'SM Manager'}
+                            {plan.pendingMove.requestedAt && <> · {formatShortDateTime(plan.pendingMove.requestedAt)}</>}
                           </p>
                         </div>
                         <span className="status-chip status-waiting text-[11px]">Pending approval</span>

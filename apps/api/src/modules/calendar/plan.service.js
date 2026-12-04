@@ -19,7 +19,6 @@ import {
   getCalendarDefinition,
   derivePlanStatus,
   getPipelineForContent,
-  calculateStageDueDate,
   REVIEW_STAGES,
   DEFAULT_STAGE_HOURS,
   normalizeRole,
@@ -1274,6 +1273,12 @@ export async function prepareStagesForRow(piece) {
     }
   }
 
+  // Steps with no planned deadline get the planner's automatic deadlines (the same function the
+  // grid uses: usual offsets, never before today IST, every step on the publish day when fewer
+  // than 2 days are left).
+  const postingKey = dateToIstDateKey(piece.postingDate);
+  const autoKeys = postingKey ? autoDeadlineKeys(postingKey, pipelineInfo, todayKey(now)) : {};
+
   const docs = [];
   let notification = null;
   for (let idx = 0; idx < stages.length; idx++) {
@@ -1283,11 +1288,10 @@ export async function prepareStagesForRow(piece) {
     const plannedStage = stagePlanMap.get(stageKey);
 
     // The row's planned deadline exactly as saved (manual or automatic; never recalculated here,
-    // even when it is now in the past). Only a step with no planned deadline uses the offsets.
+    // even when it is now in the past). Only a step with no planned deadline uses autoKeys.
     const plannedKey = dateToIstDateKey(plannedStage?.dueDate);
-    const dueDate = plannedKey
-      ? istDateKeyToDate(plannedKey)
-      : calculateStageDueDate(piece.postingDate, pipelineInfo.pipeline, stageKey, pipelineInfo.hasPostStage);
+    const dueKey = plannedKey || autoKeys[stageKey] || null;
+    const dueDate = dueKey ? istDateKeyToDate(dueKey) : null;
     if (!dueDate || Number.isNaN(new Date(dueDate).getTime())) {
       throw new StepsNotCreatedError(piece.topic, `the ${stageKey} step has no valid deadline.`);
     }

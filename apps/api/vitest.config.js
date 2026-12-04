@@ -19,6 +19,8 @@ export default defineConfig({
     globals: true,
     testTimeout: 15000,
     fileParallelism: false,
+    // Opt-in clock shift (CLOCK_SHIFT_DAYS) to check for tests tied to today's real date.
+    setupFiles: ['./test/helpers/clockShift.js'],
     env: {
       NODE_ENV: 'test',
       MONGODB_URI: 'mongodb://127.0.0.1:27017/marketing_portal_test',
