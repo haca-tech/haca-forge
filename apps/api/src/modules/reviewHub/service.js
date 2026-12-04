@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import {
+  CALENDAR_KEYS,
+  getCalendarDefinition,
   HELP_TOPIC_LABELS,
   PAUSE_REASON_LABELS,
   canDecide,
@@ -17,6 +19,7 @@ import { Submission, Rating } from '../submissions/model.js';
 import { RevisionFlag, FeedbackEntry } from '../feedback/model.js';
 import { ActivityEvent } from '../activity/model.js';
 import { PauseRequest } from '../workItems/pauseRequest.model.js';
+import { Person } from '../people/model.js';
 import { HelpRequest } from '../workItems/helpRequest.model.js';
 import { CalendarPlan } from '../calendar/plan.model.js';
 import { ContentPiece } from '../calendar/contentPiece.model.js';
@@ -340,4 +343,72 @@ export async function stepTimeline(workItemId, user) {
     mainAction,
     events,
   };
+}
+
+// ── Requests on approved plans: edit, delete and move ──────────────────────────────────────────
+
+
+/** The Review Hub id of a request: "row-<rowId>" (edit or delete) or "move-<planId>". */
+export const requestIdOf = (type, id) => `${type === 'move' ? 'move' : 'row'}-${id}`;
+
+/**
+ * Pending edit, delete and move requests on plans (monthly and individual), oldest first.
+ * Approvers (calendar.approve as the resolver gives it, admin fallback included) see the
+ * requests on the calendars they decide, never their own. Read-only viewers (heads, the SM
+ * Manager) see every pending request without actions. Workers: 404.
+ */
+export async function planRequests(user) {
+  const kind = viewerKind(user);
+  if (kind === 'worker') throw Object.assign(new Error('Not found'), { statusCode: 404, code: 'NOT_FOUND' });
+  const me = userIdOf(user);
+  const decides = [];
+  for (const calendar of CALENDAR_KEYS) if (await access.can(user, 'calendar.approve', { calendar })) decides.push(calendar);
+  const canAct = decides.length > 0;
+
+  const rows = await ContentPiece.find({ 'pendingEdit.status': 'pending' }).select('planId topic postingDate contentType pendingEdit').lean();
+  const plans = await CalendarPlan.find({ $or: [{ _id: { $in: rows.map((r) => r.planId) } }, { 'pendingMove.status': 'pending' }] })
+    .select('code title kind calendar periodStart pendingMove')
+    .lean();
+  const planOf = new Map(plans.map((p) => [String(p._id), p]));
+  const calOf = (plan) => plan.calendar || 'sm';
+  const shown = (plan, requestedById) =>
+    canAct ? decides.includes(calOf(plan)) && String(requestedById || '') !== me : true;
+
+  const raw = [];
+  for (const row of rows) {
+    const plan = planOf.get(String(row.planId));
+    const pe = row.pendingEdit;
+    if (!plan || !shown(plan, pe.requestedById)) continue;
+    raw.push({ type: pe.kind === 'delete' ? 'delete' : 'edit', plan, row, by: pe.requestedById, at: pe.requestedAt, reason: pe.reason, changes: pe.kind === 'delete' ? [] : pe.changes || [], version: pe.version || 1 });
+  }
+  for (const plan of plans) {
+    const pm = plan.pendingMove;
+    if (pm?.status !== 'pending' || !shown(plan, pm.requestedById)) continue;
+    raw.push({ type: 'move', plan, row: null, by: pm.requestedById, at: pm.requestedAt, reason: pm.reason, changes: [], version: pm.version || 1, toCalendar: pm.calendar });
+  }
+
+  const people = await Person.find({ _id: { $in: raw.map((r) => r.by).filter(Boolean) } }).select('name').lean();
+  const nameOf = new Map(people.map((p) => [String(p._id), p.name]));
+  const items = [];
+  for (const r of raw) {
+    const calendar = calOf(r.plan);
+    items.push({
+      id: requestIdOf(r.type, r.type === 'move' ? r.plan._id : r.row._id),
+      type: r.type,
+      plan: { _id: String(r.plan._id), code: r.plan.code, title: r.plan.title, kind: r.plan.kind, periodStart: r.plan.periodStart },
+      calendar,
+      calendarName: getCalendarDefinition(calendar).name,
+      toCalendar: r.toCalendar || null,
+      toCalendarName: r.toCalendar ? getCalendarDefinition(r.toCalendar).name : null,
+      row: r.row ? { _id: String(r.row._id), topic: r.row.topic, postingDate: r.row.postingDate, contentType: r.row.contentType } : null,
+      requestedBy: { _id: r.by ? String(r.by) : null, name: (r.by && nameOf.get(String(r.by))) || 'SM Manager' },
+      requestedAt: r.at || null,
+      reason: r.reason || '',
+      changes: r.changes,
+      requestVersion: r.version,
+      canDecide: canAct && (await access.can(user, 'calendar.approve', { calendar, ownerId: r.by ? String(r.by) : undefined })),
+    });
+  }
+  items.sort((a, b) => new Date(a.requestedAt || 0).getTime() - new Date(b.requestedAt || 0).getTime());
+  return { items, count: items.length, canAct };
 }

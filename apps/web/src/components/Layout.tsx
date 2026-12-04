@@ -30,6 +30,7 @@ import { UserMenuDropdown } from './UserMenuDropdown';
 import { Avatar } from './Avatar';
 import { useAccess } from '../lib/access';
 import { reportPresence } from '../lib/presenceReporter';
+import { PLAN_REQUESTS_CHANGED } from '../lib/planRequests';
 import { ROLE_LABELS } from '@mmp/shared';
 
 interface LayoutProps {
@@ -208,6 +209,24 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
         .catch(() => {});
     }
   }, [isAdmin]);
+
+  // Review Hub badge: pending edit, delete and move requests on plans (not for workers).
+  const [planRequestCount, setPlanRequestCount] = useState<number>(0);
+  const seesPlanRequests = seesReviewHub && !isTeamMember;
+  useEffect(() => {
+    if (!seesPlanRequests) return;
+    let alive = true;
+    const load = () =>
+      apiFetch<{ data: { count?: number } }>('/api/review-hub/requests')
+        .then((res) => alive && setPlanRequestCount(res.data?.count || 0))
+        .catch(() => {});
+    load();
+    window.addEventListener(PLAN_REQUESTS_CHANGED, load);
+    return () => {
+      alive = false;
+      window.removeEventListener(PLAN_REQUESTS_CHANGED, load);
+    };
+  }, [seesPlanRequests, location.pathname]);
 
   // Landing page path and label
   const landingPath = isTeamMember ? '/my-work' : '/dashboard';
@@ -409,6 +428,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             description: 'Review threads & revision history',
             icon: FileText,
             show: seesReviewHub,
+            badge: seesPlanRequests && planRequestCount > 0 ? planRequestCount : undefined,
             activeMatcher: (p: string) => p.startsWith('/feedback'),
           },
         ],
@@ -503,7 +523,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
       },
     ];
     return cats;
-  }, [user?.role, isAdmin, managesAccess, watchesPresence, isSmManager, isCreativeHead, isTeamMember, seesReviewHub, seesPeople, pendingAccessCount]);
+  }, [user?.role, isAdmin, managesAccess, watchesPresence, isSmManager, isCreativeHead, isTeamMember, seesReviewHub, seesPeople, pendingAccessCount, seesPlanRequests, planRequestCount]);
 
   // Flatten accessible items for quick search jump
   const allSearchableItems = [
@@ -576,7 +596,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
       { id: 'calendar', icon: Calendar, label: 'Creative Calendar', path: '/calendar', active: location.pathname.startsWith('/calendar') },
       { id: 'published', icon: Megaphone, label: 'Published', path: '/published', active: location.pathname.startsWith('/published') },
       { id: 'work', icon: Film, label: 'Work', path: '/work', active: location.pathname === '/work' || location.pathname.startsWith('/work/') },
-      { id: 'feedback', icon: FileText, label: 'Review Hub', path: '/feedback', active: location.pathname.startsWith('/feedback') },
+      { id: 'feedback', icon: FileText, label: 'Review Hub', path: '/feedback', active: location.pathname.startsWith('/feedback'), badge: seesPlanRequests && planRequestCount > 0 ? planRequestCount : undefined },
       { id: 'workload', icon: Users, label: 'Team Workload', path: '/workload', active: location.pathname.startsWith('/workload') },
       { id: 'issues', icon: AlertCircle, label: 'Issues and Blockers', path: '/issues', active: location.pathname.startsWith('/issues') },
       { id: 'reports', icon: BarChart3, label: 'Reports', path: '/reports', active: location.pathname.startsWith('/reports') },
@@ -613,7 +633,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
     }
 
     return items;
-  }, [user?.role, location.pathname, isLandingActive, isTeamMember, isSmManager, isAdmin, managesAccess, watchesPresence, pendingAccessCount]);
+  }, [user?.role, location.pathname, isLandingActive, isTeamMember, isSmManager, isAdmin, managesAccess, watchesPresence, pendingAccessCount, seesPlanRequests, planRequestCount]);
 
   // Current page name for the header (sidebar is the single source of navigation)
   const PAGE_TITLE_FALLBACKS: Array<[string, string]> = [

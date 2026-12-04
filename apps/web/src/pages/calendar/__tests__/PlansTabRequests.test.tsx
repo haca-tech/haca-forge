@@ -116,3 +116,25 @@ describe('Plans tab: requests on approved rows', () => {
     }
   });
 });
+
+describe('Plans tab: a link to one plan', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (authContext.useAuth as any).mockReturnValue({ user: { _id: 'sm1', role: 'sm_manager', name: 'SM' }, hasPermission: () => true });
+    apiFetch.mockImplementation(async (url: string) => {
+      if (url === '/api/calendar-plans' || url.startsWith('/api/calendar-plans?')) return { data: [PLAN] };
+      if (url === '/api/calendar-plans/p1') return { data: PLAN };
+      return { data: [] };
+    });
+  });
+
+  it('?planId= opens that plan (notices back to the SM Manager)', async () => {
+    render(
+      <MemoryRouter initialEntries={['/calendar?tab=plans&planId=p1']}>
+        <PlansTab selectedCalendar="all" />
+      </MemoryRouter>
+    );
+    expect(await screen.findByRole('heading', { level: 2, name: 'Individual work' })).toBeInTheDocument();
+    expect(apiFetch).toHaveBeenCalledWith('/api/calendar-plans/p1');
+  });
+});

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { authenticate } from '../../middleware/auth.js';
 import { requireAnyPermission } from '../../middleware/requirePermission.js';
-import { reviewInbox, stepTimeline } from './service.js';
+import { planRequests, reviewInbox, stepTimeline } from './service.js';
 
 /** Review Hub (read-only): the inbox with tab counts, and one step's review timeline. */
 const router = Router();
@@ -12,6 +12,15 @@ router.use(requireAnyPermission('feedback.respond', 'feedback.view_all', 'review
 router.get('/', async (req, res, next) => {
   try {
     res.json({ data: await reviewInbox(req.user, { tab: req.query.tab, q: req.query.q, calendar: req.query.calendar }) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Pending edit, delete and move requests on plans (decided through the calendar-plans routes).
+router.get('/requests', async (req, res, next) => {
+  try {
+    res.json({ data: await planRequests(req.user) });
   } catch (err) {
     next(err);
   }

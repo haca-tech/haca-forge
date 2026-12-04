@@ -28,6 +28,7 @@ import { DelayReasonNote, type DelayReasonView } from '../../components/DelayRea
 import { NO_LINK_SUBMITTED_TEXT, submitButtonLabel } from '../../lib/stepLinks';
 import { PlansApprovalTab } from './PlansApprovalTab';
 import { PauseRequestsTab } from './PauseRequestsTab';
+import { PlanRequestsSection } from './PlanRequestsSection';
 import { useAccess } from '../../lib/access';
 
 import { DataLoader } from '../../components/DataLoader';
@@ -479,6 +480,9 @@ export const FeedbackPage: React.FC = () => {
           </button>
         )}
       </div>
+
+      {/* Edit, delete and move requests on plans: at the top for approvers and read-only viewers (not workers). */}
+      {data && data.viewer !== 'worker' && <PlanRequestsSection key={`requests-${reloadKey}`} focusId={params.get('request') || ''} />}
 
       <div className="ui-tabs flex-wrap max-w-full rounded-ui-card" role="tablist" aria-label="Review Hub tabs">
         {(data?.tabs || []).map((t) => {
