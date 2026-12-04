@@ -131,7 +131,7 @@ describe('Review Hub: Requests', () => {
     expect(within(card('row-r2')).getByText('Client changed the date again')).toBeInTheDocument();
     // The next decision uses the new version.
     const calls: any[] = [];
-    decide = async (url, body) => (calls.push(body), { data: {} });
+    decide = async (_url, body) => (calls.push(body), { data: {} });
     fireEvent.click(within(card('row-r2')).getByRole('button', { name: 'Approve edit' }));
     await waitFor(() => expect(calls).toEqual([{ action: 'approve', requestVersion: 2 }]));
   });
