@@ -4551,3 +4551,34 @@ Full gate on the final commit, one step at a time, with no edits during the run:
 - API tests: **2075 / 2075 passed, 133 files** (+31 in `delay_reasons.test.js`).
 - API date tests (`npm run test:dates`, now with `delay_reasons.test.js`) under `TZ=UTC` and `TZ=Asia/Kolkata`: 38 / 38 each.
 - Pushed to `develop` only.
+
+---
+
+## Delay reasons follow-up: approval deadlines, "arrived late", test dates (2026-12-04)
+
+Follow-up to `bf3dd21`. No new features; the delay-reason rules, categories and privacy, edit-request rules, no-link flow and started-work lock are unchanged.
+
+### Findings
+- The approval fallback (`calculateStageDueDate`) did not apply the planner's clamp. Reproduced: a reel approved 7 days before its publish date got Script due yesterday, so the worker's first submit asked for a delay reason (`scope_reset_r4` failed with its original 7-day date).
+- Other ways a step can start with a past deadline (unchanged, by design): planned deadlines copied at approval, individual plans, the Tracker reschedule of a post that is not approved, standalone work items. See `CURRENT_STATE.md` §3c.
+- A run with the clock moved 60 days ahead found 3 time-bomb tests: `phase6e_plan_delete_publish` (2; Post step due 2026-12-10) and `TeamWorkloadPage` (1; "Due 20 Nov" gains the year).
+
+### Fixes
+- **Approval deadlines:** `prepareStagesForRow` fills a step with no planned deadline from `autoDeadlineKeys`, the planner's function (usual offsets, never before today IST, all on the publish day when fewer than 2 days are left). Planned deadlines are still copied as-is.
+- **Arrived late:** when a step became available to its owner (`unlockedAt`, or creation for the first step) on a later IST date than its deadline, and no previous-step delay applies, the server sets `upstream = { kind: 'arrived_late', daysLate }` (shared `arrivedLateDelay`). The dialog says "This step reached you N day(s) after its deadline" and pre-selects "Delayed by previous step"; elsewhere it reads "Reached the owner N day(s) after its deadline". Same storage (`delayReasons[].upstream`, now with `kind`) and privacy.
+- **Test dates:** shared helper `apps/api/test/helpers/dates.js` (days from today, IST, on the shared date helpers). The time-bomb fixtures and the ones moved to 2034 in `bf3dd21` now use them; `TeamWorkloadPage` runs on a fixed fake clock (Date only). `scope_reset_r4` is back to its original 7-day publish date.
+- **Clock-shift check:** `CLOCK_SHIFT_DAYS=<n>` moves `Date` forward in both test runners (setup files `apps/api/test/helpers/clockShift.js`, `apps/web/src/test/clockShift.ts`); does nothing when unset.
+
+### Tests
+- API `approval_deadlines_and_arrival.test.js` (7): a reel 7 days out has no deadline before today, equal to `autoDeadlineKeys`; far-ahead and <2-day cases; planned deadlines copied as-is; plan approved after the first step's planned deadline → `arrived_late` with the right days, stored on the late submit (client value ignored); a later step unlocked late; a late previous step still comes first; on-time arrival → no upstream. Part of `npm run test:dates` (TZ=UTC and TZ=Asia/Kolkata).
+- `delay_reasons.test.js`: its fixture steps are created after their deadline, so they now expect `arrived_late`.
+- Web `DelayReason.test.tsx` (+1): the "reached you" line and pre-selection; the read-only text.
+
+### Gate
+Full gate on the final commit, one step at a time, with no edits during the run:
+- `npm run typecheck`: pass. `npm run build --workspace=@mmp/web`: pass.
+- Web tests: **670 / 670 passed, 82 files** (+1).
+- API tests: **2082 / 2082 passed, 134 files** (+7 in `approval_deadlines_and_arrival.test.js`).
+- API date tests (`npm run test:dates`) under `TZ=UTC` and `TZ=Asia/Kolkata`: 45 / 45 each.
+- Clock moved 60 days ahead (`CLOCK_SHIFT_DAYS=60`), both suites, on this code before the commit: web 670 / 670 (82 files), API 2082 / 2082 (134 files). The same run before these fixes failed 3 tests (see Findings).
+- Pushed to `develop` only.

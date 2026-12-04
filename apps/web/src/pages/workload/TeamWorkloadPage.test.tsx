@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TeamWorkloadPage } from './TeamWorkloadPage';
@@ -50,7 +50,14 @@ const names = () => screen.getAllByTestId('wl-row').map((r) => within(r).getByRo
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // A fixed clock (Date only, timers stay real) for the literal November 2026 dates below, so
+  // "Due 20 Nov" does not change once the real date reaches another year.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-15T06:00:00.000Z'));
   useAuth.mockReturnValue({ user: { _id: 'l1', role: 'creative_lead', name: 'Lead' }, hasPermission: () => true });
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('Team Workload (step counts)', () => {

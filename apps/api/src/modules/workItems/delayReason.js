@@ -10,7 +10,7 @@
  * ActivityEvent "delay_reason_given". No notifications, and never used in ratings, rankings or
  * performance figures.
  */
-import { DELAY_REASONS, delayReasonSchema, isLateSubmission, lateDays, upstreamDelay, dateKeyOf, isWorker } from '@mmp/shared';
+import { DELAY_REASONS, delayReasonSchema, isLateSubmission, lateDays, upstreamDelay, arrivedLateDelay, dateKeyOf, isWorker } from '@mmp/shared';
 import { WorkItem } from './model.js';
 import { logActivity } from '../activity/service.js';
 
@@ -34,9 +34,18 @@ export async function previousStepOf(step) {
     .lean();
 }
 
-/** The upstream delay of this step, worked out from the stored previous step. */
+/**
+ * The upstream delay of this step, worked out from stored data only:
+ * - the previous step was approved after its own deadline ({ stageKey, ownerName, daysLate }); else
+ * - the step reached its owner after its deadline ({ kind: 'arrived_late', daysLate }): unlocked,
+ *   or created when it is the first step, on a later IST date than its deadline.
+ */
 export async function upstreamOf(step) {
-  return upstreamDelay(step, await previousStepOf(step));
+  const previous = await previousStepOf(step);
+  const fromPrevious = upstreamDelay(step, previous);
+  if (fromPrevious) return fromPrevious;
+  const availableAt = step.unlockedAt || (!previous ? step.createdAt : null);
+  return arrivedLateDelay(step.deadline || step.dueDate, availableAt);
 }
 
 /**
@@ -91,7 +100,7 @@ export const latestDelayReason = (step) => {
  * days, the upstream delay, and the last reason given (to pre-fill a resubmit).
  */
 export async function delayContext(stepId, user) {
-  const step = await WorkItem.findById(stepId).select('ownerId deadline dueDate contentPieceId stageOrder stageKey +delayReasons').lean();
+  const step = await WorkItem.findById(stepId).select('ownerId deadline dueDate contentPieceId stageOrder stageKey unlockedAt createdAt +delayReasons').lean();
   // A worker sees only the reasons on their own steps (the same 404 as everywhere else).
   if (!step || (isWorker(user?.role) && idOf(step.ownerId) !== userIdOf(user))) throw fail(404, 'NOT_FOUND', 'Not found');
   const now = new Date();

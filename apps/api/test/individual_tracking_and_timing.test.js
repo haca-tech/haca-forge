@@ -11,6 +11,7 @@ import { ContentPiece } from '../src/modules/calendar/contentPiece.model.js';
 import { connectDB } from '../src/config/db.js';
 import { formatDuration, calculateIndividualWorkMeasures } from '@mmp/shared';
 import { setWorkspacesLockedForTests } from '../src/lib/workspaceLock.js';
+import { dayFromToday } from './helpers/dates.js';
 
 // These tests cover the workspace flows, which stay in the code behind the one switch
 // (WORKSPACES_LOCKED). They run with it off, as the app will when it is unlocked.
@@ -237,7 +238,7 @@ describe('INDIVIDUAL TRACKING AND TIMING SUITE', () => {
         contentType: 'Reel',
         pipeline: 'reel_c',
         calendar: 'sm',
-        postingDate: new Date('2034-11-12'),
+        postingDate: dayFromToday(12),
       });
 
       const workItem = await WorkItem.create({
@@ -249,7 +250,7 @@ describe('INDIVIDUAL TRACKING AND TIMING SUITE', () => {
         departmentId: testDept._id,
         ownerId: workerA._id,
         status: 'Not Started',
-        deadline: new Date('2034-11-10'), // future: a late submit needs a delay reason
+        deadline: dayFromToday(10), // relative to today: a late submit would need a delay reason
       });
 
       // 1. Worker clicks Start

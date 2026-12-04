@@ -46,7 +46,7 @@ describe('"Other" with chosen steps: usual offsets and the clamp rule', () => {
     expect(autoDeadlineKeys(F, steps, '2034-05-19')).toEqual({ Script: F, Shoot: F, Edit: F, Post: F });
   });
 
-  it('the approval fallback (a step with no planned deadline) uses the usual offsets too', () => {
+  it('calculateStageDueDate (no longer used by approval, which uses autoDeadlineKeys) keeps the usual offsets', () => {
     const steps = info(['Script', 'Shoot', 'Edit', 'Post']);
     const f = keyToStoredDate(F);
     const keys = Object.fromEntries(steps.stages.map((s) => [s, dateKeyOf(calculateStageDueDate(f, steps.pipeline, s, steps.hasPostStage))]));

@@ -6,7 +6,8 @@ export interface DelayReasonView {
   category: string;
   note: string;
   daysLate?: number | null;
-  upstream?: { stageKey?: string; ownerName?: string; daysLate?: number } | null;
+  /** The previous step's delay, or { kind: 'arrived_late', daysLate } (the step reached its owner late). */
+  upstream?: { kind?: 'arrived_late'; stageKey?: string; ownerName?: string; daysLate?: number } | null;
   kind?: 'submission' | 'post';
   version?: number | null;
   at?: string;
@@ -20,9 +21,13 @@ export function delayReasonText(r: DelayReasonView): string {
   return `${late} — ${r.category}: ${r.note}`;
 }
 
-/** "Caused by <Stage> approved N day(s) late", or '' when the previous step was on time. */
+/**
+ * "Caused by <Stage> approved N day(s) late", "Reached the owner N day(s) after its deadline",
+ * or '' when there was no upstream delay.
+ */
 export function upstreamText(r: DelayReasonView): string {
   const up = r.upstream;
+  if (up?.kind === 'arrived_late') return `Reached the owner ${days(up.daysLate || 0)} after its deadline`;
   if (!up?.stageKey) return '';
   return `Caused by ${up.stageKey}${up.ownerName ? ` (${up.ownerName})` : ''} approved ${days(up.daysLate || 0)} late`;
 }

@@ -21,7 +21,8 @@ import { useDialogFocus } from '../lib/useDialogFocus';
 export interface DelayContext {
   late: boolean;
   daysLate: number;
-  upstream?: { stageKey: string; ownerName: string; daysLate: number } | null;
+  /** The previous step's delay, or { kind: 'arrived_late', daysLate }: the step reached its owner late. */
+  upstream?: { kind?: 'arrived_late'; stageKey?: string; ownerName?: string; daysLate: number } | null;
   lastReason?: { category: string; note: string } | null;
 }
 
@@ -260,8 +261,14 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
               </p>
               {delay.upstream && (
                 <p className="text-[13px] text-ui-text" data-testid="delay-upstream-line">
-                  Previous step ({delay.upstream.stageKey}
-                  {delay.upstream.ownerName ? `, ${firstNameOf(delay.upstream.ownerName)}` : ''}) was approved {plural(delay.upstream.daysLate)} late.
+                  {delay.upstream.kind === 'arrived_late' ? (
+                    <>This step reached you {plural(delay.upstream.daysLate)} after its deadline.</>
+                  ) : (
+                    <>
+                      Previous step ({delay.upstream.stageKey}
+                      {delay.upstream.ownerName ? `, ${firstNameOf(delay.upstream.ownerName)}` : ''}) was approved {plural(delay.upstream.daysLate)} late.
+                    </>
+                  )}
                 </p>
               )}
               <div>

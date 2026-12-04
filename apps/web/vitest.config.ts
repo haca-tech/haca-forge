@@ -6,6 +6,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
+    // Opt-in clock shift (CLOCK_SHIFT_DAYS) to check for tests tied to today's real date.
+    setupFiles: ['./src/test/clockShift.ts'],
     env: {
       VITE_API_BASE_URL: '',
       VITE_SOCKET_URL: '',

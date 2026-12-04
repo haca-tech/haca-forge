@@ -160,7 +160,8 @@ describe('Delay reasons on every submit path', () => {
         expect(r.category).toBe(REASON.category);
         expect(r.note).toBe(REASON.note);
         expect(r.daysLate).toBe(2);
-        expect(r.upstream).toBeNull();
+        // The fixture step is created today, after its deadline: it reached its owner 2 days late.
+        expect(r.upstream).toEqual({ kind: 'arrived_late', daysLate: 2 });
         expect(String(r.submittedById)).toBe(String(people[owner]._id));
         expect(r.at).toBeTruthy();
         expect(r.kind).toBe(path === 'mark as posted' ? 'post' : 'submission');
@@ -300,7 +301,7 @@ describe('Delay reasons on every submit path', () => {
       const row = res.body.data.doneLate.find((r) => String(r.stepId) === String(flow.Shoot._id));
       expect(row).toBeTruthy();
       expect(row.delayReason).toBe(`${REASON.category}: ${REASON.note}`);
-      expect(row.upstreamDelay).toBe('');
+      expect(row.upstreamDelay).toBe('Reached the owner 2 days after its deadline');
       // Workers have no report access.
       expect((await as('shooter').get(`/api/reports/overdue?month=${month}`)).status).toBe(403);
     });

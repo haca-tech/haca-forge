@@ -145,6 +145,19 @@ export function upstreamDelay(_step: DelayStep | null | undefined, previousStep:
   return { stageKey: String(previousStep.stageKey || ""), ownerName: owner, daysLate: daysBetweenKeys(dueKey, doneKey) };
 }
 
+/**
+ * The step reached its owner after its own deadline: it became available (`availableAt`: its
+ * unlock, or its creation for the first step) on a later IST date than the deadline. Then
+ * { kind: 'arrived_late', daysLate } with daysLate = available date − deadline date; else null.
+ * Used only when no previous-step delay applies (upstreamDelay comes first).
+ */
+export function arrivedLateDelay(deadline: unknown, availableAt: unknown): { kind: "arrived_late"; daysLate: number } | null {
+  const dueKey = dateKeyOf(deadline);
+  const availableKey = dateKeyOf(availableAt);
+  if (!dueKey || !availableKey || availableKey <= dueKey) return null;
+  return { kind: "arrived_late", daysLate: daysBetweenKeys(dueKey, availableKey) };
+}
+
 /** First and last day of a 'YYYY-MM' month. */
 export function monthKeys(month: string): { startKey: string; endKey: string } | null {
   if (!isMonthKey(month)) return null;

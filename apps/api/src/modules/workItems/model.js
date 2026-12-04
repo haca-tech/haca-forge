@@ -273,7 +273,8 @@ const workItemSchema = new mongoose.Schema(
           note: { type: String, trim: true, required: true },
           daysLate: { type: Number, default: 0 },
           upstream: {
-            type: new mongoose.Schema({ stageKey: String, ownerName: String, daysLate: Number }, { _id: false }),
+            // The previous step's delay { stageKey, ownerName, daysLate }, or { kind: 'arrived_late', daysLate }.
+            type: new mongoose.Schema({ kind: String, stageKey: String, ownerName: String, daysLate: Number }, { _id: false }),
             default: null,
           },
           submittedById: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },

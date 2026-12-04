@@ -12,6 +12,7 @@ import { Department } from '../src/modules/departments/model.js';
 import { Submission, Rating } from '../src/modules/submissions/model.js';
 import { MediaItem, MediaMessage } from '../src/modules/media/model.js';
 import { setWorkspacesLockedForTests } from '../src/lib/workspaceLock.js';
+import { dayFromToday } from './helpers/dates.js';
 
 // These tests cover the workspace flows, which stay in the code behind the one switch
 // (WORKSPACES_LOCKED). They run with it off, as the app will when it is unlocked.
@@ -186,7 +187,7 @@ describe('Media & Shoot Workspace Backend Engine', () => {
       ownerId: shooterUser._id,
       title: 'Shoot Raw Footage',
       workType: 'Reel',
-      deadline: new Date('2034-11-20'), // future: a late submit needs a delay reason,
+      deadline: dayFromToday(10), // relative to today: a late submit would need a delay reason
       stageKey: 'Shoot',
       stageOrder: 2,
       status: 'In Progress',

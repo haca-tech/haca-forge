@@ -78,6 +78,13 @@ describe('Submit dialog: delay reason', () => {
     expect((screen.getByLabelText('Reason') as HTMLSelectElement).value).toBe('Delayed by previous step');
   });
 
+  it('arrived late: "This step reached you N days after its deadline", and "Delayed by previous step" pre-selected', async () => {
+    context({ late: true, daysLate: 2, upstream: { kind: 'arrived_late', daysLate: 2 }, lastReason: null });
+    render(<StepSubmitDialog step={{ _id: 'w1', stageKey: 'Script' }} onClose={vi.fn()} onDone={vi.fn()} />);
+    expect(await screen.findByTestId('delay-upstream-line')).toHaveTextContent('This step reached you 2 days after its deadline.');
+    expect((screen.getByLabelText('Reason') as HTMLSelectElement).value).toBe('Delayed by previous step');
+  });
+
   it('resubmit: pre-fills the last reason', async () => {
     context({ late: true, daysLate: 4, upstream: null, lastReason: { category: 'Brief unclear', note: 'The brief changed twice' } });
     render(<StepSubmitDialog step={{ _id: 'w1', stageKey: 'Edit' }} resubmit onClose={vi.fn()} onDone={vi.fn()} />);
@@ -120,6 +127,7 @@ describe('Read-only display', () => {
     expect(upstreamText(reason)).toBe('Caused by Script (Asha Writer) approved 3 days late');
     expect(delayReasonText({ ...reason, daysLate: 1 })).toBe('Late by 1 day — Delayed by previous step: The script came late');
     expect(upstreamText({ ...reason, upstream: null })).toBe('');
+    expect(upstreamText({ ...reason, upstream: { kind: 'arrived_late', daysLate: 1 } })).toBe('Reached the owner 1 day after its deadline');
   });
 
   it('the note shows both lines; nothing without a reason', () => {

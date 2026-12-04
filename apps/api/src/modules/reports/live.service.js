@@ -224,7 +224,9 @@ function delayColumns(reason) {
   const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
   return {
     delayReason: `${reason.category}: ${reason.note}`,
-    upstreamDelay: up?.stageKey ? `${up.stageKey}${up.ownerName ? ` (${up.ownerName})` : ''} approved ${days(up.daysLate)} late` : '',
+    upstreamDelay: up?.kind === 'arrived_late'
+      ? `Reached the owner ${days(up.daysLate)} after its deadline`
+      : up?.stageKey ? `${up.stageKey}${up.ownerName ? ` (${up.ownerName})` : ''} approved ${days(up.daysLate)} late` : '',
   };
 }
 
