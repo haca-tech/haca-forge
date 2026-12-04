@@ -229,6 +229,7 @@ async function withRecordedStepTimes(stages) {
 
 export async function getWorkItemById(id, user) {
   const workItem = await WorkItem.findById(id)
+    .select('+delayReasons')
     .populate('departmentId', 'name code')
     .populate('ownerId', 'name email role jobRole avatarUrl');
 

@@ -4512,3 +4512,42 @@ Full gate on the final commit, one step at a time, with no edits during the run:
 - API tests: **2044 / 2044 passed, 132 files** (were 2035 / 2036 on `e0ed54a`, 1 failing; +7 in `other_offsets_and_edit_notices.test.js`, +1 repair-script safety test).
 - API date tests (`npm run test:dates`) under `TZ=UTC` and `TZ=Asia/Kolkata`: 7 / 7 each.
 - Pushed to `develop` only; `main` is released after review.
+
+---
+
+## Delay reasons for late submissions (2026-12-04)
+
+Display only: no penalties, no ranking, no effect on ratings or performance figures; no new statuses, no notifications, no new dependencies. Built on top of the IST date fix (`90a43b9`, `e3c9a2c`).
+
+### Rule
+- **Late** = today's IST date is after the deadline's IST date (shared `isLateSubmission`, the same rule as overdue). Due today is never late; 00:00 IST the next day is 1 day late (`lateDays`).
+- A late submit needs a **category** (`DELAY_REASONS`: Delayed by previous step, Brief unclear, Technical issue, Leave / personal, Other urgent work, Other) and a **note** of at least 10 characters.
+  - Missing, or the note is too short → `400 DELAY_REASON_REQUIRED`; unknown category → `400 DELAY_REASON_INVALID`. Nothing is saved.
+  - On time: any `delayReason` sent is ignored and nothing is stored.
+- **Upstream delay:** when the previous step on the post (not skipped) was approved after its own deadline, `{stageKey, ownerName, daysLate}` is stored with the reason. Worked out by the server (shared `upstreamDelay`); a value sent by the client is ignored.
+
+### API
+- `apps/api/src/modules/workItems/delayReason.js` (new): `checkDelayReason` before the save, `recordDelayReason` after it, `delayContext`.
+- Checked on every submit path: `submit-link`, `/submit`, `submit-clips`, the owner's transition submit (workspaces open), and Post `mark_as_posted`. Resubmits need a reason again.
+- Stored on the step: `WorkItem.delayReasons` (one entry per late version, or per post: `version`, `kind`, `category`, `note`, `daysLate`, `upstream`, `submittedById`, `at`), `select: false`. Plus ActivityEvent `delay_reason_given`.
+- New `GET /api/work/:id/delay-context` → `{deadline, late, daysLate, upstream, lastReason}` for the submit dialog. Another worker gets the usual 404.
+- Readers: the submission detail (`delayReason` of that version), Review Hub step timeline (`step.delayReason`), Work Detail (`delayReasons`), Tracker list (`stages[].delayReasons`), profile Work tab (`items[].delayReason`), Overdue report done-late rows (`delayReason`, `upstreamDelay`).
+- Privacy: a worker sees reasons only on their own steps. Others' steps drop them (`viewerRules.js` `scrubStages`, the submission detail, activity metadata); read-only roles see them. Existing 404 rules unchanged.
+
+### Web
+- `StepSubmitDialog` (also the Post dialog): when late, "You're submitting N day(s) after the deadline", a required category select and note. With an upstream delay: "Previous step (<Stage>, <first name>) was approved N day(s) late", and "Delayed by previous step" is pre-selected. A resubmit pre-fills the last reason. Not late: the dialog is unchanged. If the day turns while the dialog is open, the API's answer opens the section.
+- `DelayReasonNote` / `DelayReasonChip` (new, read-only): "Late by N day(s) — <category>: <note>" and "Caused by <Stage> approved N day(s) late". Shown in Review Studio above the decision bar, the Review Hub step panel, Work Detail, the Tracker step chip (tooltip), the worker profile Work tab; the Overdue report has "Delay reason" and "Upstream delay" columns.
+
+### Tests
+- API `delay_reasons.test.js` (31): the IST boundary (due today 23:30 IST not late; 00:30 IST the next day late), all four paths (late with no reason → 400; short note / bad category → 400; a valid reason stored with `daysLate`, submitter, one event and no notification; on time → nothing stored), the transition submit, upstream (Script approved 3 days late, client value ignored), resubmit, every display place, privacy, measures unchanged. Also part of `npm run test:dates`, run under `TZ=UTC` and `TZ=Asia/Kolkata`.
+- Web `DelayReason.test.tsx` (11): the dialog (not late, late, 1 day, upstream pre-select, resubmit pre-fill, Post, the day turning), the note, the chip, the Tracker row.
+
+### Gate
+- Changed tests: three older fixtures had deadlines hard-coded in November 2026, now past, so their submits became late; they now use future dates (`media_and_shoot_workspace`, `individual_tracking_and_timing`) or a publish date 14 days ahead (`scope_reset_r4`). The route-guard snapshot has the new route (`scripts/snapshot-route-guards.js`), and the Reports CSV test expects the two new columns.
+
+Full gate on the final commit, one step at a time, with no edits during the run:
+- `npm run typecheck`: pass. `npm run build --workspace=@mmp/web`: pass.
+- Web tests: **669 / 669 passed, 82 files** (+11 in `DelayReason.test.tsx`).
+- API tests: **2075 / 2075 passed, 133 files** (+31 in `delay_reasons.test.js`).
+- API date tests (`npm run test:dates`, now with `delay_reasons.test.js`) under `TZ=UTC` and `TZ=Asia/Kolkata`: 38 / 38 each.
+- Pushed to `develop` only.

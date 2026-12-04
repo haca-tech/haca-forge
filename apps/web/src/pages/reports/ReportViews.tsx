@@ -48,7 +48,7 @@ export interface OverviewData {
 }
 export interface OverdueData {
   openOverdue: (RowBase & { daysOverdue: number; labels: string[] })[];
-  doneLate: (RowBase & { firstSubmitted: string | null; fromHistory: boolean; daysLate: number; labels: string[] })[];
+  doneLate: (RowBase & { firstSubmitted: string | null; fromHistory: boolean; daysLate: number; labels: string[]; delayReason?: string; upstreamDelay?: string })[];
   blockers: (RowBase & { reason: string; since: string | null; daysBlocked: number })[];
   byCalendar: { calendar: string; overdue: number; doneLate: number }[];
   byStepType: { stepType: string; overdue: number; doneLate: number }[];
@@ -342,6 +342,8 @@ export const OverdueView: React.FC<ViewProps<OverdueData>> = ({ data, filters, p
         { key: 'first', header: 'First submitted', text: (r) => `${fmtDate(r.firstSubmitted)}${r.fromHistory ? ' (from history)' : ''}` },
         { key: 'days', header: 'Days late', text: (r) => n(r.daysLate), align: 'right' },
         { key: 'labels', header: 'Labels', text: (r) => r.labels.join('; ') },
+        { key: 'delay', header: 'Delay reason', text: (r) => r.delayReason || '—' },
+        { key: 'upstream', header: 'Upstream delay', text: (r) => r.upstreamDelay || '—' },
       ]}
     />
     <ReportTable

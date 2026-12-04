@@ -929,6 +929,8 @@ export function stepRequiresLink(stageKey: string | null | undefined): boolean {
 export const stepLinkSubmitSchema = z.object({
   links: z.array(z.string().trim().min(1, "Enter a link")).max(MAX_SUBMIT_LINKS).optional().default([]),
   note: z.string().trim().max(5000).optional(),
+  // Checked by the API only when the submission is late (delayReasonSchema); ignored otherwise.
+  delayReason: z.any().optional(),
 });
 export type StepLinkSubmitInput = z.infer<typeof stepLinkSubmitSchema>;
 
@@ -1570,6 +1572,8 @@ export const workItemTransitionSchema = z.object({
   deliverableUrl: z.string().optional(),
   publishedUrl: z.string().optional(),
   comment: z.string().optional(),
+  // Marking a Post step posted after its deadline (delayReasonSchema); ignored otherwise.
+  delayReason: z.any().optional(),
 });
 export type WorkItemTransitionInput = z.infer<typeof workItemTransitionSchema>;
 
@@ -2222,6 +2226,27 @@ export type PlanRowSuggestions = z.infer<typeof planRowSuggestionsSchema>;
  * message). The old "reject" action is retired and fails validation (400).
  */
 /**
+ * Why a step was submitted (or a post posted) after its deadline. Asked only when the submission
+ * is late (IST days, shared isLateSubmission); shown read-only to the people who may see the step.
+ * Display only: never used in ratings, rankings or performance figures.
+ */
+export const DELAY_REASONS = [
+  "Delayed by previous step",
+  "Brief unclear",
+  "Technical issue",
+  "Leave / personal",
+  "Other urgent work",
+  "Other",
+] as const;
+export type DelayReasonCategory = (typeof DELAY_REASONS)[number];
+export const DELAY_NOTE_MIN = 10;
+export const delayReasonSchema = z.object({
+  category: z.enum(DELAY_REASONS),
+  note: z.string().trim().min(DELAY_NOTE_MIN, `Write at least ${DELAY_NOTE_MIN} characters about the delay.`).max(2000),
+});
+export type DelayReasonInput = z.infer<typeof delayReasonSchema>;
+
+/**
  * An approver's decision on an edit request (approved row) or a plan move request.
  * requestVersion: the request version the approver saw; a newer one is 409 EDIT_REQUEST_CHANGED.
  */
@@ -2593,6 +2618,8 @@ export const submissionSubmitSchema = z.object({
   files: z.array(submissionFileItemSchema).optional(),
   linkUrl: z.string().url("Invalid link URL").or(z.literal("")).optional(),
   notes: z.string().max(5000).optional(),
+  // Checked by the API only when the submission is late (delayReasonSchema); ignored otherwise.
+  delayReason: z.any().optional(),
 });
 export type SubmissionSubmitInput = z.infer<typeof submissionSubmitSchema>;
 

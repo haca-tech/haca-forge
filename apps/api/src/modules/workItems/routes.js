@@ -27,6 +27,8 @@ router.get('/pause-requests', workItemController.listPauseRequests);
 
 // Work Items CRUD & Queries
 router.get('/', requireAnyPermission('work.request', 'work.update.own', 'work.view_all'), workItemController.listWorkItems);
+// For the submit dialog: is a submission now late, the upstream delay, the last reason given.
+router.get('/:id/delay-context', requireAnyPermission('work.request', 'work.update.own', 'work.view_all'), workItemController.getDelayContext);
 router.get('/:id/activity', requireAnyPermission('work.request', 'work.update.own', 'work.view_all'), workItemController.getWorkItemActivities);
 router.get('/:id', requireAnyPermission('work.request', 'work.update.own', 'work.view_all'), workItemController.getWorkItem);
 

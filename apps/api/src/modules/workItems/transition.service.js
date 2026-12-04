@@ -1,4 +1,5 @@
 import { WorkItem } from './model.js';
+import { checkDelayReason, recordDelayReason } from './delayReason.js';
 import { assertNotManuallyPaused, clearRequestOnSubmit, finishRequestOnSubmit } from './pause.service.js';
 
 /** Intervals a move back to In Progress may end. A reopen pause and an approved pause end only by their own logic. */
@@ -39,7 +40,7 @@ export const ALLOWED_TRANSITIONS = {
  * unlocked, the version is created before the step is saved and removed if the save fails.
  */
 export async function transitionWorkItem(id, transitionData, user, options = {}) {
-  const { toStatus, blockerReason, blockerNote, deliverableUrl, publishedUrl, comment } =
+  const { toStatus, blockerReason, blockerNote, deliverableUrl, publishedUrl, comment, delayReason } =
     transitionData;
 
   const workItem = await WorkItem.findById(id);
@@ -376,6 +377,12 @@ export async function transitionWorkItem(id, transitionData, user, options = {})
     throw error;
   }
 
+  // Posting after the Post step's deadline (IST days): a delay reason first, before anything is saved.
+  const postDelay = isPosting && !options.reviewDecision ? await checkDelayReason(workItem, delayReason, now) : null;
+  // A submission made through this route (not submit-link, /submit or submit-clips, which check
+  // their own): late needs a reason too.
+  const submitDelay = isOwnerSubmission && !options.reviewDecision && !options.ownerSubmission ? await checkDelayReason(workItem, delayReason, now) : null;
+
   // Publishing also updates the content piece (step 8, after this step is saved). Validate that
   // update first, so an invalid piece is a 400 with nothing changed, not a 500 with the step
   // already marked Published (Phase 6).
@@ -532,6 +539,9 @@ export async function transitionWorkItem(id, transitionData, user, options = {})
     }
     throw error;
   }
+  // A late post keeps its delay reason (one entry per post).
+  if (postDelay) await recordDelayReason(workItem._id, postDelay, user, { version: null, kind: 'post' });
+  if (submitDelay) await recordDelayReason(workItem._id, submitDelay, user, { version: createdVersion?.version ?? null, kind: 'submission' });
 
   // A change request decided here (Work Detail fallback): round 4 in this cycle flags the step.
   if (countedRevision) {

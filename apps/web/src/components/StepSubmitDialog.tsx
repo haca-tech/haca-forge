@@ -1,6 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Globe, Plus, Send, Trash2, X } from 'lucide-react';
 import {
+  DELAY_NOTE_MIN,
+  DELAY_REASONS,
   DRIVE_LINK_ERROR,
   DRIVE_LINK_HINT,
   LIVE_URL_ERROR,
@@ -14,6 +16,18 @@ import {
 import { submitButtonLabel } from '../lib/stepLinks';
 import { apiFetch } from '../lib/api';
 import { useDialogFocus } from '../lib/useDialogFocus';
+
+/** GET /api/work/:id/delay-context: is a submission now late (IST days), and why it may be. */
+export interface DelayContext {
+  late: boolean;
+  daysLate: number;
+  upstream?: { stageKey: string; ownerName: string; daysLate: number } | null;
+  lastReason?: { category: string; note: string } | null;
+}
+
+const UPSTREAM_REASON = 'Delayed by previous step';
+const plural = (n: number) => `${n} ${n === 1 ? 'day' : 'days'}`;
+const firstNameOf = (name?: string) => (name || '').trim().split(/\s+/)[0] || '';
 
 export interface StepSubmitTarget {
   _id: string;
@@ -51,6 +65,41 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
   const dialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(dialogRef, true, onClose);
 
+  // Late (IST days after the deadline): a delay reason is required. Not late: nothing changes.
+  const [delay, setDelay] = useState<DelayContext | null>(null);
+  const [delayCategory, setDelayCategory] = useState('');
+  const [delayNote, setDelayNote] = useState('');
+  const prefill = (ctx: DelayContext) => {
+    // A resubmit starts from the last reason given; an upstream delay pre-selects its category.
+    if (ctx.lastReason?.category) {
+      setDelayCategory(ctx.lastReason.category);
+      setDelayNote(ctx.lastReason.note || '');
+    } else if (ctx.upstream) setDelayCategory(UPSTREAM_REASON);
+  };
+  useEffect(() => {
+    let live = true;
+    apiFetch<{ data: DelayContext }>(`/api/work/${step._id}/delay-context`)
+      .then((res) => {
+        if (!live || !res?.data) return;
+        setDelay(res.data);
+        if (res.data.late) prefill(res.data);
+      })
+      .catch(() => {
+        /* The API still checks on submit; its answer opens this section then. */
+      });
+    return () => {
+      live = false;
+    };
+  }, [step._id]);
+  const isLate = Boolean(delay?.late);
+  const delayError = !isLate
+    ? null
+    : !delayCategory
+      ? 'Choose a delay reason.'
+      : delayNote.trim().length < DELAY_NOTE_MIN
+        ? `Write at least ${DELAY_NOTE_MIN} characters about the delay.`
+        : null;
+
   const linkError = (value: string): string | null => {
     const v = value.trim();
     if (!v) return isPost ? LIVE_URL_ERROR : optional ? null : 'Enter a link.';
@@ -68,22 +117,29 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
     e.preventDefault();
     setShowErrors(true);
     setError(null);
-    if (invalid) return;
+    if (invalid || delayError) return;
     setBusy(true);
+    const delayReason = isLate ? { category: delayCategory, note: delayNote.trim() } : undefined;
     try {
       if (isPost) {
         await apiFetch(`/api/work/${step._id}/transition`, {
           method: 'POST',
-          body: JSON.stringify({ toStatus: 'Published', publishedUrl: filled[0] }),
+          body: JSON.stringify({ toStatus: 'Published', publishedUrl: filled[0], delayReason }),
         });
       } else {
         await apiFetch(`/api/work/${step._id}/submit-link`, {
           method: 'POST',
-          body: JSON.stringify({ links: filled, note: note.trim() || undefined }),
+          body: JSON.stringify({ links: filled, note: note.trim() || undefined, delayReason }),
         });
       }
       await onDone();
     } catch (err: any) {
+      // The day turned while the dialog was open: ask for the reason now.
+      if (err?.code === 'DELAY_REASON_REQUIRED' && !isLate) {
+        const ctx: DelayContext = { ...(delay || { upstream: null, lastReason: null }), late: true, daysLate: Number(err.details?.daysLate) || 1 };
+        setDelay(ctx);
+        prefill(ctx);
+      }
       setError(err?.message || (isPost ? 'Could not mark this as posted.' : 'Could not submit this step.'));
     } finally {
       setBusy(false);
@@ -194,6 +250,62 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
                 className="ui-input ui-textarea w-full"
               />
             </div>
+          )}
+
+          {isLate && delay && (
+            <fieldset className="space-y-3 p-3 rounded-xl border border-ui-line bg-white/60" data-testid="delay-reason-section">
+              <legend className="px-1 text-[13px] font-semibold text-ui-ink">Delay reason</legend>
+              <p className="text-[13px] text-ui-ink" data-testid="delay-late-line">
+                You're submitting {plural(delay.daysLate || 1)} after the deadline.
+              </p>
+              {delay.upstream && (
+                <p className="text-[13px] text-ui-text" data-testid="delay-upstream-line">
+                  Previous step ({delay.upstream.stageKey}
+                  {delay.upstream.ownerName ? `, ${firstNameOf(delay.upstream.ownerName)}` : ''}) was approved {plural(delay.upstream.daysLate)} late.
+                </p>
+              )}
+              <div>
+                <label htmlFor="step-delay-category" className="block text-[13px] font-medium text-ui-muted mb-1.5">
+                  Reason
+                </label>
+                <select
+                  id="step-delay-category"
+                  value={delayCategory}
+                  onChange={(e) => setDelayCategory(e.target.value)}
+                  required
+                  aria-invalid={showErrors && !delayCategory}
+                  className="ui-input w-full"
+                >
+                  <option value="">Choose a reason</option>
+                  {DELAY_REASONS.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="step-delay-note" className="block text-[13px] font-medium text-ui-muted mb-1.5">
+                  What happened (at least {DELAY_NOTE_MIN} characters)
+                </label>
+                <textarea
+                  id="step-delay-note"
+                  rows={3}
+                  maxLength={2000}
+                  required
+                  value={delayNote}
+                  onChange={(e) => setDelayNote(e.target.value)}
+                  aria-invalid={showErrors && Boolean(delayError)}
+                  aria-describedby={showErrors && delayError ? 'step-delay-error' : undefined}
+                  className="ui-input ui-textarea w-full"
+                />
+              </div>
+              {showErrors && delayError && (
+                <p id="step-delay-error" role="alert" className="text-xs text-red-700">
+                  {delayError}
+                </p>
+              )}
+            </fieldset>
           )}
 
           {error && (

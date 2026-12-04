@@ -237,7 +237,7 @@ describe('INDIVIDUAL TRACKING AND TIMING SUITE', () => {
         contentType: 'Reel',
         pipeline: 'reel_c',
         calendar: 'sm',
-        postingDate: new Date('2026-11-12'),
+        postingDate: new Date('2034-11-12'),
       });
 
       const workItem = await WorkItem.create({
@@ -249,7 +249,7 @@ describe('INDIVIDUAL TRACKING AND TIMING SUITE', () => {
         departmentId: testDept._id,
         ownerId: workerA._id,
         status: 'Not Started',
-        deadline: new Date('2026-11-10'),
+        deadline: new Date('2034-11-10'), // future: a late submit needs a delay reason
       });
 
       // 1. Worker clicks Start

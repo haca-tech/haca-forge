@@ -58,6 +58,7 @@ export async function listContentPieces(filters = {}, user) {
 
   const pieceIds = pieces.map((p) => p._id);
   const allStages = await WorkItem.find({ contentPieceId: { $in: pieceIds } })
+    .select('+delayReasons')
     .populate('ownerId', 'name email role jobRole workPreferences')
     .sort({ stageOrder: 1 })
     .lean();

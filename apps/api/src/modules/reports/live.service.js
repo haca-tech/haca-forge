@@ -53,7 +53,7 @@ async function loadPieces(pieceFilter, { now }) {
   const pieceIds = pieces.map((p) => p._id);
   const steps = pieceIds.length
     ? await WorkItem.find({ contentPieceId: { $in: pieceIds } })
-        .select('title stageKey stageOrder status isLocked isSkipped reviewRequired dueDate deadline unlockedAt startedAt submittedAt approvedAt postedAt revisions rounds intervals ownerId contentPieceId blockerReason')
+        .select('title stageKey stageOrder status isLocked isSkipped reviewRequired dueDate deadline unlockedAt startedAt submittedAt approvedAt postedAt revisions rounds intervals ownerId contentPieceId blockerReason +delayReasons')
         .populate('ownerId', 'name')
         .lean()
     : [];
@@ -104,6 +104,8 @@ async function loadPieces(pieceFilter, { now }) {
         blocker: f.blocker || null,
         changesRequested: Boolean(f.changesRequested),
         rating: ratings.get(String(s._id))?.score ?? null,
+        // Display only (Overdue report columns); never in a figure.
+        delayReason: (s.delayReasons || []).at(-1) || null,
       };
     });
     rows.push({ piece, delivery, label, steps: stepRows });
@@ -215,6 +217,17 @@ export async function overviewReport(filters, opts) {
   };
 }
 
+/** The Overdue report's "Delay reason" and "Upstream delay" columns (text; '' when none). */
+function delayColumns(reason) {
+  if (!reason) return { delayReason: '', upstreamDelay: '' };
+  const up = reason.upstream;
+  const days = (n) => `${n} ${n === 1 ? 'day' : 'days'}`;
+  return {
+    delayReason: `${reason.category}: ${reason.note}`,
+    upstreamDelay: up?.stageKey ? `${up.stageKey}${up.ownerName ? ` (${up.ownerName})` : ''} approved ${days(up.daysLate)} late` : '',
+  };
+}
+
 export async function overdueReport(filters, opts) {
   const ds = await loadDataset(filters, opts);
   const base = (s) => ({ ...projectRef(s.project), project: s.project.piece.topic, stepId: s.id, stepType: s.stageKey, owner: s.ownerName, dueDate: iso(s.dueDate) });
@@ -224,7 +237,7 @@ export async function overdueReport(filters, opts) {
     .sort(byDue);
   const doneLate = ds.stepRows
     .filter((s) => hasTimeLabel(s.labels, 'done_late'))
-    .map((s) => ({ ...base(s), firstSubmitted: iso(s.firstSubmitted), fromHistory: s.firstSubmittedFromHistory, daysLate: s.labels.find((l) => l.kind === 'done_late').days, labels: stepLabelTexts(s.labels) }))
+    .map((s) => ({ ...base(s), firstSubmitted: iso(s.firstSubmitted), fromHistory: s.firstSubmittedFromHistory, daysLate: s.labels.find((l) => l.kind === 'done_late').days, labels: stepLabelTexts(s.labels), ...delayColumns(s.delayReason) }))
     .sort(byDue);
   const blockers = ds.stepRows
     .filter((s) => hasTimeLabel(s.labels, 'blocked'))

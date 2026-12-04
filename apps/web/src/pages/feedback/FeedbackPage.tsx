@@ -24,6 +24,7 @@ import { apiFetch } from '../../lib/api';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
+import { DelayReasonNote, type DelayReasonView } from '../../components/DelayReasonNote';
 import { NO_LINK_SUBMITTED_TEXT, submitButtonLabel } from '../../lib/stepLinks';
 import { PlansApprovalTab } from './PlansApprovalTab';
 import { PauseRequestsTab } from './PauseRequestsTab';
@@ -101,6 +102,8 @@ interface Timeline {
     revisionsLabel: string;
     /** Open help requests on the step. */
     openHelpCount?: number;
+    /** The latest delay reason (a late submission or post), read-only. */
+    delayReason?: DelayReasonView | null;
   };
   mainAction: { kind: 'open_review_studio' | 'classify' | 'start_rework' | 'resubmit' | 'open_work_detail'; href?: string; flagId?: string };
   events: TimelineEvent[];
@@ -341,6 +344,7 @@ const DetailPanel: React.FC<{ workItemId: string; onBack: () => void; onChanged:
           </p>
         )}
       </header>
+      <DelayReasonNote reason={step.delayReason} />
       <div className="flex flex-wrap gap-2" data-testid="hub-main-action">{action}</div>
       {error && <p role="alert" className="p-3 rounded-xl status-tint status-changes text-xs font-semibold">{error}</p>}
       <div>

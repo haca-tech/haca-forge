@@ -199,7 +199,7 @@ function notFound() {
  */
 export async function stepTimeline(workItemId, user) {
   if (!mongoose.isValidObjectId(workItemId)) throw notFound();
-  const step = await WorkItem.findById(workItemId).populate('ownerId', 'name').lean();
+  const step = await WorkItem.findById(workItemId).select('+delayReasons').populate('ownerId', 'name').lean();
   if (!step) throw notFound();
   const role = normalizeRole(user?.role);
   const me = userIdOf(user);
@@ -334,6 +334,8 @@ export async function stepTimeline(workItemId, user) {
       revisionsLabel: revisionsLabel(step.revisions || 0),
       publishedUrl: step.publishedUrl || '',
       openHelpCount: helps.filter((h) => h.status === 'open').length,
+      // The latest delay reason (late submission or post), shown read-only.
+      delayReason: (step.delayReasons || []).at(-1) || null,
     },
     mainAction,
     events,

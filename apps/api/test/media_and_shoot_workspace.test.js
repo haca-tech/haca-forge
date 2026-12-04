@@ -186,7 +186,7 @@ describe('Media & Shoot Workspace Backend Engine', () => {
       ownerId: shooterUser._id,
       title: 'Shoot Raw Footage',
       workType: 'Reel',
-      deadline: new Date('2026-11-20'),
+      deadline: new Date('2034-11-20'), // future: a late submit needs a delay reason,
       stageKey: 'Shoot',
       stageOrder: 2,
       status: 'In Progress',
