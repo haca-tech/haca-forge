@@ -8,6 +8,7 @@ import {
   addDaysKey,
   completedBetween,
   dateKeyOf,
+  formatShortDate,
   getCalendarDefinition,
   groupStepsByRow,
   istDayDiff,
@@ -413,7 +414,7 @@ async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX) 
 
   if (scope.operations) {
     for (const x of open) {
-      if (!x.step.ownerId) add(fromStep(x, { kind: 'unowned_step', days: x.overdueDays, reason: `${x.step.stageKey} has no owner${x.due ? ` (due ${x.due})` : ''}`, link: `/work/${x.step.id}` }));
+      if (!x.step.ownerId) add(fromStep(x, { kind: 'unowned_step', days: x.overdueDays, reason: `${x.step.stageKey} has no owner${x.due ? ` (due ${formatShortDate(keyToStoredDate(x.due), now)})` : ''}`, link: `/work/${x.step.id}` }));
     }
     for (const x of open) {
       if (x.overdueDays > 0) add(fromStep(x, { kind: 'overdue_step', days: x.overdueDays, reason: reasonOf(ctx, x.row.id, x.step.id, now), link: `/work/${x.step.id}` }));

@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
-import { completedBetween, nowCounts, periodRange, stepNowState, stuckAtText, summarize } from '@mmp/shared';
+import { completedBetween, formatShortDate, nowCounts, periodRange, stepNowState, stuckAtText, summarize } from '@mmp/shared';
 import { app } from '../src/server.js';
 import { env } from '../src/config/env.js';
 import { ContentPiece } from '../src/modules/calendar/contentPiece.model.js';
@@ -291,6 +291,11 @@ describe(`Dashboard v2 (TZ=${process.env.TZ || 'unset'})`, () => {
       expect(kinds(att, 'review')).toEqual([]);
       expect(kinds(att, 'plan_approval')).toEqual([]);
       expect(kinds(att, 'unowned_step').map((i) => i.stepId)).toEqual([sid('X6-unowned.Design')]);
+      // D3: the due date reads like every other date ("due 7 Dec", IST), never 'YYYY-MM-DD'.
+      const unowned = kinds(att, 'unowned_step')[0].reason;
+      expect(unowned).toBe(`Design has no owner (due ${formatShortDate(day(4))})`);
+      expect(unowned).toMatch(/^Design has no owner \(due \d{1,2} [A-Z][a-z]{2}( \d{4})?\)$/);
+      expect(unowned).not.toMatch(/\d{4}-\d{2}-\d{2}/);
       expect(kinds(att, 'overdue_step').map((i) => i.stepId).sort()).toEqual([sid('R3-blocked.Shoot'), sid('R11-late-plan.Script'), sid('X2-overdue.Design')].sort());
       expect(kinds(att, 'post_due').map((i) => i.stepId)).toEqual([sid('J3-approved-not-posted.Post')]);
       expect(kinds(att, 'post_due')[0].reason).toBe('Post due tomorrow');

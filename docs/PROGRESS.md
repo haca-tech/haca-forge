@@ -5038,3 +5038,31 @@ One run on the pushed commit:
 - web **780/780** (90 files);
 - API **2232/2232** (142 files);
 - date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **195/195** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.
+
+## Dashboard v2 D3: "Your day" on My Work (2026-12-05)
+The worker dashboard, at the top of `/my-work`, on `GET /api/dashboard/v2/me` (D1). For the roles that take steps (`takesSteps`: the Executive and the SM Manager). My Work's list, tabs, search and card actions are unchanged below it. Other roles (admin, leads) see My Work as before and never call `/v2/me`.
+
+- **Files:** `apps/web/src/pages/work/MyDaySection.tsx` (new), `apps/web/src/pages/work/MyWorkPage.tsx` (section, list state filter, reload after actions), `apps/api/src/modules/reports/dashboardV2.service.js` (the date fix).
+- **Step 1 findings:** My Work had no "Right now" banner; its top was a six-card KPI strip whose Overdue and Due today repeat My day, so the strip is replaced by the section for those roles. The list's tabs (all, stages, outputs, submissions) had no state filters; My day adds four list states (due today, overdue, changes requested, waiting approval), shown as a "Showing: …" chip with "Show all".
+- **A. Right now:** the own step in progress: work and step, "Working for Xh Ym" from its own `startedAt` (updates each minute), own due date, Open, and the step's submit button ("<Step> done – Submit", "Submit link", or "Mark as posted"), which opens My Work's submit dialog (delay reason when late). Empty: "Nothing in progress. Pick your next step below."
+- **B. My day:** four cards (2×2 on mobile); a card sets the list below to that state and scrolls to it.
+- **C. To do next:** up to 5 from `toDoNext` (overdue → changes requested → due soonest) with Start / Start rework (the list's own transition to In Progress) or Submit (the same dialog). "See all" clears the list filter and scrolls to it.
+- **D. Coming to me:** "Edit · Sports reel · waiting for Shoot (Faiz Ahmed) · my due 10 Dec"; hidden when empty.
+- **E. Recent feedback:** the last 5 decisions: approved with that decision's stars, tags and feedback, or sent back with the comment; a row opens the step. No average.
+- **F. My week:** completed, on time, late, pending for the IST week, with "My report" → `/profile?tab=report`.
+- **Wording:** own due dates and own working time only; no countdowns, comparisons or other people's figures.
+- **Refresh:** on window focus, after any action on the page (list or section), and on socket `notification:new`; the last data stays on screen. First load shows placeholders; an error (or an answer without the day's figures) shows Retry instead of zeros.
+- **API fix:** the "no owner" attention reason reads "Design has no owner (due 7 Dec)" (`formatShortDate`, IST), not `YYYY-MM-DD`. No other API or engine change.
+
+### Tests
+- `apps/web/src/__tests__/MyWorkDay.test.tsx` (21, mocked): renders from `/v2/me`; working time from own `startedAt`; no KPI strip and one Right now; empty text; Open; each My day card sets the list filter (and Show all clears it); Start and Start rework post the list's transition and reload list and section; Submit opens the existing dialog with the delay reason when late; at most 5 and See all; Coming to me text and hidden when empty; a rating per decision, never an average; My week values and the Report link; the Calendar filter in the URL; focus and `notification:new` refetch keeping data on screen; error and Retry; an unusable answer is an error, not zeros; the SM Manager sees it; creative_lead, growth_lead and admin never call `/v2/me`; 360 px classes and 44 px controls.
+- `apps/api/test/dashboard_v2.test.js`: the SM Manager's "no owner" reason has the formatted date (no `YYYY-MM-DD`).
+- Existing My Work tests unchanged and passing.
+- Screenshots (local demo DB, `EMAIL_DRIVER=console`, scheduler off, DB dropped afterwards): an Executive with a step in progress and the SM Manager, at 1440 px and 360 px; no horizontal scroll, no control under 44 px.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **801/801** (91 files);
+- API **2232/2232** (142 files);
+- date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **195/195** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.
