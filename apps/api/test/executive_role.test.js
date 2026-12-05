@@ -273,10 +273,11 @@ describe('Phase Executive: Fifth Role (Company Management)', () => {
       expect(res.status).toBe(200);
     });
 
-    it('GET /api/reports/overview and /projects -> 200 (live reports, read only)', async () => {
+    it('GET /api/reports/v2 -> 200 (reports, read only); the old live reports are gone (R6)', async () => {
+      expect((await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${execToken}`)).status).toBe(200);
       for (const url of ['/api/reports/overview', '/api/reports/projects']) {
         const res = await request(app).get(url).set('Authorization', `Bearer ${execToken}`);
-        expect(res.status).toBe(200);
+        expect(res.status).toBe(404);
       }
     });
 
@@ -438,13 +439,12 @@ describe('Phase Executive: Fifth Role (Company Management)', () => {
       expect(res.status).toBe(403);
     });
 
-    it('POST /api/reports/definitions/:key/generate -> 403 (a read-only head is refused every write first)', async () => {
+    it('POST /api/reports/definitions/:key/generate -> 404 (no /api/reports router since R6)', async () => {
       const res = await request(app)
         .post('/api/reports/definitions/weekly_marketing/generate')
         .set('Authorization', `Bearer ${execToken}`)
         .send({ sendEmail: false });
-      expect(res.status).toBe(403);
-      expect(res.body.error.code).toBe('READ_ONLY_ROLE');
+      expect(res.status).toBe(404);
     });
 
     it('POST /api/automation/rules/:id/run -> 404 (removed in Phase 7)', async () => {

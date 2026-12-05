@@ -190,13 +190,11 @@ describe('Phase 8b: profile KPIs', () => {
     it('team_member: own profile only; others are 404; no download', async () => {
       expect((await kpis('worker', 'worker')).status).toBe(200);
       expect((await kpis('worker', 'other')).status).toBe(404);
-      expect((await request(app).get(`/api/team/${people.worker._id}/report?${MAY}`).set(as('worker'))).status).toBe(403);
-      expect((await request(app).get(`/api/team/${people.other._id}/report?${MAY}`).set(as('worker'))).status).toBe(404);
+      expect((await kpis('worker', 'worker')).body.data.canDownload).toBe(false);
     });
 
     it('sm_manager sees KPIs but cannot download, and never the review section', async () => {
       expect((await kpis('sm', 'worker')).status).toBe(200);
-      expect((await request(app).get(`/api/team/${people.worker._id}/report?${MAY}`).set(as('sm'))).status).toBe(403);
       const r = await kpis('sm', 'head');
       expect(r.body.data.creativeHead).toBeNull();
       expect(r.body.data.canDownload).toBe(false);
@@ -208,21 +206,19 @@ describe('Phase 8b: profile KPIs', () => {
       expect((await kpis('head2', 'head')).body.data.creativeHead).toBeNull();
     });
 
-    it('download: admin, creative_head and executive', async () => {
+    it('download (now the reports engine export, R5): admin, creative_head and executive', async () => {
       for (const who of ['admin', 'head', 'exec']) {
-        const res = await request(app).get(`/api/team/${people.worker._id}/report?${MAY}`).set(as(who));
-        expect([who, res.status]).toEqual([who, 200]);
-        expect(res.body.data.worker.steps).toHaveLength(6);
+        const res = await kpis(who, 'worker');
+        expect([who, res.body.data.canDownload]).toEqual([who, true]);
       }
       const k = await kpis('admin', 'worker');
       expect(k.body.data.worker.steps).toBeUndefined();
     });
 
-    it('no contact details in KPIs or downloads for anyone, including the executive', async () => {
+    it('no contact details in KPIs for anyone, including the executive', async () => {
       for (const who of ['exec', 'admin']) {
         const k = JSON.stringify((await kpis(who, 'worker')).body);
-        const r = JSON.stringify((await request(app).get(`/api/team/${people.worker._id}/report?${MAY}`).set(as(who))).body);
-        for (const text of [k, r]) expect(text).not.toMatch(/@p8b\.test|\+9199999|"email"|"phone"|whatsapp/i);
+        for (const text of [k]) expect(text).not.toMatch(/@p8b\.test|\+9199999|"email"|"phone"|whatsapp/i);
       }
     });
 
@@ -249,14 +245,6 @@ describe('Phase 8b: profile KPIs', () => {
       expect(data.count).toBe(3);
       expect(data.averageAllTime).toBe(4);
       expect(data.averagePerStepType).toEqual({});
-    });
-
-    it('Performance: completed by finish date, first-pass without Post, no placeholder flags', async () => {
-      const res = await request(app).get(`/api/team/${people.worker._id}/performance?range=custom&customStart=2025-05-01&customEnd=2025-05-31T23:59:59Z`).set(as('admin'));
-      const data = res.body.data;
-      expect(data.current.completedCount).toBe(5);
-      expect(data.current.firstPassApprovalRate).toBe(75);
-      expect(data.revisionFlags).toBeUndefined();
     });
 
     it('no team averages, rankings or comparisons with others', async () => {

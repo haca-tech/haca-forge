@@ -4886,3 +4886,62 @@ One run on the pushed commit:
 - web **757/757** (89 files);
 - API **2231/2231** (141 files);
 - date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **174/174** each.
+
+## Reports cleanup R6: the old reports removed (2026-12-05)
+
+Removes the report code nothing used any more once R1–R5 were in. No behaviour change for the new reports (`/reports`, the work panel, the profile Report tab, PDF and CSV). No database collection or record was deleted; no migration.
+
+### Investigation (before deleting)
+- `GET /api/reports/v2/export` runs `authenticate` (`router.use` in `v2.routes.js`); `reports_v2_export.test.js` already checks that an Executive asking for someone else's report gets 404.
+- Stored data: no code ever wrote `/reports…` links into notifications; permissions come from the role, so no record can hold `report.configure`. A read-only count on the local `marketing_portal` and `marketing_portal_test` found 0 old report links, 0 `report.configure` in AccessChange or WorkflowConfig, and 0 ReportDefinition / ScheduledReport records. Production was not touched.
+
+### Removed
+- API:
+  - `modules/reports/routes.js`, `live.controller.js`, `live.service.js` (`/api/reports/overview|overdue|production|quality|projects|projects/:id`);
+  - `modules/reports/model.js` (the `ReportDefinition` and `ScheduledReport` model code only; the collections stay);
+  - `GET /api/team/:id/performance` (`getPerformance`, `team/service.js getPersonPerformance`) and `GET /api/team/:id/report` (`getReport`, `profileKpis.js getProfileReport`);
+  - `GET /api/people/:id/performance`, `GET /api/people/performance/team` and `people/metrics.js`;
+  - `server.js` no longer mounts `/api/reports`; the API docs (`openapi.js`) list the three v2 routes instead of two routes that no longer existed.
+- Web:
+  - `pages/reports/ReportsPage.tsx`, `ReportPrintPage.tsx`, `ProjectKpiPage.tsx`, `ReportViews.tsx`; `pages/team/ProfileReportPage.tsx`; `lib/reportExport.ts`;
+  - from `ProfileKpiViews.tsx`: `WorkerCards`, `WorkerCharts`, `DownloadReport`; from `profileFigures.ts`: `workerFigureRows`, `FIGURE_COLUMNS`, `STEP_COLUMNS`.
+- Shared: the `report.configure` permission (key list, catalog, comment): 39 catalog keys. It was admin only and no route or screen checked it.
+
+### Kept, and why
+- `GET /api/team/:id/kpis` and `getProfileKpis`: the profile still uses it (the SM/CM Work and Report tabs read `worker`, the Creative Manager's Reviews tab reads `creativeHead`, and `canDownload` shows the download buttons). It no longer returns the step list (only the removed report asked for it).
+- `PeriodPicker`, `FigureCards`, `ReviewerCards`, `ReviewerCharts`, `EmptyNote` (`ProfileKpiViews.tsx`) and `profileQuery`, `reviewerFigureRows` and the KPI types (`profileFigures.ts`): the Reviews tab.
+- `ChartBox`, `CHART_AXIS`, `CHART_COLORS`: moved unchanged from `ReportViews.tsx` to `pages/reports/chartTheme.tsx` (used by the report kit, the print view and the Reviews tab).
+- The Dashboard (`reports/dashboard.service.js`, `controller.js`, `/api/dashboard`) and the profile's base `kpis` field.
+- The `reportdefinitions` and `scheduledreports` collections and anything stored in them.
+
+### Redirects (web)
+- `/reports/legacy` and `/reports/legacy/print` → `/reports`.
+- `/reports/projects/:id` → `/reports?work=<id>` (the same work opens in the Reports work panel).
+- `/team/:id/report/legacy` → `/team/:id/report`.
+
+### Note on `team.profile.report`
+With `/api/team/:id/report` gone, the API checks `team.profile.report` only as the profile's `canDownload` (which shows the Download PDF / Export CSV buttons). The files come from `/api/reports/v2/export` (report.view, or an Executive for themself), as since R5. Unchanged by R6.
+
+### Tests
+- New API `r6_old_report_routes.test.js` (3): all ten old routes answer 404 for the admin, a lead and the person; `/api/reports/v2`, the export, the Dashboard and `/kpis` still answer (also the person's own); `report.configure` is in no role.
+- Web `ReportPrintRoutes.test.tsx` (7): the legacy print tests became redirect tests: `/reports/legacy` and `/reports/legacy/print` land on `/reports` (no print), `/reports/projects/:id` lands on `/reports?work=<id>` and loads that work's panel (`/api/reports/v2/works/<id>`), `/team/:id/report/legacy` lands on `/team/:id/report`; no old API is called.
+- Removed with the code: `phase7c_live_reports.test.js`, `Phase7dReports.test.tsx`; the worker cards, download and old profile report tests in `Phase8ProfileKpis.test.tsx` (the Reviews-tab card test stays); the old report, performance and metrics checks in `delay_reasons`, `phase6f_small_fixes`, `phase7g_profile_time`, `phase8b_profile_kpis`, `reports_v2_compare` (the live-report and Performance-tab comparisons; the profile KPI and Dashboard comparisons stay), `review_hub`, `team_profile_api`, `workspaces_ws4_ratings`, `plan_row_workflows`.
+- Moved to `/api/reports/v2` (same intent, and the old address now 404): `automation_and_reports`, `e2e_fixed_rules`, `executive_role`, `individual_tracking_and_timing`, `pass1_session_security`, `phase12b_roles`, `scope_reset_r1`, `scope_reset_r4`, `viewer_role`, `workflow_v2_journeys`, `TeamMemberRouteBoundaries`.
+- `report.configure`: `permissions`, `phase12b_roles`, `scope_reset_r2`, `service_only_permissions` (`team.profile.report` now checked as `canDownload` across every role), `e2e_permission_matrix` (39 catalog keys), `DashboardRoleViews`.
+- Snapshots: `route_guard_snapshot.json` loses exactly the 7 removed guarded routes (regenerated with `scripts/snapshot-route-guards.js`; deletions only); `unguarded_routes.js` loses the 3 removed allow-listed routes.
+- The R1–R5 tests (reports engine, Reports page, work panel, profile Report tab, PDF/CSV) pass unchanged.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **747/747** (88 files);
+- API **2209/2209** (141 files);
+- date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **172/172** each.
+
+## Reports rework R1–R6: summary (2026-12-05)
+- **R1 engine** (`f511af2`): one set of report definitions in `@mmp/shared` (`reports.ts`, IST days) and `GET /api/reports/v2` (summary, breakdown, by calendar, trend, delay reasons, works table); a comparison test pins every difference from the old calculations.
+- **R2 page** (`db7e9d3`): `/reports` on the engine (period, calendar and person filters in the URL, cards, trend, donut, delay chips, works table); the old page moved to `/reports/legacy`.
+- **R3 work panel** (`51f62de`): `GET /api/reports/v2/works/:id` and the panel (`?work=<id>`): steps, time, root cause and who caused a delay.
+- **R4 profile** (`5cfc0b5`): the profile Report tab is the same report with the person fixed, plus the person-only quality block; replaces the Performance tab.
+- **R5 downloads** (`86be26c`, `d4b24f4`): `GET /api/reports/v2/export` (json for the A4 print views, csv), Download PDF and Export CSV on /reports and the profile.
+- **R6 cleanup**: the old reports, their pages and `report.configure` removed; old addresses redirect; no data deleted.

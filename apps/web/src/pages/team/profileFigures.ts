@@ -1,9 +1,6 @@
-import { formatDuration } from '@mmp/shared';
-import { fmtPct, fmtHours, type ReportColumn } from '../../lib/reportExport';
-
 /**
- * Profile KPI figures (Phase 8). The cards on screen, the print report and the CSV are all
- * built from these rows, so they always show the same values. One person's own figures only.
+ * Profile KPI figures (Phase 8): the shape of GET /api/team/:id/kpis and the review figure rows
+ * for the Reviews tab. One person's own figures only.
  */
 export interface FigureRow {
   key: string;
@@ -93,45 +90,7 @@ export interface ProfileKpiData {
   note: string;
 }
 
-const lastText = (v: string | null | undefined) => (v === null || v === undefined ? null : `Last period: ${v}`);
 const n = (v: number) => String(v);
-const ratio = (v: number | null) => (v === null ? 'No data' : `${v} per reviewed step`);
-
-export function workerFigureRows(w: WorkerKpis): FigureRow[] {
-  const c = w.cards;
-  const lp = w.lastPeriod;
-  return [
-    { key: 'assigned', label: 'Steps assigned', value: n(c.assigned), basis: 'Due in the period', last: null },
-    { key: 'completed', label: 'Completed', value: n(c.completed), basis: 'Of the steps due in the period', last: lastText(n(lp.completed)) },
-    { key: 'inProgress', label: 'In progress', value: n(c.inProgress), basis: 'Now', last: null },
-    { key: 'openOverdue', label: 'Open overdue', value: n(c.openOverdue), basis: 'Now', last: null },
-    { key: 'blocked', label: 'Blocked', value: n(c.blocked), basis: 'Now', last: null },
-    {
-      key: 'onTime',
-      label: 'On-time rate',
-      value: fmtPct(c.onTime.rate),
-      basis: `${c.onTime.onTime} of ${c.onTime.total} steps by their due date (IST)${c.onTime.delayedByEarlier ? `; ${c.onTime.delayedText}` : ''}`,
-      last: lastText(fmtPct(lp.onTimeRate)),
-    },
-    { key: 'late', label: 'Late submission rate', value: fmtPct(c.late.rate), basis: `${c.late.late} of ${c.late.total} late; ${c.late.doneLateCount} done late in all`, last: lastText(fmtPct(lp.lateRate)) },
-    { key: 'changesRequested', label: 'Changes requested rate', value: fmtPct(c.changesRequested.rate), basis: `${c.changesRequested.withChangeRequest} of ${c.changesRequested.reviewed} reviewed steps`, last: lastText(fmtPct(lp.changesRequestedRate)) },
-    { key: 'rework', label: 'Rework', value: `${c.rework.rounds} revision ${c.rework.rounds === 1 ? 'round' : 'rounds'}`, basis: ratio(c.rework.rate), last: lastText(ratio(lp.reworkRate)) },
-    { key: 'firstPass', label: c.firstPass.label, value: fmtPct(c.firstPass.rate), basis: `${c.firstPass.approvedFirstTime} of ${c.firstPass.total} review steps; Post not counted`, last: lastText(fmtPct(lp.firstPassRate)) },
-    { key: 'rating', label: 'Average rating', value: c.rating.text, basis: `${c.rating.count} rated steps (one rating per step; needs 3)`, last: lastText(lp.ratingText) },
-    {
-      key: 'workTime',
-      label: c.workTime.label,
-      value: c.workTime.steps ? fmtHours(c.workTime.totalMs) : 'No data',
-      basis: [
-        c.workTime.byStepType.map((t) => `${t.stepType} ${fmtHours(t.ms)}`).join(', ') || 'No submitted rounds',
-        c.workTime.partial ? `Partial: ${c.workTime.note}` : '',
-      ]
-        .filter(Boolean)
-        .join('. '),
-      last: null,
-    },
-  ];
-}
 
 export function reviewerFigureRows(r: ReviewerKpis): FigureRow[] {
   const c = r.cards;
@@ -144,25 +103,6 @@ export function reviewerFigureRows(r: ReviewerKpis): FigureRow[] {
     { key: 'planApprovals', label: 'Plan approvals completed', value: n(c.planApprovals), basis: 'In the period', last: null },
   ];
 }
-
-export const FIGURE_COLUMNS: ReportColumn<FigureRow>[] = [
-  { key: 'label', header: 'Figure', text: (r) => r.label },
-  { key: 'value', header: 'Value', text: (r) => r.value },
-  { key: 'basis', header: 'Based on', text: (r) => r.basis },
-  { key: 'last', header: 'Last period', text: (r) => (r.last ? r.last.replace(/^Last period: /, '') : '') },
-];
-
-export const STEP_COLUMNS: ReportColumn<ProfileStepRow>[] = [
-  { key: 'project', header: 'Project', text: (r) => r.project },
-  { key: 'step', header: 'Step', text: (r) => r.stepType },
-  { key: 'status', header: 'Status', text: (r) => r.status },
-  { key: 'due', header: 'Due date', text: (r) => r.dueDate || '' },
-  { key: 'first', header: 'First submitted', text: (r) => (r.firstSubmitted ? `${r.firstSubmitted}${r.firstSubmittedFromHistory ? ' (from history)' : ''}` : '') },
-  { key: 'labels', header: 'Labels', text: (r) => r.labels.join('; ') },
-  { key: 'hours', header: 'Elapsed work time', text: (r) => (r.elapsedMs === null ? '' : `${fmtHours(r.elapsedMs)}${r.elapsedFromHistory ? ' (partial)' : ''}`) },
-  { key: 'rework', header: 'Rework time', text: (r) => (r.reworkMs === null || r.reworkMs === undefined ? '' : formatDuration(r.reworkMs)) },
-  { key: 'rating', header: 'Rating', text: (r) => (r.rating ? String(r.rating) : '') },
-];
 
 export const profileQuery = (p: { period: string; from?: string; to?: string }) =>
   new URLSearchParams(p.period === 'custom' ? { period: 'custom', from: p.from || '', to: p.to || '' } : { period: p.period }).toString();

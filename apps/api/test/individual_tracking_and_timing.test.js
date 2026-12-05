@@ -397,13 +397,18 @@ describe('INDIVIDUAL TRACKING AND TIMING SUITE', () => {
   });
 
   describe('4. Anti-ranking verification in reports', () => {
-    it('live reports show team-level figures, with no per-person rows', async () => {
-      const people = await Person.find({ role: { $in: ['executive', 'sm_manager'] } }).select('name').lean();
+    it('the report ranks nobody: no ranking, leaderboard or per-person score keys (the live reports were removed in R6)', async () => {
+      const res = await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      const keys = [];
+      const walk = (v) => {
+        if (Array.isArray(v)) return v.forEach(walk);
+        if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { keys.push(k); walk(x); }
+      };
+      walk(res.body.data);
+      expect(keys.filter((k) => /^(rank|ranking|rankings|leaderboard|percentile|topPerformers?|bottomPerformers?|vsTeam|teamAverage)$/i.test(k))).toEqual([]);
       for (const name of ['overview', 'production', 'quality', 'projects']) {
-        const res = await request(app).get(`/api/reports/${name}`).set('Authorization', `Bearer ${adminToken}`);
-        expect(res.status).toBe(200);
-        const text = JSON.stringify(res.body.data);
-        for (const p of people) if (p.name) expect(text).not.toContain(`"${p.name}"`);
+        expect((await request(app).get(`/api/reports/${name}`).set('Authorization', `Bearer ${adminToken}`)).status).toBe(404);
       }
     });
   });

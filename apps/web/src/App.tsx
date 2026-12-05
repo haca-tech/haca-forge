@@ -1,6 +1,6 @@
 import { useAccess } from './lib/access';
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { GlobalFilterProvider } from './context/GlobalFilterContext';
@@ -28,6 +28,17 @@ const queryClient = new QueryClient({
 });
 
 // Lazy-loaded pages
+/** R6: the old Project KPI page now opens the same work in the Reports work panel. */
+const ProjectKpiRedirect: React.FC = () => {
+  const { id = '' } = useParams();
+  return <Navigate to={`/reports?work=${encodeURIComponent(id)}`} replace />;
+};
+/** R6: the old profile report print layout now goes to the current one. */
+const ProfileReportLegacyRedirect: React.FC = () => {
+  const { id = '' } = useParams();
+  return <Navigate to={`/team/${encodeURIComponent(id)}/report`} replace />;
+};
+
 const TeamDashboardPage = React.lazy(() =>
   import('./pages/dashboard/TeamDashboardPage').then((m) => ({ default: m.TeamDashboardPage }))
 );
@@ -90,25 +101,11 @@ const IssuesBlockersPage = React.lazy(() =>
 const ReportsOverviewPage = React.lazy(() =>
   import('./pages/reports/ReportsOverviewPage').then((m) => ({ default: m.ReportsOverviewPage }))
 );
-// The old Reports page, kept at /reports/legacy (no menu link) until R6.
-const LegacyReportsPage = React.lazy(() =>
-  import('./pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage }))
-);
-const ReportPrintPage = React.lazy(() =>
-  import('./pages/reports/ReportPrintPage').then((m) => ({ default: m.ReportPrintPage }))
-);
-const ProfileReportPage = React.lazy(() =>
-  import('./pages/team/ProfileReportPage').then((m) => ({ default: m.ProfileReportPage }))
-);
-// R5: the print views on the reports engine (the old ones above move to …/legacy until R6).
 const ReportsPrintPage = React.lazy(() =>
   import('./pages/reports/ReportPrintView').then((m) => ({ default: m.ReportsPrintPage }))
 );
 const ProfileReportPrintPage = React.lazy(() =>
   import('./pages/reports/ReportPrintView').then((m) => ({ default: m.ProfileReportPrintPage }))
-);
-const ProjectKpiPage = React.lazy(() =>
-  import('./pages/reports/ProjectKpiPage').then((m) => ({ default: m.ProjectKpiPage }))
 );
 const SettingsPage = React.lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
@@ -422,17 +419,8 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
-                {/* Phase 8: the old profile report print layout, kept until R6 (the API enforces team.profile.report). */}
-                <Route
-                  path="/team/:id/report/legacy"
-                  element={
-                    <ProtectedRoute>
-                      <RoleBoundary permission="team.profile.view">
-                        <ProfileReportPage />
-                      </RoleBoundary>
-                    </ProtectedRoute>
-                  }
-                />
+                {/* R6: the old profile report layout was removed; its address goes to the current one. */}
+                <Route path="/team/:id/report/legacy" element={<ProfileReportLegacyRedirect />} />
                 <Route
                   path="/team/:id"
                   element={
@@ -478,7 +466,7 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* Screen 14: Reports (R2: the reports engine page; the Phase 7 page stays at /reports/legacy, print layout, Project KPI page) */}
+                {/* Screen 14: Reports (the reports engine page and its print view) */}
                 <Route
                   path="/reports"
                   element={
@@ -491,19 +479,11 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
-                <Route
-                  path="/reports/legacy"
-                  element={
-                    <ProtectedRoute>
-                      <Layout>
-                        <RoleBoundary permission="report.view">
-                          <LegacyReportsPage />
-                        </RoleBoundary>
-                      </Layout>
-                    </ProtectedRoute>
-                  }
-                />
-                {/* R5: the report's print view (Download PDF); the old one is /reports/legacy/print until R6. */}
+                {/* R6: the Phase 7 report pages were removed; their addresses go to the current Reports. */}
+                <Route path="/reports/legacy" element={<Navigate to="/reports" replace />} />
+                <Route path="/reports/legacy/print" element={<Navigate to="/reports" replace />} />
+                <Route path="/reports/projects/:id" element={<ProjectKpiRedirect />} />
+                {/* R5: the report's print view (Download PDF). */}
                 <Route
                   path="/reports/print"
                   element={
@@ -514,29 +494,6 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
-                <Route
-                  path="/reports/legacy/print"
-                  element={
-                    <ProtectedRoute>
-                      <RoleBoundary permission="report.view">
-                        <ReportPrintPage />
-                      </RoleBoundary>
-                    </ProtectedRoute>
-                  }
-                />
-                <Route
-                  path="/reports/projects/:id"
-                  element={
-                    <ProtectedRoute>
-                      <Layout>
-                        <RoleBoundary permission="report.view">
-                          <ProjectKpiPage />
-                        </RoleBoundary>
-                      </Layout>
-                    </ProtectedRoute>
-                  }
-                />
-
                 {/* People Setup -> Redirect to /team */}
                 <Route
                   path="/people"

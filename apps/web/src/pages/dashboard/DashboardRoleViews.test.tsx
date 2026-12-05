@@ -21,7 +21,7 @@ vi.mock('../../context/AuthContext', () => ({
     hasPermission: (perm: string) => {
       if (mockUser?.role === 'admin') return true;
       if (mockUser?.role === 'creative_lead') {
-        return ['calendar.approve', 'portal.view', 'report.configure', 'automation.manage'].includes(perm);
+        return ['calendar.approve', 'portal.view', 'automation.manage'].includes(perm);
       }
       if (mockUser?.role === 'sm_manager') {
         return ['calendar.plan', 'work.create'].includes(perm);

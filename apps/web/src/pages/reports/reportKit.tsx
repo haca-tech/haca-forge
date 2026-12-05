@@ -18,7 +18,7 @@ import {
 import { apiDownload, apiFetch } from '../../lib/api';
 import { statusClass } from '../../lib/statusTone';
 import { useMediaQuery } from '../calendar/plan-grid/useMediaQuery';
-import { CHART_AXIS, CHART_COLORS } from './ReportViews';
+import { CHART_AXIS, CHART_COLORS } from './chartTheme';
 import { BUCKET_TONE, ReportWorkPanel } from './ReportWorkPanel';
 
 export { BUCKET_TONE };

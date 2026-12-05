@@ -104,7 +104,7 @@ describe('Viewer role', () => {
   });
 
   describe('allowed pages open', () => {
-    it('dashboard, plans, Tracker, Work Items, Work Detail, Published, reports, Project KPIs', async () => {
+    it('dashboard, plans, Tracker, Work Items, Work Detail, Published, reports and the work panel', async () => {
       for (const url of [
         '/api/dashboard',
         '/api/calendar-plans',
@@ -112,9 +112,8 @@ describe('Viewer role', () => {
         '/api/work',
         `/api/work/${step._id}`,
         '/api/published',
-        '/api/reports/overview',
-        '/api/reports/production',
-        `/api/reports/projects/${piece._id}`,
+        '/api/reports/v2',
+        `/api/reports/v2/works/${piece._id}`,
         `/api/content-pieces/${piece._id}`,
         '/api/auth/me',
         '/api/me/profile',
@@ -138,7 +137,6 @@ describe('Viewer role', () => {
         '/api/revisions/flags',
         '/api/people',
         `/api/people/${P.editor._id}`,
-        `/api/people/${P.editor._id}/performance`,
         '/api/admin/access-requests',
         '/api/access-admin/people',
         `/api/submissions/${sub._id}/comments`,
@@ -150,11 +148,10 @@ describe('Viewer role', () => {
       if (clip) expect((await request(app).get(`/api/clips/${clip._id}/messages`).set(as('viewer'))).status).toBe(403);
     });
 
-    it('profiles, profile reports, work history and ratings of other people: 404', async () => {
+    it('profiles, profile KPIs, work history and ratings of other people: 404', async () => {
       for (const url of [
         '/api/team',
         `/api/team/${P.editor._id}`,
-        `/api/team/${P.editor._id}/report`,
         `/api/team/${P.editor._id}/kpis`,
         `/api/people/${P.editor._id}/profile`,
         `/api/people/${P.editor._id}/ratings`,

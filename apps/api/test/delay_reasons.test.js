@@ -292,20 +292,6 @@ describe('Delay reasons on every submit path', () => {
       expect((await as('editor').get(`/api/team/${people.shooter._id}/work`)).status).toBe(404);
     });
 
-    it('Overdue report: "Delay reason" and "Upstream delay" on the done-late rows', async () => {
-      await WorkItem.updateOne({ _id: flow.Shoot._id }, { $set: { status: 'Approved', approvedAt: new Date() } });
-      // The report's month is the piece's publish month.
-      const month = addDaysKey(todayKey(), 5).slice(0, 7);
-      const res = await as('head').get(`/api/reports/overdue?month=${month}`);
-      expect(res.status).toBe(200);
-      const row = res.body.data.doneLate.find((r) => String(r.stepId) === String(flow.Shoot._id));
-      expect(row).toBeTruthy();
-      expect(row.delayReason).toBe(`${REASON.category}: ${REASON.note}`);
-      expect(row.upstreamDelay).toBe('Reached the owner 2 days after its deadline');
-      // Workers have no report access.
-      expect((await as('shooter').get(`/api/reports/overdue?month=${month}`)).status).toBe(403);
-    });
-
     it('performance measures are the same with or without a reason', async () => {
       const step = await WorkItem.findById(flow.Shoot._id).lean();
       const withReason = await WorkItem.findById(flow.Shoot._id).select('+delayReasons').lean();

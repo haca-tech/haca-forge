@@ -220,7 +220,7 @@ describe('Team Directory and Worker Profile API Suite', () => {
     });
 
     it("team_member gets 404 for every read of another member's profile", async () => {
-      for (const sub of ['', '/overview', '/work', '/performance', '/ratings', '/activity']) {
+      for (const sub of ['', '/overview', '/work', '/kpis', '/ratings', '/activity']) {
         const res = await request(app)
           .get(`/api/team/${worker2._id}${sub}`)
           .set('Authorization', `Bearer ${worker1Token}`);
@@ -332,15 +332,6 @@ describe('Team Directory and Worker Profile API Suite', () => {
       expect(res.body.data.items.length).toBe(2);
       const item = res.body.data.items[0];
       expect(item.measures).toBeDefined();
-    });
-
-    it('GET /api/team/:id/performance returns craft metrics and 6-month output trend', async () => {
-      const res = await request(app)
-        .get(`/api/team/${worker1._id}/performance`)
-        .set('Authorization', `Bearer ${headToken}`);
-      expect(res.status).toBe(200);
-      expect(res.body.data.monthlyOutputTrend.length).toBe(6);
-      expect(res.body.data.current).toBeDefined();
     });
   });
 

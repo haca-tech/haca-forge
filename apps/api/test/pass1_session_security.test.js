@@ -8,7 +8,6 @@ import { Person } from "../src/modules/people/model.js";
 import { Department } from "../src/modules/departments/model.js";
 import { Profile } from "../src/modules/referenceData/profile.model.js";
 import { WorkItem } from "../src/modules/workItems/model.js";
-import { ReportDefinition } from "../src/modules/reports/model.js";
 import { env } from "../src/config/env.js";
 
 const makeToken = (user) =>
@@ -206,9 +205,9 @@ describe("Pass 1: Session and Security Test Suite", () => {
   // A5: Report Generate Now: Head and Admin only (Team lead gets 403)
   // ---------------------------------------------------------------------------
   describe("A5: Reports are read only (Phase 7): Generate Now was removed", () => {
-    it("the live reports answer for every role except team members", async () => {
-      for (const [token, status] of [[adminToken, 200], [headToken, 200], [leadToken, 200], [execToken, 200], [memberToken, 403]]) {
-        const res = await request(app).get("/api/reports/overview").set("Authorization", `Bearer ${token}`);
+    it("the reports answer for every role except team members (404 for them, R2)", async () => {
+      for (const [token, status] of [[adminToken, 200], [headToken, 200], [leadToken, 200], [execToken, 200], [memberToken, 404]]) {
+        const res = await request(app).get("/api/reports/v2").set("Authorization", `Bearer ${token}`);
         expect(res.status).toBe(status);
       }
     });
@@ -219,8 +218,8 @@ describe("Pass 1: Session and Security Test Suite", () => {
           .post("/api/reports/definitions/creative_production/generate")
           .set("Authorization", `Bearer ${token}`)
           .send({});
-        // A read-only head is refused every write before the route is looked up (Phase 12b).
-        expect(res.status).toBe(token === execToken ? 403 : 404);
+        // R6: no /api/reports router any more, so the address does not exist for anyone.
+        expect(res.status).toBe(404);
       }
     });
   });

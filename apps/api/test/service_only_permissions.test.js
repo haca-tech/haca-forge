@@ -1,12 +1,12 @@
-// Phase E leftover: the 12 catalog permissions that no route guard checks (the service does, or
+// Phase E leftover: the catalog permissions that no route guard checks (the service does, or
 // nothing does yet). For each, every system role tries the real action: the roles the catalog
-// gives the permission succeed, every other role is refused. Two permissions (report.configure,
-// automation.manage) have no route or screen at all today: they are checked at the resolver.
+// gives the permission succeed, every other role is refused. automation.manage has no route or
+// screen at all today: it is checked at the resolver (report.configure was removed in R6).
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
-import { ROLE_KEYS, can } from '@mmp/shared';
+import { ROLE_KEYS, PERMISSION_KEYS, can } from '@mmp/shared';
 import { app } from '../src/server.js';
 import { env } from '../src/config/env.js';
 import { Person } from '../src/modules/people/model.js';
@@ -117,8 +117,17 @@ describe('Permissions checked only inside services: allowed roles succeed, other
     await matrix('people.manage_operational', (role) => request(app).get(`/api/team/${P.owner._id}/changes`).set(as(role)));
   });
 
-  it('team.profile.report: download a person\'s profile report', async () => {
-    await matrix('team.profile.report', (role) => request(app).get(`/api/team/${P.owner._id}/report`).set(as(role)));
+  it('team.profile.report: the profile offers the report downloads (the files come from the reports export, R5/R6)', async () => {
+    const rows = [];
+    for (const role of ROLE_KEYS) {
+      const res = await request(app).get(`/api/team/${P.owner._id}/kpis`).set(as(role));
+      const offered = res.status === 200 && res.body.data?.canDownload === true;
+      rows.push([role, holds(role, 'team.profile.report') ? 'allow' : 'deny', offered ? 'allow' : `deny ${res.status}`]);
+    }
+    expect(rows.filter(([, expected, got]) => (expected === 'allow') !== (got === 'allow'))).toEqual([]);
+    expect(rows.some(([, e]) => e === 'allow') && rows.some(([, e]) => e === 'deny')).toBe(true);
+    // The old profile report endpoint is gone for everyone.
+    expect((await request(app).get(`/api/team/${P.owner._id}/report`).set(as('admin'))).status).toBe(404);
   });
 
   it('chat.mention_all: mention @everyone', async () => {
@@ -150,8 +159,9 @@ describe('Permissions checked only inside services: allowed roles succeed, other
     });
   });
 
-  it('report.configure and automation.manage: only the admin holds them (no route or screen uses them yet)', () => {
-    for (const perm of ['report.configure', 'automation.manage']) {
+  it('automation.manage: only the admin holds it (no route or screen uses it yet); report.configure is gone', () => {
+    expect(PERMISSION_KEYS).not.toContain('report.configure');
+    for (const perm of ['automation.manage']) {
       expect(ROLE_KEYS.filter((role) => holds(role, perm))).toEqual(['admin']);
     }
   });

@@ -1,20 +1,13 @@
 import React, { useState } from 'react';
-import { Download, Printer } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts';
-import { apiFetch } from '../../lib/api';
-import { downloadCsv, toCsv } from '../../lib/reportExport';
-import { ChartBox, CHART_AXIS, CHART_COLORS } from '../reports/ReportViews';
-import {
-  FIGURE_COLUMNS,
-  STEP_COLUMNS,
-  profileQuery,
-  reviewerFigureRows,
-  workerFigureRows,
-  type FigureRow,
-  type ProfileKpiData,
-  type ReviewerKpis,
-  type WorkerKpis,
-} from './profileFigures';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis } from 'recharts';
+import { ChartBox, CHART_AXIS, CHART_COLORS } from '../reports/chartTheme';
+import { reviewerFigureRows, type FigureRow, type ReviewerKpis } from './profileFigures';
+
+/**
+ * The profile's Reviews tab (Phase 8): the period picker, the Creative Manager's review figures
+ * and charts. The worker cards, charts and the old download were removed in R6 (the Report tab
+ * and its PDF/CSV replace them).
+ */
 
 export interface PeriodChoice {
   period: 'month' | '3months' | 'custom';
@@ -76,10 +69,6 @@ export const FigureCards: React.FC<{ rows: FigureRow[]; testPrefix: string; prin
   </div>
 );
 
-export const WorkerCards: React.FC<{ worker: WorkerKpis; print?: boolean }> = ({ worker, print }) => (
-  <FigureCards rows={workerFigureRows(worker)} testPrefix="kpi" print={print} />
-);
-
 export const ReviewerCards: React.FC<{ ch: ReviewerKpis; print?: boolean }> = ({ ch, print }) => (
   <div className="space-y-2">
     <FigureCards rows={reviewerFigureRows(ch)} testPrefix="review" print={print} />
@@ -88,65 +77,6 @@ export const ReviewerCards: React.FC<{ ch: ReviewerKpis; print?: boolean }> = ({
 );
 
 const EmptyNote: React.FC<{ show: boolean; text: string }> = ({ show, text }) => (show ? <p className="text-xs text-ui-muted mt-2">{text}</p> : null);
-
-export const WorkerCharts: React.FC<{ worker: WorkerKpis; print?: boolean }> = ({ worker, print }) => {
-  const c = worker.charts;
-  return (
-    <div className={`grid gap-4 ${print ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'}`}>
-      <ChartBox title="Monthly trend: steps completed and on-time rate (by finish date)" print={print} testId="chart-monthly-trend">
-        <LineChart data={c.monthlyTrend}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--ui-line)" />
-          <XAxis dataKey="month" {...CHART_AXIS} />
-          <YAxis yAxisId="left" allowDecimals={false} {...CHART_AXIS} width={28} />
-          <YAxis yAxisId="right" orientation="right" domain={[0, 100]} {...CHART_AXIS} width={36} unit="%" />
-          <Tooltip />
-          <Legend wrapperStyle={{ fontSize: 12 }} />
-          <Line yAxisId="left" type="monotone" dataKey="completed" name="Completed" stroke={CHART_COLORS.b} strokeWidth={2} isAnimationActive={!print} />
-          <Line yAxisId="right" type="monotone" dataKey="onTimeRate" name="On-time %" stroke={CHART_COLORS.a} strokeWidth={2} connectNulls isAnimationActive={!print} />
-        </LineChart>
-      </ChartBox>
-      <ChartBox title="Rating distribution (one rating per step)" print={print} testId="chart-rating-distribution">
-        <BarChart data={c.ratingDistribution.map((r) => ({ ...r, label: `${r.score} ★` }))}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--ui-line)" />
-          <XAxis dataKey="label" {...CHART_AXIS} />
-          <YAxis allowDecimals={false} {...CHART_AXIS} width={28} />
-          <Tooltip />
-          <Bar dataKey="count" name="Steps" fill={CHART_COLORS.a} isAnimationActive={!print} />
-        </BarChart>
-      </ChartBox>
-      <div>
-        <ChartBox title="Revisions by root cause" print={print} testId="chart-root-causes-profile">
-          <BarChart data={c.rootCauses} layout="vertical" margin={{ left: 8 }}>
-            <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="var(--ui-line)" />
-            <XAxis type="number" allowDecimals={false} {...CHART_AXIS} />
-            <YAxis type="category" dataKey="cause" width={150} {...CHART_AXIS} />
-            <Tooltip />
-            <Bar dataKey="count" name="Revisions" fill={CHART_COLORS.c} isAnimationActive={!print} />
-          </BarChart>
-        </ChartBox>
-        <EmptyNote show={c.classifiedRevisions === 0} text="No classified revisions in this period." />
-      </div>
-      <ChartBox title="Work by step type" print={print} testId="chart-by-step-type">
-        <BarChart data={c.byStepType}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--ui-line)" />
-          <XAxis dataKey="stepType" {...CHART_AXIS} />
-          <YAxis allowDecimals={false} {...CHART_AXIS} width={28} />
-          <Tooltip />
-          <Bar dataKey="count" name="Steps" fill={CHART_COLORS.b} isAnimationActive={!print} />
-        </BarChart>
-      </ChartBox>
-      <ChartBox title="Work by calendar" print={print} testId="chart-by-calendar">
-        <BarChart data={c.byCalendar}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--ui-line)" />
-          <XAxis dataKey="calendar" {...CHART_AXIS} />
-          <YAxis allowDecimals={false} {...CHART_AXIS} width={28} />
-          <Tooltip />
-          <Bar dataKey="count" name="Steps" fill={CHART_COLORS.b} isAnimationActive={!print} />
-        </BarChart>
-      </ChartBox>
-    </div>
-  );
-};
 
 export const ReviewerCharts: React.FC<{ ch: ReviewerKpis; print?: boolean }> = ({ ch, print }) => (
   <div className={`grid gap-4 ${print ? 'grid-cols-1' : 'grid-cols-1 lg:grid-cols-2'}`}>
@@ -182,40 +112,3 @@ export const ReviewerCharts: React.FC<{ ch: ReviewerKpis; print?: boolean }> = (
     </div>
   </div>
 );
-
-/** "Download report": PDF (print layout) and CSV. Shown to admin, creative_lead/growth_lead and creative_head/production_head only. */
-export const DownloadReport: React.FC<{ targetId: string; choice: PeriodChoice; personName: string }> = ({ targetId, choice, personName }) => {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const q = profileQuery(choice);
-  const slug = personName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'person';
-  const csv = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await apiFetch<{ data: ProfileKpiData }>(`/api/team/${targetId}/report?${q}`);
-      const data = res.data;
-      const rows = [...(data.worker ? workerFigureRows(data.worker) : []), ...(data.creativeHead ? reviewerFigureRows(data.creativeHead) : [])];
-      const stamp = `${data.period.from}_${data.period.to}`;
-      downloadCsv(`haca_profile_${slug}_figures_${stamp}.csv`, toCsv(FIGURE_COLUMNS, rows));
-      if (data.worker?.steps) downloadCsv(`haca_profile_${slug}_steps_${stamp}.csv`, toCsv(STEP_COLUMNS, data.worker.steps));
-    } catch (err) {
-      setError((err as Error).message || 'Could not build the CSV');
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="flex flex-wrap items-center gap-2" data-testid="profile-download">
-      <a href={`/team/${targetId}/report/legacy?${q}`} target="_blank" rel="noreferrer" className="ui-btn ui-btn-primary h-11" data-testid="profile-download-pdf">
-        <Printer className="w-3.5 h-3.5" />
-        Download report (PDF)
-      </a>
-      <button type="button" className="ui-btn ui-btn-secondary h-11" onClick={csv} disabled={busy} data-testid="profile-download-csv">
-        <Download className="w-3.5 h-3.5" />
-        CSV
-      </button>
-      {error && <span className="text-xs text-ui-ink" role="alert">{error}</span>}
-    </div>
-  );
-};

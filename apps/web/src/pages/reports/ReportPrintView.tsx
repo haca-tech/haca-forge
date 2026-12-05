@@ -7,7 +7,7 @@ import { statusClass } from '../../lib/statusTone';
 import { useAuth } from '../../context/AuthContext';
 import { NotFoundState } from '../../components/RoleBoundary';
 import { DataLoader } from '../../components/DataLoader';
-import { CHART_AXIS, CHART_COLORS } from './ReportViews';
+import { CHART_AXIS, CHART_COLORS } from './chartTheme';
 import { BUCKET_TONE, TimelineStep, statusLine, type WorkDetailData } from './ReportWorkPanel';
 import {
   BUCKET_FILL,

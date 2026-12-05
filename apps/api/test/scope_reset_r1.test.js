@@ -238,9 +238,10 @@ describe('SCOPE RESET R1 Verification Suite', () => {
       expect(res.body.data.length).toBeGreaterThanOrEqual(1);
     });
 
-    it('GET /api/reports/overview succeeds (live reports; definitions removed in Phase 7)', async () => {
-      const res = await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${adminToken}`);
+    it('GET /api/reports/v2 succeeds (definitions removed in Phase 7, live reports in R6)', async () => {
+      const res = await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${adminToken}`);
       expect(res.status).toBe(200);
+      expect((await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${adminToken}`)).status).toBe(404);
       const gone = await request(app).get('/api/reports/definitions').set('Authorization', `Bearer ${adminToken}`);
       expect(gone.status).toBe(404);
     });

@@ -89,7 +89,7 @@ describe('Phase E3: fixed rules', () => {
 
   describe('2. No ranking or comparison anywhere', () => {
     it('no aggregate endpoint ranks people or sets one person\'s score beside another\'s', async () => {
-      const urls = ['/api/people/performance/team', '/api/dashboard', '/api/dashboard/overview', '/api/dashboard/summary', '/api/reports/overview', '/api/reports/overdue', '/api/reports/production', '/api/reports/quality', '/api/workload', '/api/team', `/api/team/${P.worker._id}/kpis`, `/api/team/${P.worker._id}/performance`, '/api/review-hub'];
+      const urls = ['/api/dashboard', '/api/dashboard/overview', '/api/dashboard/summary', '/api/reports/v2', '/api/workload', '/api/team', `/api/team/${P.worker._id}/kpis`, '/api/review-hub'];
       const BAD_KEY = /^(rank|ranking|rankings|leaderboard|percentile|position|topPerformers?|bottomPerformers?|vsTeam|teamAverage|comparedTo)$/i;
       const badKeys = [];
       const walk = (v, where) => {
@@ -104,10 +104,6 @@ describe('Phase E3: fixed rules', () => {
         }
       }
       expect(badKeys).toEqual([]);
-      // The team performance figures are team-level only: no per-person scores side by side.
-      const team = await request(app).get('/api/people/performance/team').set(as('admin'));
-      expect(team.status).toBe(200);
-      expect(team.body.data?.members ?? team.body.members).toBeUndefined();
       // The directory never sorts by performance or load.
       const sorted = await request(app).get('/api/team').query({ sort: 'rating' }).set(as('admin'));
       const names = (sorted.body.data?.items || sorted.body.items || []).map((p) => p.name);

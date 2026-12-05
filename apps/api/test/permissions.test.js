@@ -51,7 +51,7 @@ describe('Marketing OS Permissions & CASL Ability Tests (R2 Canonical 5 Roles)',
     ];
     expect(ROLE_PERMISSIONS.creative_lead).toEqual(expectedLeadPerms);
     expect(ROLE_PERMISSIONS.growth_lead).toEqual(expectedLeadPerms);
-    for (const key of ['user.manage', 'user.approve', 'calendar.plan', 'work.create', 'report.configure', 'automation.manage']) {
+    for (const key of ['user.manage', 'user.approve', 'calendar.plan', 'work.create', 'automation.manage']) {
       expect(ROLE_PERMISSIONS.creative_lead).not.toContain(key);
     }
   });
@@ -70,8 +70,9 @@ describe('Marketing OS Permissions & CASL Ability Tests (R2 Canonical 5 Roles)',
     expect(ROLE_PERMISSIONS.team_member).toBeUndefined();
   });
 
-  it('report.configure and automation.manage are admin only', () => {
-    for (const key of ['report.configure', 'automation.manage']) {
+  it('automation.manage is admin only; report.configure no longer exists (R6)', () => {
+    expect(PERMISSION_KEYS).not.toContain('report.configure');
+    for (const key of ['automation.manage']) {
       expect(ROLE_KEYS.filter((r) => ROLE_PERMISSIONS[r].includes(key))).toEqual(['admin']);
     }
   });

@@ -58,15 +58,8 @@ describe('Phase 7g: profile overdue, blocked and on-time by the shared rules', (
     expect((res.body.data || res.body).timeSummary).toEqual({ openOverdue: 1, blocked: 1 });
   });
 
-  it('Performance: on-time rate by the new rule, with the delayed count', async () => {
-    const res = await request(app).get(`/api/team/${people.worker._id}/performance`).set(as('head'));
-    expect(res.status).toBe(200);
-    const current = (res.body.data || res.body).current;
-    expect(current).toMatchObject({ onTimeRate: 50, onTimeCount: 1, onTimeTotal: 2, delayedByEarlier: 1, delayedText: '1 step delayed by earlier steps' });
-  });
-
   it("a worker sees only their own profile data", async () => {
-    for (const path of ['', '/overview', '/performance', '/work']) {
+    for (const path of ['', '/overview', '/kpis', '/work']) {
       const res = await request(app).get(`/api/team/${people.worker._id}${path}`).set(as('other'));
       expect([path, res.status]).toEqual([path, 404]);
     }

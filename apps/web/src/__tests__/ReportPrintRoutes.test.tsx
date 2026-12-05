@@ -3,7 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, waitFor } from '@testing-library/react';
 
-// R5 routes: the new print views and the old ones moved to …/legacy (until R6).
+// R5 print routes, and (R6) the old report addresses now redirecting to the current pages.
 let currentRole = 'admin';
 vi.mock('../context/AuthContext', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -39,7 +39,7 @@ const visit = (path: string) => {
 };
 
 beforeAll(async () => {
-  await Promise.all([import('../pages/reports/ReportPrintPage'), import('../pages/reports/ReportPrintView'), import('../pages/team/ProfileReportPage')]);
+  await Promise.all([import('../pages/reports/ReportPrintView'), import('../pages/reports/ReportsOverviewPage'), import('../pages/reports/ReportWorkPanel')]);
 }, 30000);
 beforeEach(() => {
   apiCalls.length = 0;
@@ -53,24 +53,46 @@ describe('print routes', () => {
     visit('/reports/print?period=week&date=2026-12-02&calendar=sm&autoprint=0');
     await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/reports/v2/export?period=week&date=2026-12-02&calendar=sm'))).toBe(true), { timeout: 5000 });
   });
-  it('/reports/legacy/print is the old print layout, still working', async () => {
-    visit('/reports/legacy/print?report=overview&month=2026-11&autoprint=0');
-    // The old page asks the old report API (month filters), never the new export.
-    await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/reports/overview?month=2026-11'))).toBe(true), { timeout: 5000 });
-    expect(apiCalls.some((u) => u.startsWith('/api/reports/v2'))).toBe(false);
-  });
   it('/team/:id/report is the person print view on the export (person from the route)', async () => {
     visit('/team/507f1f77bcf86cd799439011/report?period=month&date=2026-11-15&autoprint=0');
     await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/reports/v2/export?') && u.includes('person=507f1f77bcf86cd799439011'))).toBe(true), { timeout: 5000 });
-  });
-  it('/team/:id/report/legacy is the old profile report', async () => {
-    visit('/team/507f1f77bcf86cd799439011/report/legacy?period=month&autoprint=0');
-    await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/team/507f1f77bcf86cd799439011/report?'))).toBe(true), { timeout: 5000 });
   });
   it('an Executive cannot open a profile print view (team.profile.report): no export request', async () => {
     currentRole = 'executive';
     visit('/team/u1/report?autoprint=0');
     await new Promise((r) => setTimeout(r, 300));
     expect(apiCalls.some((u) => u.startsWith('/api/reports/v2/export'))).toBe(false);
+  });
+});
+
+describe('old report addresses redirect (R6)', () => {
+  const noOldApi = () => {
+    expect(apiCalls.some((u) => /^\/api\/reports\/(overview|overdue|production|quality|projects)/.test(u))).toBe(false);
+    expect(apiCalls.some((u) => /^\/api\/team\/[^/]+\/(report|performance)/.test(u))).toBe(false);
+  };
+  it('/reports/legacy goes to /reports', async () => {
+    visit('/reports/legacy?report=overview&month=2026-11');
+    await waitFor(() => expect(window.location.pathname).toBe('/reports'));
+    await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/reports/v2?'))).toBe(true), { timeout: 5000 });
+    noOldApi();
+  });
+  it('/reports/legacy/print goes to /reports', async () => {
+    visit('/reports/legacy/print?report=overview&month=2026-11&autoprint=0');
+    await waitFor(() => expect(window.location.pathname).toBe('/reports'));
+    await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/reports/v2?'))).toBe(true), { timeout: 5000 });
+    expect(window.print).not.toHaveBeenCalled();
+    noOldApi();
+  });
+  it('/reports/projects/:id opens that work in the Reports work panel', async () => {
+    visit('/reports/projects/507f1f77bcf86cd799439022');
+    await waitFor(() => expect(window.location.pathname).toBe('/reports'));
+    expect(new URLSearchParams(window.location.search).get('work')).toBe('507f1f77bcf86cd799439022');
+    await waitFor(() => expect(apiCalls).toContain('/api/reports/v2/works/507f1f77bcf86cd799439022'), { timeout: 5000 });
+    noOldApi();
+  });
+  it('/team/:id/report/legacy goes to the current person report', async () => {
+    visit('/team/507f1f77bcf86cd799439011/report/legacy?period=month&autoprint=0');
+    await waitFor(() => expect(window.location.pathname).toBe('/team/507f1f77bcf86cd799439011/report'));
+    noOldApi();
   });
 });

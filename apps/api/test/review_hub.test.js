@@ -19,7 +19,6 @@ import { ActivityEvent } from '../src/modules/activity/model.js';
 import { PauseRequest } from '../src/modules/workItems/pauseRequest.model.js';
 import { checkAndCreateRevisionFlag, revisionCycleOf } from '../src/modules/feedback/service.js';
 import { buildAutofillContext, autofillRowPlan } from '../src/modules/calendar/autofill.service.js';
-import { calculatePersonPerformance, calculateTeamPerformance } from '../src/modules/people/metrics.js';
 import { revisionNoteFor } from '../src/modules/workItems/reviewState.js';
 import { revisionsLabel } from '../src/modules/reviewHub/service.js';
 import { recommendAssignee } from '../src/modules/assignment/service.js';
@@ -252,25 +251,6 @@ describe('Review Hub', () => {
       const rec = await recommendAssignee({ stageKey: 'Edit', deadline: edit.dueDate }, P.admin);
       expect(edit.ownerId).toBe(String(rec.recommendedPerson._id));
     });
-
-    it('reviewer turnaround: submit to decision on the versions the person decided', async () => {
-      const subs = await Submission.find({ reviewedById: P.creativeLead._id, version: { $gt: 0 }, status: { $in: ['approved', 'changes_requested'] }, submittedAt: { $ne: null }, reviewedAt: { $ne: null } }).lean();
-      expect(subs.length).toBeGreaterThan(0);
-      const avg = subs.reduce((t, s) => t + Math.max((new Date(s.reviewedAt) - new Date(s.submittedAt)) / H, 0.5), 0) / subs.length;
-      const perf = await calculatePersonPerformance(P.creativeLead._id, {}, { role: 'admin', _id: P.admin._id });
-      expect(perf.dimensions.collaboration?.avgFeedbackResponseTimeHrs ?? JSON.stringify(perf).match(/"avgFeedbackResponseTimeHrs":([\d.]+)/)[1] * 1).toBeCloseTo(Number(avg.toFixed(1)), 5);
-    });
-
-    it('reviewer turnaround is the lead own figure only: the team list never sets it beside others', async () => {
-      // Phase E: the team view is team-level only (no per-person list at all).
-      const team = await calculateTeamPerformance({}, { role: 'admin', _id: P.admin._id });
-      expect(team.members).toBeUndefined();
-      expect(team.totalMembersEvaluated).toBeGreaterThan(0);
-      expect(JSON.stringify(team)).not.toContain('avgFeedbackResponseTimeHrs');
-      // Still on the lead's own performance view.
-      const own = await calculatePersonPerformance(P.creativeLead._id, {}, { role: 'admin', _id: P.admin._id });
-      expect(typeof own.dimensions.collaboration.avgFeedbackResponseTimeHrs).toBe('number');
-    }, 120000);
 
     it('reviewer note: the revision event first; an old entry only when nothing else has the message', async () => {
       const w = await step('worker', { changes: 0 });

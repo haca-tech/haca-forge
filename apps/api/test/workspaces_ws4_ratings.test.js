@@ -596,15 +596,5 @@ describe('Workspaces WS4: Ratings in Profiles, Guardrails, and Reports', () => {
         expect([400, 404]).toContain(res.status);
       }
     });
-
-    it('the Quality report gives team-level figures without personal ranking', async () => {
-      const res = await request(app).get('/api/reports/quality').set('Authorization', `Bearer ${headToken}`);
-      expect(res.status).toBe(200);
-      const report = res.body.data;
-      expect(report.ratingDistribution).toHaveLength(5);
-      expect(report.rating.text).toBeDefined();
-      expect(report.firstPass.label).toBe('Reviewed steps approved first time');
-      expect(Object.keys(report).some((k) => /leaderboard|rank|person|worker/i.test(k))).toBe(false);
-    });
   });
 });

@@ -6,7 +6,7 @@ import { attachmentHeader, reportCsv, reportFileName } from './v2.csv.js';
 
 /**
  * Reports engine (R1): one set of definitions (@mmp/shared reports.ts) for every report. New
- * routes beside the old /api/reports/*, which stay as they are until R6.
+ * routes; the old /api/reports/* were removed in R6.
  */
 const router = express.Router();
 

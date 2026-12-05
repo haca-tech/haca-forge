@@ -21,6 +21,8 @@ How the numbers were taken: each command was run once on this commit, one after 
 
 ---
 
+> **Update 5 Dec (old reports removed, R6):** sections 3a (the old `/api/reports/*` live reports, `/api/reports/projects/:id`, `/api/team/:id/performance`, `/api/team/:id/report`, `/api/people/:id/performance` and `/api/people/performance/team` are gone and answer 404; `/api/team/:id/kpis` stays for the profile Work and Reviews tabs), 3d (`report.configure` removed: 39 catalog keys), 3e (`/reports/legacy`, `/reports/legacy/print` → `/reports`; `/reports/projects/:id` → `/reports?work=<id>`; `/team/:id/report/legacy` → `/team/:id/report`), 3f (the `ReportDefinition` / `ScheduledReport` model code removed; their collections and data stay), section 4 and 3i. Details in `docs/PROGRESS.md`.
+
 > **Update 2 Dec (edit requests on approved rows):** sections 3a, 3b.4 and 3d were updated for this change. Gate for it: typecheck pass, web build pass, API **2019/2019** (128 files), web **622/622** (78 files). The snapshot figures above are from the `e5ae1dd` run.
 
 > **Update 3 Dec (request responses, request versions):** sections 3a, 3b.4 and 3d updated. Gate on that commit: typecheck pass, web build pass, API **2028/2028** (129 files), web **645/645** (80 files).
@@ -317,7 +319,7 @@ The four documents named in the brief were last changed on: `CONTEXT.md` 24 Nov 
 
 ## 3a. API routes
 
-247 route definitions (each listed once, under its main `/api` mount; aliases below). Guards: `[router]` = applied with `router.use(...)` to the whole router; others are per-route. `authenticate` = signed-in session (`apps/api/src/middleware/auth.js`). `requirePermission(k)` / `requireAnyPermission(...)` ask the shared resolver (`apps/api/src/middleware/requirePermission.js`). Routes added by `attachWorkItemSubmissionRoutes` / `attachWorkItemMediaRoutes` (defined in `submissions/routes.js` and `media/routes.js`) live on the work-items router and inherit its `[router] authenticate`. Many services check more (ownership, calendar, read-only role); those checks are in the handlers, not listed here.
+237 route definitions (each listed once, under its main `/api` mount; aliases below). Guards: `[router]` = applied with `router.use(...)` to the whole router; others are per-route. `authenticate` = signed-in session (`apps/api/src/middleware/auth.js`). `requirePermission(k)` / `requireAnyPermission(...)` ask the shared resolver (`apps/api/src/middleware/requirePermission.js`). Routes added by `attachWorkItemSubmissionRoutes` / `attachWorkItemMediaRoutes` (defined in `submissions/routes.js` and `media/routes.js`) live on the work-items router and inherit its `[router] authenticate`. Many services check more (ownership, calendar, read-only role); those checks are in the handlers, not listed here. R6 removed ten report routes (the Phase 7 live reports and project KPIs, the profile Performance and report endpoints, the people performance endpoints); they answer 404 and their row numbers are left as gaps.
 
 **Edit requests (2 Dec, after `072376d`).** Only the SM Manager edits plan rows: `editsPlans` = `calendar.plan` and not `calendar.approve` (`apps/api/src/lib/roleAccess.js:43`), so approvers and Admin get 403 from the services even where the route guard admits them. A change to an approved row (any route below) is stored as `ContentPiece.pendingEdit` with a required reason (`REASON_REQUIRED`, at least 10 characters) and applied only when the calendar's approver approves it (`apps/api/src/modules/calendar/editRequest.service.js`). Routes and guards changed:
 
@@ -483,8 +485,6 @@ Also: `GET /api/dev/emails` (email previews) is mounted by `mountDevRoutes` only
 | 126 | DELETE | `/api/notifications/:id` | [router] authenticate | apps/api/src/modules/notifications/routes.js:69 | inline at apps/api/src/modules/notifications/routes.js:69 |
 | 127 | GET | `/api/people` | [router] authenticate; requireAnyPermission('user.manage', 'people.assign', 'people.view') | apps/api/src/modules/people/routes.js:16 | apps/api/src/modules/people/controller.js:4 `listPeople` |
 | 128 | GET | `/api/people/assignment-candidates` | [router] authenticate; requireAnyPermission('people.assign', 'work.create', 'people.view') | apps/api/src/modules/people/routes.js:17 | apps/api/src/modules/people/controller.js:82 `getAssignmentCandidates` |
-| 129 | GET | `/api/people/performance/team` | [router] authenticate; requireAnyPermission('analytics.team', 'people.view') | apps/api/src/modules/people/routes.js:18 | apps/api/src/modules/people/controller.js:106 `getTeamPerformance` |
-| 130 | GET | `/api/people/:id/performance` | [router] authenticate; requireAnyPermission('people.view') | apps/api/src/modules/people/routes.js:19 | apps/api/src/modules/people/controller.js:93 `getPersonPerformance` |
 | 131 | GET | `/api/people/:id/ratings` | [router] authenticate | apps/api/src/modules/people/routes.js:20 | apps/api/src/modules/submissions/controller.js:133 `ratingsSummaryHandler` |
 | 132 | GET | `/api/people/:id/profile` | [router] authenticate | apps/api/src/modules/people/routes.js:21 | apps/api/src/modules/people/controller.js:120 `getPersonProfileHandler` |
 | 133 | GET | `/api/people/:id/work-history` | [router] authenticate | apps/api/src/modules/people/routes.js:22 | apps/api/src/modules/people/controller.js:151 `getPersonWorkHistoryHandler` |
@@ -518,12 +518,6 @@ Also: `GET /api/dev/emails` (email previews) is mounted by `mountDevRoutes` only
 | 161 | GET | `/api/dashboard/overview` | [router] authenticate; [router] requireAnyPermission('analytics.team', 'report.view') | apps/api/src/modules/reports/dashboard.routes.js:13 | apps/api/src/modules/reports/controller.js:7 `getDashboardOverviewHandler` |
 | 162 | GET | `/api/dashboard/summary` | [router] authenticate; [router] requireAnyPermission('analytics.team', 'report.view') | apps/api/src/modules/reports/dashboard.routes.js:14 | apps/api/src/modules/reports/controller.js:16 `getDashboardSummaryHandler` |
 | 163 | GET | `/api/dashboard/:role` | [router] authenticate; [router] requireAnyPermission('analytics.team', 'report.view') | apps/api/src/modules/reports/dashboard.routes.js:17 | apps/api/src/modules/reports/controller.js:16 `getDashboardSummaryHandler` |
-| 164 | GET | `/api/reports/projects/:id` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:16 | apps/api/src/modules/reports/live.controller.js:21 `projectKpiHandler` |
-| 165 | GET | `/api/reports/overview` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:21 | liveReportHandler("overview") |
-| 166 | GET | `/api/reports/overdue` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:22 | liveReportHandler("overdue") |
-| 167 | GET | `/api/reports/production` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:23 | liveReportHandler("production") |
-| 168 | GET | `/api/reports/quality` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:24 | liveReportHandler("quality") |
-| 169 | GET | `/api/reports/projects` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:25 | liveReportHandler("projects") |
 | 169a | GET | `/api/reports/v2` | [router] authenticate; reportAccess (report.view: any calendar and person; own-scope roles only `person=<self>`, else 404) | apps/api/src/modules/reports/v2.routes.js:15 | apps/api/src/modules/reports/v2.service.js `reportV2` (section 3i); with `person=<id>` (never `all`) also `quality` (R4) |
 | 169b | GET | `/api/reports/v2/works/:id` | [router] authenticate; reportAccess (own-scope roles: only a work where they own a step, checked in `workDetailV2`, else 404) | apps/api/src/modules/reports/v2.routes.js:24 | apps/api/src/modules/reports/v2.service.js `workDetailV2` (section 3i) |
 | 169c | GET | `/api/reports/v2/export` | [router] authenticate; reportAccess (the same rules as 169a: own-scope roles only `person=<self>`, else 404) | apps/api/src/modules/reports/v2.routes.js | apps/api/src/modules/reports/v2.service.js `exportV2`, CSV in `v2.csv.js` (section 3i) |
@@ -565,9 +559,7 @@ Also: `GET /api/dev/emails` (email previews) is mounted by `mountDevRoutes` only
 | 204 | GET | `/api/team/:id` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:37 | apps/api/src/modules/team/controller.js:34 `getBaseProfile` |
 | 205 | GET | `/api/team/:id/overview` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:38 | apps/api/src/modules/team/controller.js:43 `getOverview` |
 | 206 | GET | `/api/team/:id/work` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:39 | apps/api/src/modules/team/controller.js:52 `getWork` |
-| 207 | GET | `/api/team/:id/performance` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:40 | apps/api/src/modules/team/controller.js:61 `getPerformance` |
 | 208 | GET | `/api/team/:id/kpis` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:43 | apps/api/src/modules/team/controller.js:154 `getKpis` |
-| 209 | GET | `/api/team/:id/report` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:44 | apps/api/src/modules/team/controller.js:162 `getReport` |
 | 210 | GET | `/api/team/:id/ratings` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:45 | apps/api/src/modules/team/controller.js:70 `getRatings` |
 | 211 | GET | `/api/team/:id/activity` | [router] authenticate; requireProfileAccess | apps/api/src/modules/team/routes.js:46 | apps/api/src/modules/team/controller.js:79 `getActivity` |
 | 212 | GET | `/api/team/:id/changes` | [router] authenticate; notFoundForWorkers; requirePermission('team.profile.view') | apps/api/src/modules/team/routes.js:47 | apps/api/src/modules/team/controller.js:88 `getChanges` |
@@ -735,7 +727,7 @@ Deadline rules:
 
 Source: `PERMISSION_CATALOG` (`packages/shared/src/index.ts:4730`) and `SYSTEM_ROLES` (`:4840`). The CASL ability (`apps/api/src/lib/permissions.js:8`) is built from the same list: the locked `admin` role gets `manage all`, every other role `can(key, 'all')` for each of its keys. Route guards call the shared resolver (`apps/api/src/lib/accessResolver.js`, `apps/api/src/lib/roleAccess.js`), which also applies per-calendar WorkflowConfig (`apps/api/src/modules/accessConfig/workflowConfig.model.js:48`: `reviewers`, `planApprovers`, `posters`, `fallbackApprovers` per calendar) and a person's calendar limit.
 
-Catalog keys (40): `calendar.view`, `calendar.plan`, `calendar.approve`, `assignment.view`, `assignment.override`, `people.assign`, `work.view_all`, `work.create`, `work.request`, `work.update.own`, `work.manage_steps`, `blocker.resolve.any`, `review.decide`, `review.read_all`, `feedback.view_all`, `feedback.give`, `feedback.respond`, `revision.classify`, `publish.post`, `publish.edit_live_link`, `people.view`, `people.manage_operational`, `team.profile.view`, `team.profile.report`, `analytics.team`, `report.view`, `report.configure`, `chat.use`, `chat.read`, `chat.group.create`, `chat.moderate`, `chat.mention_all`, `chat.share_asset`, `chat.revoke_share`, `chat.manage_groups`, `user.approve`, `user.manage`, `automation.manage`, `settings.manage`, `settings.access.manage`.
+Catalog keys (39): `calendar.view`, `calendar.plan`, `calendar.approve`, `assignment.view`, `assignment.override`, `people.assign`, `work.view_all`, `work.create`, `work.request`, `work.update.own`, `work.manage_steps`, `blocker.resolve.any`, `review.decide`, `review.read_all`, `feedback.view_all`, `feedback.give`, `feedback.respond`, `revision.classify`, `publish.post`, `publish.edit_live_link`, `people.view`, `people.manage_operational`, `team.profile.view`, `team.profile.report`, `analytics.team`, `report.view`, `chat.use`, `chat.read`, `chat.group.create`, `chat.moderate`, `chat.mention_all`, `chat.share_asset`, `chat.revoke_share`, `chat.manage_groups`, `user.approve`, `user.manage`, `automation.manage`, `settings.manage`, `settings.access.manage`.
 
 | Role key (label) | Data scope | Read-only | Takes steps | Permissions |
 |---|---|---|---|---|
@@ -788,17 +780,17 @@ Routes: `apps/web/src/App.tsx`. All except `/login`, `/set-password`, `/unauthor
 | 368 | `/feedback` | — | FeedbackPage |
 | 382 | `/workload` | `permission="people.view"` | TeamWorkloadPage |
 | 396 | `/team` | `permission="people.view"` | TeamDirectoryPage |
-| 416 | `/team/:id/report` | `permission="team.profile.report"` | ProfileReportPrintPage (R5: the person's print view on `/api/reports/v2/export`, person from the route; quality block and coaching note) |
-| 427 | `/team/:id/report/legacy` | `permission="team.profile.view"` | ProfileReportPage (Phase 8 print layout, kept until R6; the API enforces `team.profile.report`) |
+| 413 | `/team/:id/report` | `permission="team.profile.report"` | ProfileReportPrintPage (R5: the person's print view on `/api/reports/v2/export`, person from the route; quality block and coaching note) |
+| 423 | `/team/:id/report/legacy` | — | Navigate → `/team/:id/report` (R6; the Phase 8 print layout was removed) |
 | 419 | `/team/:id` | — | WorkerProfilePage (R4: tabs Overview, Work, **Report** (replaces Performance; `?tab=report`, `ProfileReportTab` on the shared report kit with the person fixed), Ratings, Activity, Changes Log / Reviews; the KPI strip, the Work figures cards and the time summary are removed, the old PDF/CSV download stays on Overview until R5) |
 | 431 | `/team/members/:id/work` | — | Navigate |
 | 441 | `/todo` | — | Navigate |
 | 451 | `/issues` | `permission="people.view"` | IssuesBlockersPage |
-| 465 | `/reports` | `permission="report.view"` | ReportsOverviewPage (R2: the reports engine page; R3: `?work=<contentPieceId>` opens the work detail panel, ReportWorkPanel) |
-| 477 | `/reports/legacy` | `permission="report.view"` | ReportsPage (the old Phase 7 page, no menu link, until R6; Project KPI page links back here) |
-| 508 | `/reports/print` | `permission="report.view"` | ReportsPrintPage (R5: the report's print view on `/api/reports/v2/export` with the URL filters) |
-| 518 | `/reports/legacy/print` | `permission="report.view"` | ReportPrintPage (Phase 7 print layout for `/reports/legacy`, kept until R6) |
-| 499 | `/reports/projects/:id` | `permission="report.view"` | ProjectKpiPage |
+| 471 | `/reports` | `permission="report.view"` | ReportsOverviewPage (R2: the reports engine page; R3: `?work=<contentPieceId>` opens the work detail panel, ReportWorkPanel) |
+| 483 | `/reports/legacy` | — | Navigate → `/reports` (R6; the Phase 7 page was removed) |
+| 488 | `/reports/print` | `permission="report.view"` | ReportsPrintPage (R5: the report's print view on `/api/reports/v2/export` with the URL filters) |
+| 484 | `/reports/legacy/print` | — | Navigate → `/reports` (R6) |
+| 485 | `/reports/projects/:id` | — | Navigate → `/reports?work=<id>` (R6: opens that work in the Reports work panel; the Project KPI page was removed) |
 | 513 | `/people` | — | Navigate |
 | 523 | `/admin/users` | — | Navigate |
 | 533 | `/admin/live` | `requiredPermission="user.manage"` | LiveStatusPage |
@@ -972,17 +964,9 @@ Read from the live schemas (each model file imported, `schema.eachPath()` and `s
 - Fields: `userId` ObjectId, →Person, required, index; `phone` String, required, index; `otp` String, required; `channel` String, enum: email / sms; `token` String, index; `verified` Boolean; `attempts` Number; `expiresAt` Date, required, index; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
 - Indexes (schema-level): {"userId":1} {"background":true}; {"phone":1} {"background":true}; {"token":1} {"background":true}; {"expiresAt":1} {"expireAfterSeconds":600,"background":true}
 
-#### ReportDefinition
+#### ReportDefinition, ScheduledReport (model code removed in R6)
 
-- Defined: apps/api/src/modules/reports/model.js:68; collection `reportdefinitions`; timestamps: yes
-- Fields: `reportKey` String, required, unique, index, enum: weekly_marketing / monthly_scorecard / creative_production / team_performance; `name` String, required; `description` String, required; `cadence` String, required, enum: Weekly / Monthly / On Demand; `scheduleCron` String; `scheduleDisplay` String, required; `recipients` [String]; `scope` Mixed; `lastGeneratedAt` Date; `lastGeneratedBy` ObjectId, →User; `lastGeneratedSummary` Mixed; `templateConfig` Mixed; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
-- Indexes (schema-level): {"reportKey":1} {"unique":true,"background":true}
-
-#### ScheduledReport
-
-- Defined: apps/api/src/modules/reports/model.js:130; collection `scheduledreports`; timestamps: yes
-- Fields: `name` String, required; `reportType` String, required, index, enum: department / team / individual / content / bottlenecks / scorecard; `frequency` String, enum: daily / weekly / monthly; `format` String, enum: xlsx / csv / pdf; `recipients` [String]; `filters` Mixed; `createdBy` ObjectId, →User, required, index; `isActive` Boolean, index; `lastSentAt` Date; `nextRunAt` Date, required, index; `_id` ObjectId; `createdAt` Date; `updatedAt` Date
-- Indexes (schema-level): {"reportType":1} {"background":true}; {"createdBy":1} {"background":true}; {"isActive":1} {"background":true}; {"nextRunAt":1} {"background":true}; {"isActive":1,"nextRunAt":1} {"background":true}
+- The Mongoose models (`apps/api/src/modules/reports/model.js`) were removed with the old reports; nothing reads or writes them. The collections `reportdefinitions` and `scheduledreports` are **not** dropped: any stored records stay in the database untouched.
 
 #### Submission
 
@@ -1090,7 +1074,7 @@ Several API instances: there is no shared Socket.IO adapter, so events reach onl
 
 ## 3i. Reports engine (R1, 5 Dec 2026)
 
-One set of report definitions for every report: the Reports page, the calendar filter, the individual/profile report and the PDF (UI in R2 to R5). Pure functions in `packages/shared/src/reports.ts` (no database), used by the API and available to the web. The old reports (`reports/live.service.js`, `/api/reports/*`, `team/profileKpis.js`, `reports/dashboard.service.js`, the profile strip and Performance tab) are unchanged until R6.
+One set of report definitions for every report: the Reports page, the calendar filter, the individual/profile report and the PDF (UI in R2 to R5). Pure functions in `packages/shared/src/reports.ts` (no database), used by the API and available to the web. R6 removed the old reports (`reports/live.service.js` and `/api/reports/*`, the profile Performance tab and report endpoints, the people performance endpoints). Still separate: the Dashboard (`reports/dashboard.service.js`) and the profile KPIs (`team/profileKpis.js`, `GET /api/team/:id/kpis`: the profile Work cards and the Creative Manager's Reviews tab).
 
 **Definitions** (all dates are IST calendar days, compared as `YYYY-MM-DD`, with `dateKeyOf`, `istDayDiff`, `isPastDueDay`, `lateDays`, `upstreamDelay`, `arrivedLateDelay`):
 
@@ -1138,12 +1122,13 @@ Code that is present but unused or retired (useful context, not bugs by itself):
 | Item | Where | State |
 |---|---|---|
 | Workspace screens and APIs | `apps/web/src/pages/work/workspaces/*`, media/submission draft routes | Kept behind `WORKSPACES_LOCKED = true` (`packages/shared/src/index.ts:892`). |
-| `ReportDefinition`, `ScheduledReport` models | `apps/api/src/modules/reports/model.js:68`, `:130` | Report generation and scheduling removed in Phase 7e; models remain. |
+| `reportdefinitions`, `scheduledreports` collections | database only | Report generation and scheduling removed in Phase 7e; the model code removed in R6. The collections and their data are kept (no migration). |
 | `CalendarPlan.kind` `project` | `apps/api/src/modules/calendar/plan.model.js`; `CALENDAR_PLAN_KINDS` | Documented as removed; still in the enum. |
 | Legacy priorities `Low`/`Medium`/`High` | `WorkItem.priority`, `ContentPiece.priority` enums | Shown as Normal. |
 | Legacy blocker reasons, root causes, work types | model enums | Accepted on old records only. |
 | `lib/queue.js` | `apps/api/src/lib/queue.js` | Stub after the Redis removal; its comment still says "SMTP / console" (the Resend driver also exists). |
 | `apps/api/src/worker.js` | standalone scheduler | Not used by `render.yaml`. |
+| Retired in R6 (removed, not kept) | old reports | `/api/reports/*` live reports and `live.service.js`, the Project KPI page, `/api/team/:id/performance` and `getPersonPerformance`, `/api/team/:id/report` and `getProfileReport`, `/api/people/:id/performance`, `/api/people/performance/team` and `people/metrics.js`, the `/reports/legacy` pages, the Phase 8 profile report print layout, `ReportViews.tsx` (chart helpers moved to `chartTheme.tsx`), `lib/reportExport.ts`, and the `report.configure` permission. |
 | Phone verification | `PHONE_VERIFICATION_REQUIRED = false` (`packages/shared/src/index.ts:1285`) | Email-code flow kept behind the switch. |
 
 ---

@@ -47,7 +47,6 @@ import { decisionCalendarsForRole } from '../workItems/deciders.js';
  */
 
 const notFound = () => Object.assign(new Error('Profile not found'), { statusCode: 404, code: 'NOT_FOUND' });
-const forbidden = (message) => Object.assign(new Error(message), { statusCode: 403, code: 'FORBIDDEN' });
 const idOf = (u) => (u?._id || u?.id || u?.userId)?.toString();
 const pct = (n, d) => (d ? Math.round((n / d) * 100) : null);
 
@@ -281,7 +280,7 @@ async function reviewerFigures(personId, period, now, role = null) {
 }
 
 /** GET /api/team/:id/kpis (and the report). */
-export async function getProfileKpis(targetId, actor, query = {}, { withSteps = false } = {}) {
+export async function getProfileKpis(targetId, actor, query = {}) {
   if (!mongoose.isValidObjectId(targetId)) throw notFound();
   assertProfileAccess(targetId, actor);
   const person = await Person.findById(targetId).select('name preferredName role jobRole departmentId status avatarUrl').populate('departmentId', 'name').lean();
@@ -295,7 +294,8 @@ export async function getProfileKpis(targetId, actor, query = {}, { withSteps = 
     .lean();
   await markAwaitingReview(steps);
   const worker = await workerFigures(steps, period, now);
-  if (worker && !withSteps) delete worker.steps;
+  // The step list is not part of the KPI response (the old profile report that used it was removed in R6).
+  if (worker) delete worker.steps;
   const isCreativeHead = hasPermission(person, 'review.decide') && !isSuperuser(person);
   const creativeHead = isCreativeHead && canSeeReviewSection(actor, person) ? await reviewerFigures(person._id, period, now, normalizeRole(person.role)) : null;
 
@@ -315,11 +315,4 @@ export async function getProfileKpis(targetId, actor, query = {}, { withSteps = 
     canDownload: canDownloadProfileReport(actor),
     note: 'For coaching only. These are this person\'s own figures; nothing is compared with anyone else.',
   };
-}
-
-/** GET /api/team/:id/report: the same figures plus the step list. admin, creative_lead/growth_lead, creative_head/production_head only. */
-export async function getProfileReport(targetId, actor, query = {}) {
-  assertProfileAccess(targetId, actor);
-  if (!canDownloadProfileReport(actor)) throw forbidden('Only an Admin, the Marketing Head, the Production Head, a Creative Manager or a Marketing Growth Manager can download a profile report.');
-  return getProfileKpis(targetId, actor, query, { withSteps: true });
 }

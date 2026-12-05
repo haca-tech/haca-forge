@@ -90,33 +90,6 @@ export async function getAssignmentCandidates(req, res, next) {
   }
 }
 
-export async function getPersonPerformance(req, res, next) {
-  try {
-    const { calculatePersonPerformance } = await import('./metrics.js');
-    const filters = {
-      month: req.query.month,
-    };
-    const metrics = await calculatePersonPerformance(req.params.id, filters, req.user);
-    res.json({ data: metrics });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function getTeamPerformance(req, res, next) {
-  try {
-    const { calculateTeamPerformance } = await import('./metrics.js');
-    const filters = {
-      month: req.query.month,
-      departmentId: req.query.departmentId,
-    };
-    const teamMetrics = await calculateTeamPerformance(filters, req.user);
-    res.json({ data: teamMetrics });
-  } catch (err) {
-    next(err);
-  }
-}
-
 export async function getPersonProfileHandler(req, res, next) {
   try {
     const profile = await peopleService.getPersonProfile(req.params.id, req.user);

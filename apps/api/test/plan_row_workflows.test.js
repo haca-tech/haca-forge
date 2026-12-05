@@ -175,16 +175,13 @@ describe('Row workflows', () => {
       }
     });
 
-    it('Tracker and the Project KPI page carry the workflow label', async () => {
+    it('Tracker carries the workflow label', async () => {
       const tracker = await request(app).get('/api/content-pieces').query({ month: MONTH }).set(as('admin'));
       const mine = tracker.body.data.filter((p) => String(p.planId?._id || p.planId) === String(planId));
       expect(Object.fromEntries(mine.map((p) => [p.topic, p.workflowLabel]))).toMatchObject({
         'WF Edit only reel': 'Reel · Edit only',
         'WF Design only carousel': 'Carousel Post · Design only',
       });
-      const kpi = await request(app).get(`/api/reports/projects/${rows.shootEdit.rowId}`).set(as('admin'));
-      expect(kpi.status).toBe(200);
-      expect(kpi.body.data.project.workflowLabel).toBe('Reel · Shoot + Edit');
     });
   });
 
