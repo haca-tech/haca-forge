@@ -4984,3 +4984,31 @@ One run on the pushed commit:
 - web **754/754** (88 files);
 - API **2210/2210** (141 files);
 - date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **173/173** each.
+
+## Dashboard v2 D1: the "right now" API (2026-12-05)
+A live dashboard API on the reports engine's rules (CURRENT_STATE section 3i), so its numbers match Reports. API only: no UI change, and the old dashboard (`dashboard.service.js`, `/api/dashboard*`) is untouched until D4. It fixes what the read-only review found in the old one: approved rows counted as done, overdue by publish date, skipped steps listed, trends on `updatedAt`, approvals not routed by calendar.
+
+- **Shared** (`packages/shared/src/reports.ts`, helpers only, no definition changed): `NOW_BOARD_STAGES`, `stepNowState`, `stuckAtText`, `nowOpenSteps`, `nowCounts`, `completedBetween`, `stepDueKey`, `isOpenStep`.
+- **API** (`apps/api/src/modules/reports/dashboardV2.service.js`, `dashboardV2.routes.js`, `dashboardV2.access.js`; mounted at `/api/dashboard/v2` before the old router, whose `/:role` would catch it):
+  - `GET /api/dashboard/v2?calendar=<key|all>` (analytics.team or report.view; the Executive 404): `rightNow` (due today, overdue now, waiting for approval with the oldest wait, blocked or paused, posting today; each with its `list` key), `attention` (this viewer's items, max 20 + total), `board` (open unlocked steps by stage, max 15 per stage + total), `comingUp` (next 3 IST days), `justCompleted` (today and yesterday, the engine's Completed rule), `atLimit` (a number).
+  - `GET /api/dashboard/v2/list?key=&calendar=`: the list behind one right-now figure (max 200 + total).
+  - `GET /api/dashboard/v2/me?calendar=` (a role that takes steps, or admin): the caller's step in progress, day counts, to do next (overdue → changes requested → due soonest, with start / start rework / submit), steps coming to them (the earlier step, its owner and due date), the last 5 decisions (rating with tags and feedback, or the change request's message; no average), and their week from the engine (`person=<self>`).
+- **Rules:** names only; no per-person totals or ranking; skipped steps ignored; IST days; delay reasons as in Reports; attention routed by calendar through the resolver, never your own work; read-only roles get the admin items (minus access requests) flagged `readOnly`; a worker only ever gets their own data.
+- **Queries:** the works in play (`WorkItem.distinct`), one `ContentPiece` query, then `loadEngineInput` as in Reports; attention adds one query per collection (requests, plans, pause requests, access requests, names); `atLimit` reuses `workloadByPerson`. Nothing per row or step.
+- **Allow-list:** the three routes are in `unguarded_routes.js` with their checks (`dashboardLeadership`, `dashboardSelf`); `unguarded_route_checks.test.js` spies the new module.
+
+### Tests
+`apps/api/test/dashboard_v2.test.js` (22, in the date run), on the shared report scenario plus its own rows:
+- engine consistency: `overdueNow` equals the engine's overdue steps over the same rows; the overdue list names exactly those steps; the skipped step appears nowhere (view and every list); `justCompleted` follows the Completed rule (an approved Design with its Post open is not done; a non-postable work counts on its final approval);
+- right-now counts, board by stage (locked steps left out), coming up;
+- routing: the Creative Manager gets SM reviews, never Ads; the Marketing Growth Manager only Ads; admin all; nobody their own; plan approvals, edit, move and pause requests per calendar (the pause note never shown);
+- each role's items: SM Manager (no owner, overdue, Post due tomorrow, own request sent back, no reviews), admin (plus access requests, names only), Viewer and Creative Head (admin's minus access requests, all `readOnly`); the 20-item cap;
+- HTTP: Executive 404 on `/dashboard/v2` and `/list`; 200 for the leadership roles; `atLimit` a number; no email or phone in any response; calendar filter; 400 on a bad calendar or key; `/me` 404 for roles that take no steps;
+- `/me`: to-do order and actions, the step in progress, coming to me names the earlier step and its owner, recent feedback (message, rating with tags and feedback, newest first, no average), my week equals the engine for `person=<self>`, another person's data never returned (a `person` parameter is ignored).
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **754/754** (88 files);
+- API **2232/2232** (142 files);
+- date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **195/195** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.

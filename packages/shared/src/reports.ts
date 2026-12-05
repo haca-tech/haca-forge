@@ -833,6 +833,138 @@ export function workTimeline(row: ReportRowInput, steps: ReportStepInput[], plan
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Right now (Dashboard v2, D1)
+// ─────────────────────────────────────────────────────────────────────────────
+// The live view on the same definitions as the reports: no period, every rule the engine's own
+// (step overdue, completion, waiting for approval, skipped steps ignored, IST days). Approved plan
+// rows only (the rows that have steps); an approved row is never "done" by itself.
+
+/** The board's stages, in this order. */
+export const NOW_BOARD_STAGES = ["Script", "Shoot", "Content", "Design", "Edit", "Post"] as const;
+
+export type StepNowState =
+  | "done"
+  | "blocked"
+  | "paused"
+  | "locked"
+  | "waiting_approval"
+  | "changes_requested"
+  | "in_progress"
+  | "not_started";
+
+/** A step's due day (IST, 'YYYY-MM-DD'), or null. */
+export const stepDueKey = (s: ReportStepInput): string | null => dueKeyOf(s);
+
+/** Live (not skipped) and not finished. */
+export const isOpenStep = (s: ReportStepInput): boolean => Boolean(s) && !s.isSkipped && !isDone(s);
+
+/** Where one step stands now, in the same order of precedence as stuckAt. */
+export function stepNowState(s: ReportStepInput): StepNowState {
+  if (isDone(s)) return "done";
+  if (s.blockedSince || s.status === "Blocked") return "blocked";
+  if (s.pauseState === "paused") return "paused";
+  if (s.isLocked) return "locked";
+  if (s.awaitingReview) return "waiting_approval";
+  if (s.status === "Feedback") return "changes_requested";
+  if (isStarted(s)) return "in_progress";
+  return "not_started";
+}
+
+/** A short line for where a work is stuck (stuckAt), for lists. */
+export function stuckAtText(st: StuckAt): string {
+  const overdue = (n: number) => (n > 0 ? `, ${dayWord(n)} overdue` : "");
+  switch (st.state) {
+    case "blocked":
+      return `${st.stageKey} blocked ${dayWord(st.days)}${st.reason ? `: ${st.reason}` : ""}`;
+    case "paused":
+      return `${st.stageKey} paused ${dayWord(st.days)}`;
+    case "locked":
+      return `${st.stageKey} waiting on an earlier step${overdue(st.days)}`;
+    case "waiting_approval":
+      return `${st.stageKey} waiting for approval ${dayWord(st.days)}${st.approverNames?.length ? ` (${st.approverNames.join(", ")})` : ""}`;
+    case "changes_requested":
+      return `${st.stageKey}: changes requested${overdue(st.days)}`;
+    case "in_progress_overdue":
+      return `${st.stageKey} ${dayWord(st.days)} overdue (in progress)${st.reason ? `: ${st.reason}` : ""}`;
+    default:
+      return `${st.stageKey} ${dayWord(st.days)} overdue (not started)${st.reason ? `: ${st.reason}` : ""}`;
+  }
+}
+
+/** One open step of an approved row, with its facts now. */
+export interface NowStep {
+  row: ReportRowInput;
+  step: ReportStepInput;
+  state: StepNowState;
+  due: string | null;
+  /** Days past its due day (the engine's step-overdue rule; 0 when not overdue). */
+  overdueDays: number;
+  /** Days waiting on a reviewer (null when not waiting). */
+  waitDays: number | null;
+}
+
+/** Every open (live, unfinished) step of the approved rows, locked ones included. */
+export function nowOpenSteps(rows: ReportRowInput[], steps: ReportStepInput[], now: DateLike = new Date()): NowStep[] {
+  const byRow = groupStepsByRow(steps);
+  const out: NowStep[] = [];
+  for (const row of rows || []) {
+    if (!isApprovedRow(row)) continue;
+    for (const s of liveSteps(byRow.get(row.id) || [])) {
+      if (isDone(s)) continue;
+      out.push({ row, step: s, state: stepNowState(s), due: dueKeyOf(s), overdueDays: stepOverdueDays(s, now), waitDays: approvalWaitDays(s, now) });
+    }
+  }
+  return out;
+}
+
+export interface NowCounts {
+  /** Open, unlocked steps due today (IST). */
+  dueToday: number;
+  /** Open steps past their due day: the engine's overdue steps. */
+  overdueNow: number;
+  waitingApproval: { count: number; oldestDays: number | null };
+  /** Open steps blocked or paused. */
+  blockedOrPaused: number;
+  /** Approved rows publishing today (IST); completed: by the engine's Completed rule. */
+  postingToday: { count: number; completed: number };
+}
+
+/** The "right now" counts over approved rows. */
+export function nowCounts(rows: ReportRowInput[], steps: ReportStepInput[], now: DateLike = new Date()): NowCounts {
+  const today = todayKey(now as Date);
+  const open = nowOpenSteps(rows, steps, now);
+  const waiting = open.filter((x) => x.state === "waiting_approval");
+  const byRow = groupStepsByRow(steps);
+  const posting = (rows || []).filter((r) => isApprovedRow(r) && dateKeyOf(r.postingDate) === today);
+  return {
+    dueToday: open.filter((x) => !x.step.isLocked && x.due === today).length,
+    overdueNow: open.filter((x) => x.overdueDays > 0).length,
+    waitingApproval: { count: waiting.length, oldestDays: waiting.length ? Math.max(...waiting.map((x) => x.waitDays ?? 0)) : null },
+    blockedOrPaused: open.filter((x) => x.state === "blocked" || x.state === "paused").length,
+    postingToday: { count: posting.length, completed: posting.filter((r) => completionOf(r, byRow.get(r.id) || []).completed).length },
+  };
+}
+
+/** Approved rows completed (the engine's Completed rule) on an IST day from `fromKey` to `toKey`. */
+export function completedBetween(
+  rows: ReportRowInput[],
+  steps: ReportStepInput[],
+  fromKey: string,
+  toKey: string,
+): Array<{ row: ReportRowInput; at: string; onTime: boolean }> {
+  const byRow = groupStepsByRow(steps);
+  const out: Array<{ row: ReportRowInput; at: string; onTime: boolean }> = [];
+  for (const row of rows || []) {
+    if (!isApprovedRow(row)) continue;
+    const done = completionOf(row, byRow.get(row.id) || []);
+    if (!done.completed || !done.at || done.at < fromKey || done.at > toKey) continue;
+    const publish = dateKeyOf(row.postingDate);
+    out.push({ row, at: done.at, onTime: !publish || done.at <= publish });
+  }
+  return out;
+}
+
 /** Today (IST) for callers that want the report's "now" day. */
 export const reportTodayKey = (now: DateLike = new Date()) => todayKey(now as Date);
 
