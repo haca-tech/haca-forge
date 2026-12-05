@@ -4968,3 +4968,19 @@ One run on the pushed commit:
 - web **753/753** (88 files);
 - API **2210/2210** (141 files);
 - date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **173/173** each.
+
+## Reports works table: the Post column (2026-12-05)
+- **Problem:** on /reports the Post column was squeezed to a few letters ("Pytho / n Webin / ar"), and a title pasted as a link ran one character per line down the row. Cause: the global `overflow-wrap: anywhere` (long words wrap everywhere) lets an auto-width table shrink a text column to almost nothing.
+- **Fix** (`reportKit.tsx`, works table only):
+  - the Post header and cell get a minimum width (200px, about 240px wide, at most 280px), so ordinary titles wrap between words;
+  - the title stops at 3 lines (`line-clamp-3`), with the full title on hover (`title`) and in the row's label;
+  - the phone cards cap the title at 3 lines the same way.
+- **Checked** in a browser on the local demo database (dropped afterwards): at 1440px the titles wrap by word and the Google Docs link stops at 3 lines with an ellipsis; at 360px the card does the same.
+- **Tests:** `ReportsOverviewPage.test.tsx` (+1): the column's minimum width, and the long link's 3-line cap, title and row label; the phone test checks the cap on cards.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **754/754** (88 files);
+- API **2210/2210** (141 files);
+- date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **173/173** each.

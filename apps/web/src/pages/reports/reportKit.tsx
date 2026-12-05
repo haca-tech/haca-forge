@@ -536,7 +536,7 @@ export function WorksTable({ ctx }: { ctx: ReportKitCtx }) {
                     data-testid="work-card"
                   >
                   <span className="flex items-start justify-between gap-2">
-                    <span className="block font-semibold text-ui-ink text-sm break-words min-w-0">{w.topic}</span>
+                    <span className="font-semibold text-ui-ink text-sm break-words min-w-0 line-clamp-3" title={w.topic}>{w.topic}</span>
                     <span className={`status-chip ${statusClass(BUCKET_TONE[w.bucket])} text-xs font-medium shrink-0`}>{w.bucketLabel}</span>
                   </span>
                   <span className="text-xs text-ui-muted mt-1 flex flex-wrap items-center gap-x-1.5">
@@ -560,7 +560,7 @@ export function WorksTable({ ctx }: { ctx: ReportKitCtx }) {
               <table className="ui-table w-full text-sm" data-testid="works-table">
                 <thead>
                   <tr className="text-left text-xs text-ui-muted">
-                    <th className="py-2 pr-3 font-medium">Post</th>
+                    <th className="py-2 pr-3 font-medium min-w-[200px]">Post</th>
                     <th className="py-2 px-3 font-medium">Type</th>
                     <th className="py-2 px-3 font-medium">Calendar</th>
                     <th className="py-2 px-3 font-medium">Publish date</th>
@@ -581,7 +581,14 @@ export function WorksTable({ ctx }: { ctx: ReportKitCtx }) {
                       onKeyDown={rowKeys(w.id)}
                       data-testid="work-row"
                     >
-                      <td className="py-2 pr-3 font-semibold text-ui-ink max-w-[260px] break-words">{w.topic}</td>
+                      {/* A real minimum width: the global overflow-wrap:anywhere would otherwise let the
+                          table squeeze this column to a few letters. Long titles (a pasted link)
+                          stop at 3 lines; the full title is on hover and in the row label. */}
+                      <td className="py-2 pr-3 font-semibold text-ui-ink min-w-[200px] w-[240px] max-w-[280px]">
+                        <span className="line-clamp-3 break-words" title={w.topic} data-testid="work-topic">
+                          {w.topic}
+                        </span>
+                      </td>
                       <td className="py-2 px-3 whitespace-nowrap">{w.contentType}</td>
                       <td className="py-2 px-3 whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5">

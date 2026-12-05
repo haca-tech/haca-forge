@@ -344,6 +344,24 @@ describe('Reports page: works table', () => {
     expect(first.className).toMatch(/focus-visible:outline/);
   });
 
+  it('the Post column keeps a real width; a long title (a pasted link) stops at 3 lines, full text on hover', async () => {
+    const LONG = 'https://docs.google.com/document/d/18UaIzIhDtnn1e0AI5ec967JXVm6TLARKJbP0_COVcVw/edit?tab=t.0';
+    respond = async () => ({ data: report({ works: { items: [work(1, { topic: 'Python Webinar announcement' }), work(2, { topic: LONG })], total: 2, page: 1, limit: 50 } }) });
+    open();
+    await ready();
+    const table = screen.getByTestId('works-table');
+    // Without a minimum width the global overflow-wrap:anywhere let the table squeeze the column
+    // to a few letters ("Pytho / n Webin / ar").
+    expect(within(table).getAllByRole('columnheader')[0].className).toMatch(/min-w-\[200px\]/);
+    const [first, second] = within(table).getAllByTestId('work-row');
+    expect(within(first).getAllByRole('cell')[0].className).toMatch(/min-w-\[200px\]/);
+    const topic = within(second).getByTestId('work-topic');
+    expect(topic).toHaveTextContent(LONG);
+    expect(topic).toHaveAttribute('title', LONG);
+    expect(topic.className).toMatch(/line-clamp-3/);
+    expect(second).toHaveAttribute('aria-label', `Open details: ${LONG}`);
+  });
+
   it('search (after typing stops), status filter and sort go to the API and the URL', async () => {
     open();
     await ready();
@@ -430,6 +448,9 @@ describe('Reports page: phone (360px)', () => {
     expect(cards[0]).toHaveTextContent('Reel 1');
     expect(cards[0]).toHaveTextContent('4 days overdue');
     expect(cards[0]).toHaveTextContent('Shoot · Ravi: blocked (3 days)');
+    // A long title stops at 3 lines on a card too; the full title is on hover.
+    const cardTopic = within(cards[0]).getByTitle('Reel 1');
+    expect(cardTopic.className).toMatch(/line-clamp-3/);
     expect(screen.getByTestId('by-calendar-sm').tagName).toBe('BUTTON');
     // Cards two across, then one column below 360px; the page itself never scrolls sideways.
     expect(screen.getByTestId('summary-cards').className).toMatch(/grid-cols-1 min-\[360px\]:grid-cols-2/);
