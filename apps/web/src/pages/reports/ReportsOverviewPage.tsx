@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Area, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { BarChart3, ChevronLeft, ChevronRight, RefreshCw, Search, X } from 'lucide-react';
 import {
@@ -15,9 +15,12 @@ import {
   type StuckAt,
 } from '@mmp/shared';
 import { apiFetch } from '../../lib/api';
-import { statusClass, type StatusTone } from '../../lib/statusTone';
+import { statusClass } from '../../lib/statusTone';
 import { useMediaQuery } from '../calendar/plan-grid/useMediaQuery';
 import { CHART_AXIS, CHART_COLORS } from './ReportViews';
+import { BUCKET_TONE, ReportWorkPanel } from './ReportWorkPanel';
+
+export { BUCKET_TONE };
 
 /**
  * Reports (R2): one page on the reports engine (GET /api/reports/v2). Every figure comes from the
@@ -93,16 +96,6 @@ export function reportV2Query(f: ReportV2Filters): string {
   return q.toString();
 }
 
-/** Each status bucket in the shared status colours (index.css tones; the donut uses the same dots). */
-export const BUCKET_TONE: Record<ReportStatusBucket, StatusTone> = {
-  completed_on_time: 'approved',
-  completed_late: 'changes',
-  overdue: 'blocked',
-  waiting_approval: 'waiting',
-  in_progress: 'in-progress',
-  not_started: 'not-started',
-  awaiting_plan_approval: 'locked',
-};
 const BUCKET_FILL: Record<ReportStatusBucket, string> = {
   completed_on_time: '#4f9a73',
   completed_late: '#8b2d2a',
@@ -230,6 +223,36 @@ export const ReportsOverviewPage: React.FC = () => {
   const filters = readReportV2Filters(params);
   const query = reportV2Query(filters);
   const narrow = useMediaQuery('(max-width: 767px)');
+  const navigate = useNavigate();
+  const workId = params.get('work');
+  // Opening a work pushes ?work= (so Back closes the panel); closing goes back when we pushed it,
+  // else (a shared link) just removes the parameter.
+  const openedHere = useRef(false);
+  const openWork = (id: string) => {
+    const next = new URLSearchParams(params);
+    next.set('work', id);
+    openedHere.current = true;
+    setParams(next);
+  };
+  const closeWork = () => {
+    if (openedHere.current) {
+      openedHere.current = false;
+      navigate(-1);
+      return;
+    }
+    const next = new URLSearchParams(params);
+    next.delete('work');
+    setParams(next, { replace: true });
+  };
+  useEffect(() => {
+    if (!workId) openedHere.current = false;
+  }, [workId]);
+  const rowKeys = (id: string) => (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openWork(id);
+    }
+  };
 
   const [loaded, setLoaded] = useState<{ query: string; data: ReportV2Data } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -662,23 +685,31 @@ export const ReportsOverviewPage: React.FC = () => {
               ) : narrow ? (
                 <ul className="space-y-2" data-testid="works-cards">
                   {data.works.items.map((w) => (
-                    <li key={w.id} className="rounded-2xl border border-ui-line p-3 min-w-0" data-testid="work-card">
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="font-semibold text-ui-ink text-sm break-words min-w-0">{w.topic}</p>
+                    <li key={w.id} className="min-w-0">
+                      <button
+                        type="button"
+                        className="w-full text-left rounded-2xl border border-ui-line p-3 min-w-0 min-h-[44px] hover:bg-ui-ink/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:outline-ui-ink"
+                        onClick={() => openWork(w.id)}
+                        aria-label={`Open details: ${w.topic}`}
+                        data-testid="work-card"
+                      >
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="block font-semibold text-ui-ink text-sm break-words min-w-0">{w.topic}</span>
                         <span className={`status-chip ${statusClass(BUCKET_TONE[w.bucket])} text-xs font-medium shrink-0`}>{w.bucketLabel}</span>
-                      </div>
-                      <p className="text-xs text-ui-muted mt-1 flex flex-wrap items-center gap-x-1.5">
+                      </span>
+                      <span className="text-xs text-ui-muted mt-1 flex flex-wrap items-center gap-x-1.5">
                         <span className={`cal-dot cal-${w.calendar}`} />
                         {w.calendarName} · {w.contentType} · {w.publishDate ? formatShortDate(w.publishDate) : 'No date'}
-                      </p>
-                      <p className="text-xs text-ui-text mt-1 break-words">{currentText(w)}</p>
+                      </span>
+                      <span className="block text-xs text-ui-text mt-1 break-words">{currentText(w)}</span>
                       {(delayText(w) !== '—' || w.rootCause) && (
-                        <p className="text-xs mt-1 break-words">
+                        <span className="block text-xs mt-1 break-words">
                           {delayText(w) !== '—' && <span className="font-semibold text-ui-ink">{delayText(w)}</span>}
                           {delayText(w) !== '—' && w.rootCause && <span className="text-ui-muted"> · </span>}
                           {w.rootCause && <span className="text-ui-muted">{w.rootCause}</span>}
-                        </p>
+                        </span>
                       )}
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -699,7 +730,15 @@ export const ReportsOverviewPage: React.FC = () => {
                     </thead>
                     <tbody>
                       {data.works.items.map((w) => (
-                        <tr key={w.id} className="align-top" data-testid="work-row">
+                        <tr
+                          key={w.id}
+                          className="align-top cursor-pointer hover:bg-ui-ink/[0.04] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ui-ink"
+                          tabIndex={0}
+                          aria-label={`Open details: ${w.topic}`}
+                          onClick={() => openWork(w.id)}
+                          onKeyDown={rowKeys(w.id)}
+                          data-testid="work-row"
+                        >
                           <td className="py-2 pr-3 font-semibold text-ui-ink max-w-[260px] break-words">{w.topic}</td>
                           <td className="py-2 px-3 whitespace-nowrap">{w.contentType}</td>
                           <td className="py-2 px-3 whitespace-nowrap">
@@ -754,6 +793,7 @@ export const ReportsOverviewPage: React.FC = () => {
         {filterBar}
         {body}
       </div>
+      {workId && <ReportWorkPanel workId={workId} onClose={closeWork} />}
     </div>
   );
 };

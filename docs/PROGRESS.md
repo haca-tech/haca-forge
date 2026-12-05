@@ -4697,3 +4697,78 @@ One run on the pushed commit:
 - web **707/707** (85 files);
 - API **2207/2207** (139 files);
 - date tests (`npm run test:dates`, 7 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **150/150** each.
+
+---
+
+## Reports work detail R3: the work panel (2026-12-05)
+
+A click on a work in the Reports table (or its phone card) opens a side panel built from `GET /api/reports/v2/works/:id` (R1). It shows where the work is stuck, why, who caused the delay, and the root cause. No engine, definition or API change.
+
+### Findings (Step 1)
+- **The response** (`workTimeline`, `packages/shared/src/reports.ts:753-833`):
+  - `work` (the table row; null for draft rows);
+  - `steps[]` in pipeline order, skipped ones included. Each step carries:
+    - the dates;
+    - `daysLate` and `daysOverdue`;
+    - `delayReason`;
+    - `approvalWait{days, approverName, approverNames, waiting}`;
+    - a ready-made `causedBy` text;
+    - `blocker` and `pause`.
+  - `stuckAt`, `rootCause{kind, …, delayReason, text}` and `plan`.
+  - Approvers come as names only, with no role. The brief's "(Creative Manager: name)" would need an API change, so the panel shows names.
+- **Drawer:** `PersonWorkHistoryDrawer` (`.ui-scrim` + `.ui-drawer`) and `lib/useDialogFocus` (focus in, Esc, Tab trap, focus return), reused.
+- **"Open work":**
+  - `/work/:id` takes a step id and has no route guard.
+  - `GET /api/work/:id` accepts `work.request`, `work.update.own` or `work.view_all`, with no further scope check. Every role with `report.view` holds one of them today.
+- **Flaky timer:** `WorkerProfilePage.tsx:543` (and the same call at :565) closed the edit dialog with an uncleared 500 ms `setTimeout`. It fired after the test environment was torn down: the "1 error" in an R2 pre-commit run.
+
+### What changed
+- **Rows:**
+  - Table rows are focusable (Enter or Space opens), with hover and focus styles. Phone cards are buttons with 44px targets.
+  - Opening pushes `?work=<contentPieceId>`; X, Esc and browser Back close it, and a shared link opens it directly.
+- **Panel** (`apps/web/src/pages/reports/ReportWorkPanel.tsx`), built from the API only:
+  - Header: topic, type, calendar, publish date, status badge in the table colours.
+  - Status line, for example:
+    - "Overdue 2 days — stuck at Edit (Anu, in progress)";
+    - "Waiting 3 days for approval of Design (names)";
+    - "Changes requested at …", "Blocked 3 days at … : reason", "Paused …";
+    - "Completed on time", "Completed 1 day late".
+  - Root-cause box: the engine's text plus the delay-reason note; absent when nothing was late.
+  - Step timeline, per step:
+    - state icon and badge, owner, due date;
+    - reached, started, submitted, resubmitted, approved or posted dates;
+    - a days-late or days-overdue badge;
+    - delay reason and note, the "Caused by …" line, approval wait with the approver, blocker or pause;
+    - skipped steps greyed "Skipped", locked steps "Locked".
+    - A step waiting by its latest version shows "Waiting for approval" even when its raw status is still Feedback.
+  - "Open work" goes to `/work/<stuck step, else last live step>` for users with those permissions.
+  - States: skeleton, error with retry, 404 "This work isn't available".
+  - Phone: full-screen sheet below 640px.
+  - Names only.
+- `BUCKET_TONE` (status colours) moved into the panel module and is re-exported by the page.
+- `WorkerProfilePage.tsx`: the two dialog-close timers are kept in a ref and cleared on unmount (no behaviour change).
+
+### Tests
+- Web `ReportWorkPanel.test.tsx` (19), mocked API:
+  - opening by click, Enter and Space sets `?work=`; X, Esc and Back close; a direct link opens; closing keeps the filters;
+  - the header;
+  - every status-line variant;
+  - the late-writer chain ("Caused by" on Shoot, Edit and Post; reason and note on Script);
+  - root cause from an approval wait; a step waiting now (raw Feedback) with its approvers; late plan approval; no delay (no box);
+  - Skipped and Locked steps; blocker and pause;
+  - "Open work" per permission and target step;
+  - names only; loading, error with retry, and 404;
+  - 360px (card button, full-screen sheet, 44px controls).
+- Web `ReportsOverviewPage.test.tsx`: the R2 "a row does nothing yet" check is replaced by the row's focus and hover styles.
+- `EditProfileSave.test.tsx`: 20 consecutive runs, all clean (3/3 each, no unhandled errors).
+- Screenshots:
+  - Taken from a local demo database with the scenario, dropped afterwards. Production was never used.
+  - Panels: late writer (Founder story reel), waiting for approval (Workshop poster, Ads), on time (Newsletter copy), each on desktop and at 360px.
+  - At 360px the panel is 360 wide, nothing scrolls sideways, and no control is under 44px.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **726/726** (86 files);
+- API **2207/2207** (139 files);
+- date tests (`npm run test:dates`, 7 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **150/150** each.

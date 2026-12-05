@@ -337,10 +337,11 @@ describe('Reports page: works table', () => {
     expect(cells[6]).toBe('4 days overdue');
     expect(cells[7]).toBe('Script approved 3 days late (Asha): Technical issue');
     expect(within(second).getAllByRole('cell').map((c) => c.textContent).slice(4)).toEqual([expect.stringMatching(/^Done 3 Dec/), 'Completed late', '1 day late', '—']);
-    // A row does nothing yet (the detail panel is R3): no link, no button, no pointer.
-    expect(within(first).queryByRole('link')).toBeNull();
-    expect(within(first).queryByRole('button')).toBeNull();
-    expect(first.className).not.toMatch(/cursor-pointer|hover:/);
+    // A row opens the work detail panel (R3): focusable, with hover and focus styles.
+    expect(first).toHaveAttribute('tabindex', '0');
+    expect(first).toHaveAttribute('aria-label', 'Open details: Reel 1');
+    expect(first.className).toMatch(/cursor-pointer/);
+    expect(first.className).toMatch(/focus-visible:outline/);
   });
 
   it('search (after typing stops), status filter and sort go to the API and the URL', async () => {

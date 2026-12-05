@@ -104,6 +104,11 @@ export const WorkerProfilePage: React.FC = () => {
   const reassignDialogRef = useRef<HTMLDivElement>(null);
   const editOpsDialogRef = useRef<HTMLDivElement>(null);
   const editProfileDialogRef = useRef<HTMLDivElement>(null);
+  // The edit dialog closes a moment after a save; the timer is cleared if the page unmounts first.
+  const closeEditTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (closeEditTimer.current) clearTimeout(closeEditTimer.current);
+  }, []);
   useDialogFocus(reassignDialogRef, showReassignModal, () => setShowReassignModal(false));
   useDialogFocus(editOpsDialogRef, showEditModal, () => setShowEditModal(false));
   useDialogFocus(editProfileDialogRef, showEditProfileModal, () => setShowEditProfileModal(false));
@@ -540,7 +545,7 @@ export const WorkerProfilePage: React.FC = () => {
 
         setProfileSuccess('Profile updated successfully!');
         await fetchBaseProfile();
-        setTimeout(() => setShowEditProfileModal(false), 500);
+        closeEditTimer.current = setTimeout(() => setShowEditProfileModal(false), 500);
       } else if (isAdmin) {
         const payload: any = {
           name: profileForm.name.trim(),
@@ -562,7 +567,7 @@ export const WorkerProfilePage: React.FC = () => {
 
         setProfileSuccess('Profile updated successfully!');
         await fetchBaseProfile();
-        setTimeout(() => setShowEditProfileModal(false), 500);
+        closeEditTimer.current = setTimeout(() => setShowEditProfileModal(false), 500);
       }
     } catch (err: any) {
       // A validation error names the field ("WhatsApp number must be a valid format …"), not just
