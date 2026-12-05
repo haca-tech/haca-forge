@@ -4874,6 +4874,7 @@ Download PDF (the browser's print, no new library) and Export CSV on `/reports` 
 - Web `ReportPrintRoutes.test.tsx` (5): the new routes call the export; `/reports/legacy/print` and `/team/:id/report/legacy` still load the old pages; an Executive cannot open a profile print.
 - `ProfileReportTab.test.tsx` (+3): the profile buttons with `team.profile.report`, none for an Executive on their own profile, the old Overview buttons gone. The R4 check of the Overview download row now asserts it is gone.
 - `Phase7dReports` and `Phase8ProfileKpis`: the legacy links point to `/reports/legacy/print` and `/team/:id/report/legacy`.
+- `e2e_permission_matrix`: `GET /api/reports/v2/export` added to the named allow-list (`test/fixtures/unguarded_routes.js`), checked by `reportAccess` like the other two v2 routes.
 - Samples:
   - Run on a local demo database (dropped afterwards), with the API started without the scheduler, the console email driver, and no baseline users.
   - PDFs saved from the print views with Chrome's print: Weekly · SM Calendar (6 planned, 3 completed, 2 pending, 0 late or overdue now, the same as the screen; the late Founder story reel explained step by step), and the writer's profile (November).

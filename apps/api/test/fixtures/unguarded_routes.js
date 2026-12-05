@@ -76,6 +76,7 @@ export const ALLOW_UNGUARDED = {
   'GET /api/reports/projects/:id': { check: 'modules/reports/live.controller.js#projectKpiHandler', reason: PROJECT_KPI },
   'GET /api/reports/v2': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
   'GET /api/reports/v2/works/:id': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
+  'GET /api/reports/v2/export': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
   'PATCH /api/clips/:id': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
   'POST /api/clips/:id/replace': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
   'DELETE /api/clips/:id': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
