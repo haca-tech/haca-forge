@@ -3,6 +3,7 @@ import { authenticate } from '../../middleware/auth.js';
 import { reportAccess } from './v2.access.js';
 import { exportV2, reportV2, workDetailV2 } from './v2.service.js';
 import { attachmentHeader, reportCsv, reportFileName } from './v2.csv.js';
+import { hasPermission } from '../../lib/roleAccess.js';
 
 /**
  * Reports engine (R1): one set of definitions (@mmp/shared reports.ts) for every report. New
@@ -22,9 +23,15 @@ router.get('/', reportAccess, async (req, res, next) => {
 });
 
 // Export (R5): the same report with every work and, for each late or overdue work, its timeline.
-// format=json (the print views) or csv (one row per work). Same access as the report.
+// format=json (the print views) or csv (one row per work). Same access as the report, and one
+// person's report (person other than all) also needs team.profile.report (403 otherwise). The
+// Executive's own report (self mode) is unchanged.
 router.get('/export', reportAccess, async (req, res, next) => {
   try {
+    const person = req.query.person === undefined || req.query.person === '' ? 'all' : String(req.query.person);
+    if (req.reportAccess.mode === 'full' && person !== 'all' && !hasPermission(req.user, 'team.profile.report')) {
+      return res.status(403).json({ error: { code: 'FORBIDDEN', message: "You do not have the required permission (team.profile.report) to download one person's report." } });
+    }
     const format = req.query.format === undefined || req.query.format === '' ? 'json' : String(req.query.format);
     if (format !== 'json' && format !== 'csv') {
       return res.status(400).json({ error: { code: 'INVALID_PARAMS', message: 'format must be json or csv.', details: { field: 'format' } } });

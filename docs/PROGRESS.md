@@ -4920,7 +4920,7 @@ Removes the report code nothing used any more once R1–R5 were in. No behaviour
 - `/team/:id/report/legacy` → `/team/:id/report`.
 
 ### Note on `team.profile.report`
-With `/api/team/:id/report` gone, the API checks `team.profile.report` only as the profile's `canDownload` (which shows the Download PDF / Export CSV buttons). The files come from `/api/reports/v2/export` (report.view, or an Executive for themself), as since R5. Unchanged by R6.
+With `/api/team/:id/report` gone, the API checked `team.profile.report` only as the profile's `canDownload`; the export itself took `report.view`. Closed by the export permission fix below.
 
 ### Tests
 - New API `r6_old_report_routes.test.js` (3): all ten old routes answer 404 for the admin, a lead and the person; `/api/reports/v2`, the export, the Dashboard and `/kpis` still answer (also the person's own); `report.configure` is in no role.
@@ -4945,3 +4945,26 @@ One run on the pushed commit:
 - **R4 profile** (`5cfc0b5`): the profile Report tab is the same report with the person fixed, plus the person-only quality block; replaces the Performance tab.
 - **R5 downloads** (`86be26c`, `d4b24f4`): `GET /api/reports/v2/export` (json for the A4 print views, csv), Download PDF and Export CSV on /reports and the profile.
 - **R6 cleanup**: the old reports, their pages and `report.configure` removed; old addresses redirect; no data deleted.
+
+## Reports export permission fix (2026-12-05)
+One person's report download now needs `team.profile.report`, on the API and on screen.
+
+- **API** (`v2.routes.js`): `GET /api/reports/v2/export` with `person` other than `all` and no `team.profile.report` → **403** `FORBIDDEN` (json and csv). `person=all` keeps `report.view`. The Executive's own export (`person=<self>`, self mode) is unchanged, and other people's are still 404. The report on screen (`GET /api/reports/v2?person=…`) is unchanged. Today this refuses the SM Manager and the Viewer (they hold `report.view` but not `team.profile.report`).
+- **Web**:
+  - `/reports` hides Download PDF and Export CSV while a person is selected and the user lacks `team.profile.report` (`reportKit.tsx`; everyone's report keeps them).
+  - The print view (`ReportPrintView.tsx`, both `/reports/print` and `/team/:id/report`) shows "Not available" instead of asking the export, and also on a 403.
+
+### Tests
+- API `reports_v2_export.test.js` (+1, in the date run): SM Manager and Viewer get 403 for another person and for themselves (json and csv) and still 200 for everyone and for the on-screen report; the Creative Manager gets 200 for one person (json and csv). The Executive test (own 200, everyone/another 404) is unchanged.
+- Web `ReportPrintView.test.tsx` (+6):
+  - /reports with a person: no buttons for SM Manager, Viewer and Executive; the Creative Manager keeps them;
+  - with everyone: SM Manager and Viewer keep the buttons;
+  - print view of one person: "Not available" with no export request for SM Manager, Viewer and Executive (both print routes); everyone still prints for SM Manager; one person prints for the Creative Manager; a 403 from the export shows "Not available".
+- `unguarded_routes.js`: the export's reason names the rule.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **753/753** (88 files);
+- API **2210/2210** (141 files);
+- date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **173/173** each.

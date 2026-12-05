@@ -123,12 +123,29 @@ describe(`Reports export API (TZ=${process.env.TZ || 'unset'})`, () => {
   });
 
   describe('access and privacy', () => {
-    it('report.view roles: any calendar and person', async () => {
+    it('report.view roles: everyone (person=all), any calendar', async () => {
       for (const who of ['viewer', 'lead', 'sm', 'admin']) {
         expect((await get(who, `/api/reports/v2/export?${month()}`)).status, who).toBe(200);
+        expect((await get(who, `/api/reports/v2/export?${month('&person=all&calendar=sm')}&format=csv`)).status, who).toBe(200);
       }
     });
-    it('executive: only person=self; everyone, another person or no person → 404 (json and csv)', async () => {
+    it("one person's report also needs team.profile.report: SM Manager and Viewer 403, Creative Manager 200 (json and csv)", async () => {
+      for (const who of ['sm', 'viewer']) {
+        for (const target of [S.P.writer._id, S.P[who]._id]) {
+          for (const fmt of ['json', 'csv']) {
+            const res = await get(who, `/api/reports/v2/export?${month(`&person=${target}`)}&format=${fmt}`);
+            expect([who, fmt, res.status], `${who} ${fmt}`).toEqual([who, fmt, 403]);
+            expect(res.body.error?.code).toBe('FORBIDDEN');
+          }
+        }
+        // The report on screen is unchanged: report.view still opens one person's report.
+        expect((await get(who, `/api/reports/v2?${month(`&person=${S.P.writer._id}`)}`)).status, who).toBe(200);
+      }
+      for (const fmt of ['json', 'csv']) {
+        expect((await get('lead', `/api/reports/v2/export?${month(`&person=${S.P.writer._id}`)}&format=${fmt}`)).status, fmt).toBe(200);
+      }
+    });
+    it('executive (no team.profile.report, unchanged): only person=self; everyone, another person or no person → 404 (json and csv)', async () => {
       expect((await get('writer', `/api/reports/v2/export?${month(`&person=${S.P.writer._id}`)}`)).status).toBe(200);
       expect((await get('writer', `/api/reports/v2/export?${month(`&person=${S.P.writer._id}`)}&format=csv`)).status).toBe(200);
       for (const extra of ['', '&person=all', `&person=${S.P.video._id}`]) {

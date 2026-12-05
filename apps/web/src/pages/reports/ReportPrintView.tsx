@@ -5,6 +5,7 @@ import { formatShortDate, type ReportTimelineStep, type RootCause, type StuckAt 
 import { apiFetch } from '../../lib/api';
 import { statusClass } from '../../lib/statusTone';
 import { useAuth } from '../../context/AuthContext';
+import { useAccess } from '../../lib/access';
 import { NotFoundState } from '../../components/RoleBoundary';
 import { DataLoader } from '../../components/DataLoader';
 import { CHART_AXIS, CHART_COLORS } from './chartTheme';
@@ -62,6 +63,9 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
   const { user } = useAuth();
   const filters = personId ? { ...readReportV2Filters(params), person: personId } : readReportV2Filters(params);
   const query = reportExportQuery(filters);
+  const access = useAccess();
+  // One person's report needs team.profile.report; without it there is nothing to ask for.
+  const blocked = filters.person !== 'all' && !access.can('team.profile.report');
   const [data, setData] = useState<ReportExportData | null>(null);
   const [failure, setFailure] = useState<{ status: number; message: string } | null>(null);
   const [ready, setReady] = useState(false);
@@ -74,6 +78,7 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
     setData(null);
     setFailure(null);
     setReady(false);
+    if (blocked) return;
     apiFetch<{ data: ReportExportData }>(`/api/reports/v2/export?${query}&format=json`)
       .then((res) => {
         if (!res?.data?.summary || !res.data.period) throw Object.assign(new Error('The report came back incomplete'), { statusCode: 0 });
@@ -85,7 +90,7 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
     return () => {
       alive = false;
     };
-  }, [query]);
+  }, [query, blocked]);
 
   const donut = data ? data.statusBreakdown.filter((b) => b.count > 0) : [];
   const charts = data ? (data.trend.length ? 1 : 0) + (donut.length ? 1 : 0) : 0;
@@ -120,6 +125,14 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
     return () => clearTimeout(t);
   }, [ready, params]);
 
+  if (blocked || failure?.status === 403) {
+    return (
+      <div className="max-w-xl mx-auto my-16 p-8 text-sm text-black" role="alert" data-testid="print-not-available">
+        <p className="font-semibold">Not available</p>
+        <p className="mt-1">Downloading one person's report needs the profile report permission.</p>
+      </div>
+    );
+  }
   if (failure?.status === 404) return <NotFoundState />;
   if (failure) {
     return (

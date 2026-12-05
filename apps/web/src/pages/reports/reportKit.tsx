@@ -16,6 +16,7 @@ import {
   type StuckAt,
 } from '@mmp/shared';
 import { apiDownload, apiFetch } from '../../lib/api';
+import { useAccess } from '../../lib/access';
 import { statusClass } from '../../lib/statusTone';
 import { useMediaQuery } from '../calendar/plan-grid/useMediaQuery';
 import { CHART_AXIS, CHART_COLORS } from './chartTheme';
@@ -707,6 +708,10 @@ export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: ren
   const query = reportV2Query(filters);
   const narrow = useMediaQuery('(max-width: 767px)');
   const navigate = useNavigate();
+  const access = useAccess();
+  // One person's report downloads need team.profile.report (the export answers 403 otherwise);
+  // everyone's report keeps report.view. The profile passes downloads only when it allows them.
+  const showDownloads = !!downloads && (!!fixedPerson || filters.person === 'all' || access.can('team.profile.report'));
   const workId = params.get('work');
   // Opening a work pushes ?work= (so Back closes the panel); closing goes back when we pushed it,
   // else (a shared link) just removes the parameter.
@@ -839,7 +844,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: ren
             {periodMeta.current}
           </button>
         )}
-        {downloads && <ReportDownloads printPath={downloads.printPath} filters={filters} data={data} withPerson={!fixedPerson} />}
+        {showDownloads && downloads && <ReportDownloads printPath={downloads.printPath} filters={filters} data={data} withPerson={!fixedPerson} />}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="text-[13px] font-medium text-ui-muted space-y-1 min-w-0">

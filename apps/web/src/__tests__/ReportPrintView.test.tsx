@@ -291,3 +291,78 @@ describe('/reports: Download PDF and Export CSV', () => {
     expect(downloads[0][1]).toBe('HACA-Report-Week 49 2026 30 Nov to 6 Dec-SM Calendar-Everyone.csv');
   });
 });
+
+describe("one person's downloads need team.profile.report", () => {
+  const as = (role: string) => {
+    viewer = { _id: `${role}-1`, name: role, role, status: 'active' };
+  };
+  const PERSON = '/reports?period=month&date=2026-11-15&calendar=sm&person=p-asha';
+
+  it('/reports with a person selected: SM Manager and Viewer get no Download PDF / Export CSV', async () => {
+    for (const role of ['sm_manager', 'viewer']) {
+      as(role);
+      openPrint(PERSON);
+      await screen.findByTestId('summary-cards');
+      expect(screen.queryByTestId('report-downloads'), role).toBeNull();
+      cleanup();
+    }
+  });
+
+  it('/reports with everyone: SM Manager and Viewer keep the buttons (report.view)', async () => {
+    for (const role of ['sm_manager', 'viewer']) {
+      as(role);
+      openPrint('/reports?period=month&date=2026-11-15&calendar=sm');
+      await screen.findByTestId('summary-cards');
+      expect(screen.getByTestId('report-download-pdf'), role).toBeInTheDocument();
+      expect(screen.getByTestId('report-export-csv'), role).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it('/reports with a person selected: the Creative Manager keeps the buttons; an Executive gets none', async () => {
+    as('creative_lead');
+    openPrint(PERSON);
+    await screen.findByTestId('summary-cards');
+    expect(screen.getByTestId('report-download-pdf')).toHaveAttribute('href', '/reports/print?period=month&date=2026-11-15&calendar=sm&person=p-asha');
+    cleanup();
+    as('executive');
+    openPrint(PERSON);
+    await screen.findByTestId('summary-cards');
+    expect(screen.queryByTestId('report-downloads')).toBeNull();
+  });
+
+  it('print view of one person: "Not available" for SM Manager, Viewer and Executive, with no export request', async () => {
+    for (const role of ['sm_manager', 'viewer', 'executive']) {
+      as(role);
+      calls.length = 0;
+      openPrint('/reports/print?period=month&date=2026-11-15&calendar=sm&person=p-asha&autoprint=0');
+      expect(await screen.findByTestId('print-not-available'), role).toHaveTextContent('Not available');
+      expect(exportCalls(), role).toEqual([]);
+      cleanup();
+      openPrint('/team/p-asha/report?autoprint=0');
+      expect(await screen.findByTestId('print-not-available'), role).toBeInTheDocument();
+      expect(exportCalls(), role).toEqual([]);
+      cleanup();
+    }
+    expect(printSpy).not.toHaveBeenCalled();
+  });
+
+  it('print view: everyone still prints for SM Manager; one person prints for the Creative Manager', async () => {
+    as('sm_manager');
+    openPrint('/reports/print?period=week&date=2026-12-02&calendar=sm&person=all&autoprint=0');
+    expect(await screen.findByTestId('report-print-view')).toBeInTheDocument();
+    cleanup();
+    as('creative_lead');
+    openPrint('/reports/print?period=week&date=2026-12-02&calendar=sm&person=p-asha&autoprint=0');
+    expect(await screen.findByTestId('report-print-view')).toBeInTheDocument();
+    expect(new URLSearchParams(exportCalls().at(-1)!.split('?')[1]).get('person')).toBe('p-asha');
+  });
+
+  it('a 403 from the export shows "Not available"', async () => {
+    respond = async () => {
+      throw Object.assign(new Error('Forbidden'), { statusCode: 403 });
+    };
+    openPrint('/reports/print?period=week&date=2026-12-02&calendar=sm&person=p-asha&autoprint=0');
+    expect(await screen.findByTestId('print-not-available')).toHaveTextContent('Not available');
+  });
+});

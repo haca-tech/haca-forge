@@ -72,7 +72,7 @@ export const ALLOW_UNGUARDED = {
   'GET /api/content-pieces/:id': { check: 'modules/calendar/contentPiece.read.js#getContentPieceForViewer', reason: CONTENT_PIECE },
   'GET /api/reports/v2': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
   'GET /api/reports/v2/works/:id': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
-  'GET /api/reports/v2/export': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
+  'GET /api/reports/v2/export': { check: 'modules/reports/v2.access.js#reportAccess', reason: `${REPORTS_V2} One person's export (person other than all) also needs team.profile.report (403), except an own-scope role's own.` },
   'PATCH /api/clips/:id': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
   'POST /api/clips/:id/replace': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
   'DELETE /api/clips/:id': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
