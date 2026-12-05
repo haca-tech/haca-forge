@@ -95,7 +95,7 @@ describe('Reports page', () => {
     open('/reports?report=overdue&month=2026-11&calendar=sm&stepType=Design');
     await screen.findByTestId('table-open-overdue');
     expect(calls[0]).toBe('/api/reports/overdue?month=2026-11&calendar=sm&stepType=Design');
-    expect(screen.getByTestId('report-print')).toHaveAttribute('href', '/reports/print?report=overdue&month=2026-11&calendar=sm&stepType=Design');
+    expect(screen.getByTestId('report-print')).toHaveAttribute('href', '/reports/legacy/print?report=overdue&month=2026-11&calendar=sm&stepType=Design');
   });
 
   it('a CSV export has the same figures as the table on screen', async () => {

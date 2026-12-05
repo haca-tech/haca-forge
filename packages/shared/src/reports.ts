@@ -835,3 +835,30 @@ export function workTimeline(row: ReportRowInput, steps: ReportStepInput[], plan
 
 /** Today (IST) for callers that want the report's "now" day. */
 export const reportTodayKey = (now: DateLike = new Date()) => todayKey(now as Date);
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Export (R5)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The most works one export (PDF or CSV) may hold; above it the filters must be narrowed. */
+export const REPORT_EXPORT_MAX_WORKS = 5000;
+
+/** Keeps letters (any script), digits, spaces, dots, underscores and hyphens; collapses spaces. */
+export function reportFileNamePart(value: string): string {
+  return String(value ?? "")
+    .replace(/[^\p{L}\p{M}\p{N} ._-]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * The export file name: HACA-Report-<period label>-<calendar>-<person>.<ext>, e.g.
+ * "HACA-Report-Week 49 2026 30 Nov to 6 Dec-SM Calendar-Everyone.csv".
+ */
+export function reportExportFileName(
+  parts: { periodLabel: string; calendarName: string; personName?: string | null },
+  ext: "csv" | "pdf" = "csv",
+): string {
+  const segs = [parts.periodLabel, parts.calendarName, parts.personName || "Everyone"].map((p) => reportFileNamePart(p) || "Report");
+  return `HACA-Report-${segs.join("-")}.${ext}`;
+}

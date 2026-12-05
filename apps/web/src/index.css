@@ -1055,6 +1055,91 @@ input[type='range'].ui-range::-webkit-slider-runnable-track {
   }
 }
 
+/* R5: the reports engine print view (A4 portrait). */
+.report-print-v2 {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.report-print-v2 .glass-card {
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.report-print-v2 .print-table {
+  border-collapse: collapse;
+}
+.report-print-v2 .print-table th,
+.report-print-v2 .print-table td {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.15);
+  padding: 4px 5px;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+.report-print-v2 .print-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.report-print-v2 .print-works {
+  table-layout: fixed;
+}
+.report-print-v2 .print-works td {
+  overflow-wrap: break-word;
+}
+.report-print-v2 .print-chip {
+  display: inline-block;
+  background: var(--st-bg);
+  color: var(--st-fg);
+  border: 1px var(--st-border-style, solid) var(--st-border);
+  border-radius: 9999px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+.report-print-v2 .print-table th {
+  font-weight: 600;
+}
+.report-print-v2 .print-table thead {
+  display: table-header-group;
+}
+.report-print-v2 .print-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+  .report-print-v2 {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .report-print-v2 .print-break-before {
+    break-before: page;
+    page-break-before: always;
+  }
+  .report-print-v2 .print-table tr,
+  .report-print-v2 .print-keep,
+  .report-print-v2 [data-print-chart],
+  .report-print-v2 .print-detail li,
+  .report-print-v2 .glass-card {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .report-print-v2 .print-section h2 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}
+
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Signed-out screens (sign in, request access, reset password): the app's light

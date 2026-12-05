@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Area, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Printer, Search, X } from 'lucide-react';
 import {
   CALENDAR_LIST,
   REPORT_STATUS_BUCKETS,
   REPORT_STATUS_LABELS,
   formatShortDate,
+  reportExportFileName,
   todayKey,
   type ReportPeriod,
   type ReportResult,
@@ -14,7 +15,7 @@ import {
   type ReportWork,
   type StuckAt,
 } from '@mmp/shared';
-import { apiFetch } from '../../lib/api';
+import { apiDownload, apiFetch } from '../../lib/api';
 import { statusClass } from '../../lib/statusTone';
 import { useMediaQuery } from '../calendar/plan-grid/useMediaQuery';
 import { CHART_AXIS, CHART_COLORS } from './ReportViews';
@@ -90,6 +91,19 @@ export function readReportV2Filters(params: URLSearchParams, now: Date = new Dat
 }
 
 /** The API query for the filters (the table filters only when set). */
+/** The filters for an export or a print view: everything but the page (R5). */
+export function reportExportQuery(f: ReportV2Filters, { withPerson = true }: { withPerson?: boolean } = {}): string {
+  const q = new URLSearchParams({ period: f.period, date: f.date, calendar: f.calendar });
+  if (withPerson) q.set('person', f.person);
+  if (f.status !== 'all') q.set('status', f.status);
+  if (f.delay !== 'all') q.set('delay', f.delay);
+  if (f.q) q.set('q', f.q);
+  if (f.sort !== 'publish') q.set('sort', f.sort);
+  return q.toString();
+}
+
+export const calendarNameOf = (key: string) => (key === 'all' ? 'All calendars' : CALENDAR_LIST.find((c) => c.key === key)?.name || key);
+
 export function reportV2Query(f: ReportV2Filters): string {
   const q = new URLSearchParams({ period: f.period, date: f.date, calendar: f.calendar, person: f.person, page: String(f.page), limit: String(PAGE_SIZE) });
   if (f.status !== 'all') q.set('status', f.status);
@@ -99,7 +113,7 @@ export function reportV2Query(f: ReportV2Filters): string {
   return q.toString();
 }
 
-const BUCKET_FILL: Record<ReportStatusBucket, string> = {
+export const BUCKET_FILL: Record<ReportStatusBucket, string> = {
   completed_on_time: '#4f9a73',
   completed_late: '#8b2d2a',
   overdue: CHART_COLORS.c,
@@ -120,7 +134,7 @@ const STATE_TEXT: Record<StuckAt['state'], string> = {
 };
 const days = (n: number) => `${n} day${n === 1 ? '' : 's'}`;
 
-function currentText(w: ReportWork): string {
+export function currentText(w: ReportWork): string {
   if (w.current) {
     const owner = w.current.ownerName || 'Unassigned';
     const days_ = w.current.days > 0 ? ` (${days(w.current.days)})` : '';
@@ -130,7 +144,7 @@ function currentText(w: ReportWork): string {
   if (w.bucket === 'awaiting_plan_approval') return 'Plan not approved yet';
   return 'On track';
 }
-function delayText(w: ReportWork): string {
+export function delayText(w: ReportWork): string {
   if (w.daysLate > 0) return `${days(w.daysLate)} late`;
   if (w.daysOverdue > 0) return `${days(w.daysOverdue)} overdue`;
   return '—';
@@ -237,8 +251,8 @@ export interface ReportKitCtx {
 }
 
 /** Planned, Completed, Pending and Late / Overdue now: the API values as given. */
-export function SummaryCards({ ctx }: { ctx: ReportKitCtx }) {
-  const s = ctx.data.summary;
+export function SummaryCards({ data }: { data: Pick<ReportV2Data, 'summary'> }) {
+  const s = data.summary;
   const pct = s.approved > 0 ? Math.round((s.completed / s.approved) * 100) : null;
   return (
     <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3" data-testid="summary-cards">
@@ -630,14 +644,64 @@ export interface ReportViewProps {
   header?: (controls: { reload: () => void; loading: boolean }) => React.ReactNode;
   /** Rendered after the summary cards (the profile's quality block). */
   extra?: (data: ReportV2Data) => React.ReactNode;
+  /** R5: "Download PDF" (the print view at this path, in a new tab) and "Export CSV". */
+  downloads?: { printPath: string };
 }
+
+/**
+ * "Download PDF" opens the print view with exactly these filters in a new tab (it prints once the
+ * report and its charts have rendered); "Export CSV" downloads GET /api/reports/v2/export as CSV.
+ */
+const ReportDownloads: React.FC<{ printPath: string; filters: ReportV2Filters; data: ReportV2Data | null; withPerson: boolean }> = ({ printPath, filters, data, withPerson }) => {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const csv = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const name = reportExportFileName({
+        periodLabel: data?.period.label || `${filters.period} ${filters.date}`,
+        calendarName: calendarNameOf(filters.calendar),
+        personName: filters.person === 'all' ? null : data?.filters.personName || null,
+      });
+      await apiDownload(`/api/reports/v2/export?${reportExportQuery(filters)}&format=csv`, name);
+    } catch (err) {
+      setError((err as Error).message || 'Could not export the CSV');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-2 sm:ml-auto" data-testid="report-downloads">
+      <a
+        href={`${printPath}?${reportExportQuery(filters, { withPerson })}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="ui-btn ui-btn-primary h-11"
+        data-testid="report-download-pdf"
+      >
+        <Printer className="w-4 h-4" aria-hidden="true" />
+        Download PDF
+      </a>
+      <button type="button" className="ui-btn ui-btn-secondary h-11" onClick={csv} disabled={busy} data-testid="report-export-csv">
+        <Download className="w-4 h-4" aria-hidden="true" />
+        {busy ? 'Exporting…' : 'Export CSV'}
+      </button>
+      {error && (
+        <span className="text-xs text-ui-ink basis-full" role="alert" data-testid="report-export-error">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+};
 
 /**
  * The whole report on GET /api/reports/v2: filters (in the URL), cards, trend, donut, delay
  * chips, by calendar, the works table and the work panel. /reports uses it as is; the profile
  * Report tab fixes the person to that profile, so both show the same numbers.
  */
-export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: renderHeader, extra }) => {
+export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: renderHeader, extra, downloads }) => {
   const [params, setParams] = useSearchParams();
   const filters = fixedPerson ? { ...readReportV2Filters(params), person: fixedPerson } : readReportV2Filters(params);
   const query = reportV2Query(filters);
@@ -775,6 +839,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: ren
             {periodMeta.current}
           </button>
         )}
+        {downloads && <ReportDownloads printPath={downloads.printPath} filters={filters} data={data} withPerson={!fixedPerson} />}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <label className="text-[13px] font-medium text-ui-muted space-y-1 min-w-0">
@@ -839,7 +904,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: ren
             </button>
           </div>
         )}
-        <SummaryCards ctx={ctx} />
+        <SummaryCards data={data} />
         {extra ? extra(data) : null}
 
         {empty ? (

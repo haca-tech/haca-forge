@@ -185,6 +185,30 @@ describe('Profile Report tab', () => {
   });
 });
 
+describe('Profile Report tab: downloads (R5)', () => {
+  it('team.profile.report: Download PDF opens this person’s print view with the filters; Export CSV is there', async () => {
+    viewer = { _id: 'admin-1', role: 'admin', name: 'Admin' };
+    openProfile('/team/user-1?tab=report&period=month&date=2026-11-15&calendar=sm');
+    await screen.findByTestId('summary-cards');
+    expect(screen.getByTestId('report-download-pdf')).toHaveAttribute('href', '/team/user-1/report?period=month&date=2026-11-15&calendar=sm');
+    expect(screen.getByTestId('report-export-csv')).toBeInTheDocument();
+  });
+  it('an Executive on their own profile: no download (the current rule)', async () => {
+    viewer = { _id: 'user-1', role: 'executive', name: 'Asha Pillai' };
+    openProfile('/profile?tab=report');
+    await screen.findByTestId('summary-cards');
+    expect(screen.queryByTestId('report-downloads')).toBeNull();
+  });
+  it('the old PDF/CSV buttons are gone from the Overview', async () => {
+    viewer = { _id: 'admin-1', role: 'admin', name: 'Admin' };
+    openProfile('/team/user-1');
+    expect(await screen.findByText(/Right Now \(1\)/)).toBeInTheDocument();
+    expect(screen.queryByTestId('profile-download-row')).toBeNull();
+    expect(screen.queryByTestId('profile-download-pdf')).toBeNull();
+    expect(screen.queryByTestId('profile-download-csv')).toBeNull();
+  });
+});
+
 describe('Profile Report tab: quality', () => {
   it('under 3 ratings: "Collecting baseline", no distribution, first pass shown', async () => {
     openProfile('/team/user-1?tab=report');
@@ -267,8 +291,8 @@ describe('Profile: the old figures are gone, the rest stays', () => {
     expect(screen.queryByTestId('profile-on-time')).toBeNull();
     expect(screen.queryByTestId('profile-kpis')).toBeNull();
     expect(screen.queryByTestId('profile-time-summary')).toBeNull();
-    // The old download (R5) is still on the Overview.
-    expect(await screen.findByTestId('profile-download-row')).toBeInTheDocument();
+    // R5: the old download left the Overview (Download PDF / Export CSV are on the Report tab).
+    expect(screen.queryByTestId('profile-download-row')).toBeNull();
     for (const name of ['Overview', 'Work', 'Report', 'Ratings', 'Activity', 'Changes Log']) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }

@@ -40,7 +40,7 @@ import { DelayReasonNote } from '../../components/DelayReasonNote';
 import { Avatar } from '../../components/Avatar';
 import { AvatarCropModal } from '../../components/AvatarCropModal';
 import { AdminAccountActions } from './AdminAccountActions';
-import { DownloadReport, PeriodPicker, ReviewerCards, ReviewerCharts, type PeriodChoice } from './ProfileKpiViews';
+import { PeriodPicker, ReviewerCards, ReviewerCharts, type PeriodChoice } from './ProfileKpiViews';
 import { ProfileReportTab } from './ProfileReportTab';
 import { profileQuery, type ProfileKpiData } from './profileFigures';
 import {
@@ -910,19 +910,6 @@ export const WorkerProfilePage: React.FC = () => {
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          {/* R4: the figures moved to the Report tab; the old download stays here until R5 */}
-          {kpiData?.canDownload && (
-            <section className="glass-panel rounded-ui-panel p-5 flex flex-col md:flex-row md:items-end justify-between gap-3" data-testid="profile-download-row">
-              <div className="min-w-0">
-                <h3 className="text-sm font-bold text-ui-ink">Download report</h3>
-                <p className="text-xs text-ui-muted mt-1">{kpiData.period.label}. PDF or CSV of this person's figures.</p>
-              </div>
-              <div className="flex flex-wrap items-end gap-3">
-                <PeriodPicker value={kpiChoice} onChange={setKpiChoice} />
-                <DownloadReport targetId={targetId as string} choice={kpiChoice} personName={profile.name} />
-              </div>
-            </section>
-          )}
           {/* Operational summary for leadership roles */}
           {overviewData?.operationalSummary && (
             <div className="p-4 rounded-2xl bg-white/70 border border-ui-line space-y-2">
@@ -1164,7 +1151,8 @@ export const WorkerProfilePage: React.FC = () => {
       )}
 
       {/* TAB 3: REPORT (R4): the reports engine scoped to this person */}
-      {activeTab === 'report' && targetId && <ProfileReportTab personId={String(targetId)} />}
+      {/* R5: Download PDF / Export CSV need team.profile.report (an Executive on their own profile has none). */}
+      {activeTab === 'report' && targetId && <ProfileReportTab personId={String(targetId)} canDownload={access.can('team.profile.report')} />}
 
       {/* Phase 8: Creative Manager review work (admin, executive, and the Creative Manager on their own profile) */}
       {activeTab === 'reviews' && kpiData?.creativeHead && (

@@ -100,6 +100,13 @@ const ReportPrintPage = React.lazy(() =>
 const ProfileReportPage = React.lazy(() =>
   import('./pages/team/ProfileReportPage').then((m) => ({ default: m.ProfileReportPage }))
 );
+// R5: the print views on the reports engine (the old ones above move to …/legacy until R6).
+const ReportsPrintPage = React.lazy(() =>
+  import('./pages/reports/ReportPrintView').then((m) => ({ default: m.ReportsPrintPage }))
+);
+const ProfileReportPrintPage = React.lazy(() =>
+  import('./pages/reports/ReportPrintView').then((m) => ({ default: m.ProfileReportPrintPage }))
+);
 const ProjectKpiPage = React.lazy(() =>
   import('./pages/reports/ProjectKpiPage').then((m) => ({ default: m.ProjectKpiPage }))
 );
@@ -404,9 +411,20 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
-                {/* Phase 8: a person's report, print layout (admin, creative_head, executive; the API enforces it). */}
+                {/* R5: a person's report, print view on the reports engine (team.profile.report). */}
                 <Route
                   path="/team/:id/report"
+                  element={
+                    <ProtectedRoute>
+                      <RoleBoundary permission="team.profile.report">
+                        <ProfileReportPrintPage />
+                      </RoleBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                {/* Phase 8: the old profile report print layout, kept until R6 (the API enforces team.profile.report). */}
+                <Route
+                  path="/team/:id/report/legacy"
                   element={
                     <ProtectedRoute>
                       <RoleBoundary permission="team.profile.view">
@@ -485,8 +503,19 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
+                {/* R5: the report's print view (Download PDF); the old one is /reports/legacy/print until R6. */}
                 <Route
                   path="/reports/print"
+                  element={
+                    <ProtectedRoute>
+                      <RoleBoundary permission="report.view">
+                        <ReportsPrintPage />
+                      </RoleBoundary>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/reports/legacy/print"
                   element={
                     <ProtectedRoute>
                       <RoleBoundary permission="report.view">

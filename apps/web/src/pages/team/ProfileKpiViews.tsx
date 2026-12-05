@@ -207,7 +207,7 @@ export const DownloadReport: React.FC<{ targetId: string; choice: PeriodChoice; 
   };
   return (
     <div className="flex flex-wrap items-center gap-2" data-testid="profile-download">
-      <a href={`/team/${targetId}/report?${q}`} target="_blank" rel="noreferrer" className="ui-btn ui-btn-primary h-11" data-testid="profile-download-pdf">
+      <a href={`/team/${targetId}/report/legacy?${q}`} target="_blank" rel="noreferrer" className="ui-btn ui-btn-primary h-11" data-testid="profile-download-pdf">
         <Printer className="w-3.5 h-3.5" />
         Download report (PDF)
       </a>

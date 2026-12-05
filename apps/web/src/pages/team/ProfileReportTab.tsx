@@ -70,12 +70,20 @@ export const QualityBlock: React.FC<{ quality: ReportQuality | undefined | null 
   );
 };
 
-export const ProfileReportTab: React.FC<{ personId: string }> = ({ personId }) => (
+export const COACHING_NOTE =
+  "For coaching only: these are this person's own figures, the same as Reports shows for them; nothing is compared with anyone else.";
+
+/** `canDownload`: team.profile.report (R5: Download PDF and Export CSV of this person's report). */
+export const ProfileReportTab: React.FC<{ personId: string; canDownload?: boolean }> = ({ personId, canDownload }) => (
   <div className="space-y-4 min-w-0 overflow-x-hidden" data-testid="profile-report">
     <p className="p-3.5 rounded-xl bg-white/60 text-xs text-ui-muted flex items-start gap-2" data-testid="profile-coaching-note">
       <ShieldAlert className="w-4 h-4 text-ui-muted shrink-0" aria-hidden="true" />
-      <span>For coaching only: these are this person's own figures, the same as Reports shows for them; nothing is compared with anyone else.</span>
+      <span>{COACHING_NOTE}</span>
     </p>
-    <ReportView fixedPerson={personId} extra={(data) => <QualityBlock quality={data.quality} />} />
+    <ReportView
+      fixedPerson={personId}
+      extra={(data) => <QualityBlock quality={data.quality} />}
+      downloads={canDownload ? { printPath: `/team/${encodeURIComponent(personId)}/report` } : undefined}
+    />
   </div>
 );

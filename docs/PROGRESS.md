@@ -4817,3 +4817,71 @@ One run on the pushed commit:
 - web **736/736** (87 files);
 - API **2212/2212** (140 files);
 - date tests (`npm run test:dates`, 8 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **155/155** each.
+
+## Reports downloads R5: PDF and CSV (2026-12-05)
+
+Download PDF (the browser's print, no new library) and Export CSV on `/reports` and on the profile Report tab, with exactly the current filters. The old print pages stay reachable for the legacy pages until R6.
+
+### Findings (Step 1)
+- **Old print routes:**
+  - `/reports/print` (`ReportPrintPage`, `report.view`) printed the Phase 7 reports (month filters) on a 600 ms timer.
+  - `/team/:id/report` (`ProfileReportPage`, route guard `team.profile.view`, API `team.profile.report`) printed `profileKpis` on a 700 ms timer.
+  - Neither waited for the charts to render.
+- **Charts:** reportKit draws them in `ResponsiveContainer` (measured after mount) with animation already off. The app's print CSS hides every `button`, `header`, `nav`, `aside` and `.fixed`, so the donut legend, delay chips and By-calendar buttons would vanish from a print. A print view needs fixed-size charts and static parts.
+- **All works:** `reportV2` already builds the whole list and slices a page (limit at most 200). The export skips the slice. The step timelines are the pure `workTimeline` on the same loaded input, so there is no extra query per work.
+
+### What changed
+- **API** `GET /api/reports/v2/export?<filters>&format=json|csv` (`v2.service.js` `exportV2`, `v2.csv.js`):
+  - Same access as the report (an Executive only `person=<self>`), names only, delay-reason privacy from the same `loadEngineInput`.
+  - json: the report, every work, and `details[]` (the timeline of each late or overdue work, the same as `/works/:id`), plus `generatedAt`.
+  - csv: one row per work, with the 13 columns of the brief, UTF-8 with BOM, quoted, formula-safe (`'` before = + - @, tab, CR).
+  - File name `HACA-Report-<period>-<calendar>-<person>.csv` (shared `reportExportFileName`: letters in any script, digits, spaces, `.` `_` `-`).
+  - More than 5000 works (`REPORT_EXPORT_MAX_WORKS`): 400 `TOO_MANY_WORKS`, asking to narrow the filters.
+  - `reportV2` and `exportV2` share one builder, so the figures are the same by construction. No engine or definition change.
+- **Print views** (`apps/web/src/pages/reports/ReportPrintView.tsx`), A4 portrait:
+  - Header: HACA logo, "Creative Production Report", period, calendar, person, generated at (IST) and by whom.
+  - Summary cards (the same component as the screen); quality and the coaching note on the profile print.
+  - By calendar (All only); trend and donut at a fixed size; delay reasons.
+  - The full works table, with its header repeated on each page.
+  - "Late and overdue details": the status line (where it is stuck), the root cause with the reason note and who caused it, and the step chain.
+  - Page breaks before the works and the details. No buttons, links or contact details.
+  - `window.print()` runs only after the data, both charts and the logo have rendered (`?autoprint=0` for none).
+- **Routes:**
+  - `/reports/print` is the new view; the old one moved to `/reports/legacy/print`, and the legacy page's button follows.
+  - `/team/:id/report` is the new profile print (guard `team.profile.report`; the person comes from the route); the old one moved to `/team/:id/report/legacy`.
+- **Buttons** "Download PDF" (the print view in a new tab with the current filters) and "Export CSV":
+  - on `/reports`;
+  - on the profile Report tab with `team.profile.report` (an Executive on their own profile has none).
+  - The old PDF/CSV row left the profile Overview.
+
+### Tests
+- API `reports_v2_export.test.js` (19), also in `npm run test:dates`:
+  - json equals `/api/reports/v2` (summary, breakdown, by calendar, trend, delay reasons, people, every work across pages) for five filter sets, and the invariants hold;
+  - page and limit are ignored; the details equal `/works/:id`; one person gets their quality block;
+  - access: report.view roles; an Executive only for self (json and csv), else 404; signed out 401;
+  - delay-reason privacy in json and csv; names only;
+  - more than the cap gives 400; bad format or calendar gives 400;
+  - csv: BOM bytes, the columns, one row per work, Malayalam with a comma and quotes intact, a formula prefixed, the late work's reason and who;
+  - the file name and its sanitising; `csvCell`.
+- Web `ReportPrintView.test.tsx` (13):
+  - the export query equals the URL filters, including the table filters;
+  - header values; the summary; all 60 works (more than one screen page);
+  - details with the status line, root cause, note, caused by and steps;
+  - no buttons, links or contact details; By calendar only for All;
+  - print fires once, only after the data, the charts and the logo; `autoprint=0` never prints; the too-many message;
+  - profile print: the person from the route, quality and the coaching note; a 404 gives the not-found page;
+  - the /reports buttons: the PDF link with the filters, and the CSV request with the file name.
+- Web `ReportPrintRoutes.test.tsx` (5): the new routes call the export; `/reports/legacy/print` and `/team/:id/report/legacy` still load the old pages; an Executive cannot open a profile print.
+- `ProfileReportTab.test.tsx` (+3): the profile buttons with `team.profile.report`, none for an Executive on their own profile, the old Overview buttons gone. The R4 check of the Overview download row now asserts it is gone.
+- `Phase7dReports` and `Phase8ProfileKpis`: the legacy links point to `/reports/legacy/print` and `/team/:id/report/legacy`.
+- Samples:
+  - Run on a local demo database (dropped afterwards), with the API started without the scheduler, the console email driver, and no baseline users.
+  - PDFs saved from the print views with Chrome's print: Weekly · SM Calendar (6 planned, 3 completed, 2 pending, 0 late or overdue now, the same as the screen; the late Founder story reel explained step by step), and the writer's profile (November).
+  - CSVs saved through the Export CSV button: Weekly · SM, November all, and the writer's November. BOM present; a Malayalam topic with a comma and quotes kept in one cell.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **757/757** (89 files);
+- API **2231/2231** (141 files);
+- date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **174/174** each.

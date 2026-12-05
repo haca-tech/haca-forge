@@ -73,7 +73,7 @@ export const ReportsPage: React.FC = () => {
               Refresh
             </button>
             <a
-              href={`/reports/print?report=${report}&${query}`}
+              href={`/reports/legacy/print?report=${report}&${query}`}
               target="_blank"
               rel="noreferrer"
               className="ui-btn ui-btn-primary h-11"

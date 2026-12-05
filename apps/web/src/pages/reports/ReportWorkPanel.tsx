@@ -96,7 +96,7 @@ const STATUS_TEXT: Record<string, string> = {
   Published: 'Posted',
 };
 
-function TimelineStep({ step, last }: { step: ReportTimelineStep; last: boolean }) {
+export function TimelineStep({ step, last }: { step: ReportTimelineStep; last: boolean }) {
   // Waiting by its latest version (the API's approvalWait), even when the raw status still says Feedback.
   const waitingNow = Boolean(step.approvalWait?.waiting) && !step.isSkipped && !step.isLocked;
   const tone = step.isSkipped ? 'locked' : waitingNow ? 'waiting' : statusTone(step.status, step.isLocked);

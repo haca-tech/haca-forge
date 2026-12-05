@@ -113,7 +113,7 @@ describe('Download report', () => {
         <DownloadReport targetId="p1" choice={{ period: 'custom', from: '2025-05-01', to: '2025-05-31' }} personName="Asha Worker" />
       </MemoryRouter>
     );
-    expect(screen.getByTestId('profile-download-pdf')).toHaveAttribute('href', '/team/p1/report?period=custom&from=2025-05-01&to=2025-05-31');
+    expect(screen.getByTestId('profile-download-pdf')).toHaveAttribute('href', '/team/p1/report/legacy?period=custom&from=2025-05-01&to=2025-05-31');
     fireEvent.click(screen.getByTestId('profile-download-csv'));
     await waitFor(() => expect(captured.length).toBe(2));
     expect(calls[0]).toBe('/api/team/p1/report?period=custom&from=2025-05-01&to=2025-05-31');
@@ -135,9 +135,9 @@ describe('Download report', () => {
 describe('Profile report (print layout)', () => {
   const open = () =>
     render(
-      <MemoryRouter initialEntries={['/team/p1/report?period=custom&from=2025-05-01&to=2025-05-31&autoprint=0']}>
+      <MemoryRouter initialEntries={['/team/p1/report/legacy?period=custom&from=2025-05-01&to=2025-05-31&autoprint=0']}>
         <Routes>
-          <Route path="/team/:id/report" element={<ProfileReportPage />} />
+          <Route path="/team/:id/report/legacy" element={<ProfileReportPage />} />
         </Routes>
       </MemoryRouter>
     );
