@@ -5349,3 +5349,6 @@ export function dashboardKpiCounts(rows: TrackerRow[]): Record<DashboardKpiKey, 
 
 // Plan rows: one rule set for the browser and the API (parse, deadlines, owners, validation).
 export * from "./planRows";
+
+// Reports engine (R1): one set of report definitions for every report (Reports page, profile, PDF).
+export * from "./reports";

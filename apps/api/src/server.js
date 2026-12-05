@@ -41,6 +41,7 @@ import { signFileUrls } from "./lib/storage/signFileRefs.js";
 import { storage } from "./lib/storage/index.js";
 import { setUploadHeaders } from "./modules/uploads/fileTypes.js";
 import reportRoutes from "./modules/reports/routes.js";
+import reportV2Routes from "./modules/reports/v2.routes.js";
 import dashboardRoutes from "./modules/reports/dashboard.routes.js";
 import docsRoutes from "./modules/docs/routes.js";
 import workItemRoutes from "./modules/workItems/routes.js";
@@ -237,6 +238,8 @@ app.use("/uploads", uploadsFolderRoute);
 app.use("/api/uploads/files", uploadsFolderRoute);
 app.use("/api/files", fileRoutes);
 app.use("/api/uploads", uploadRoutes);
+// Reports engine (R1), mounted before the old /api/reports routes (kept until R6).
+app.use("/api/reports/v2", reportV2Routes);
 app.use("/api/reports", reportRoutes);
 app.use("/api/dashboard", dashboardRoutes);
 app.use("/api/docs", docsRoutes);

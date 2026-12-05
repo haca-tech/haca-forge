@@ -29,6 +29,8 @@ How the numbers were taken: each command was run once on this commit, one after 
 
 > **Update 3 Dec (removed from `c3208c6`):** the Admin emergency reassign (route, service, Work Detail button, round `endedAt`) and the target-calendar notice on a move request are removed (sections 3a, 3b, 3d). Started steps are locked for everyone again, with no exception. Gate on that commit: typecheck pass, web build pass, API **2026/2026** (129 files), web **658/658** (81 files).
 
+> **Update 5 Dec (reports engine R1):** sections 3a (new `GET /api/reports/v2` and `GET /api/reports/v2/works/:id`) and 3i (new: the reports engine and its definitions). The old reports are unchanged. Details and gate figures in `docs/PROGRESS.md`.
+
 > **Update 4 Dec (plan-row requests in the Review Hub):** sections 3a (new `GET /api/review-hub/requests`) and 3e (Requests section, menu badge, request and plan links, grid redirect for individual plans) updated. Details and gate figures in `docs/PROGRESS.md`.
 
 > **Update 4 Dec (delay-reason follow-up):** sections 3c (approval uses `autoDeadlineKeys`; deadlines that can still be in the past) and 6 (item 7, "arrived late") updated. Details and gate figures in `docs/PROGRESS.md`.
@@ -307,7 +309,7 @@ The four documents named in the brief were last changed on: `CONTEXT.md` 24 Nov 
 
 ## 3a. API routes
 
-245 route definitions (each listed once, under its main `/api` mount; aliases below). Guards: `[router]` = applied with `router.use(...)` to the whole router; others are per-route. `authenticate` = signed-in session (`apps/api/src/middleware/auth.js`). `requirePermission(k)` / `requireAnyPermission(...)` ask the shared resolver (`apps/api/src/middleware/requirePermission.js`). Routes added by `attachWorkItemSubmissionRoutes` / `attachWorkItemMediaRoutes` (defined in `submissions/routes.js` and `media/routes.js`) live on the work-items router and inherit its `[router] authenticate`. Many services check more (ownership, calendar, read-only role); those checks are in the handlers, not listed here.
+247 route definitions (each listed once, under its main `/api` mount; aliases below). Guards: `[router]` = applied with `router.use(...)` to the whole router; others are per-route. `authenticate` = signed-in session (`apps/api/src/middleware/auth.js`). `requirePermission(k)` / `requireAnyPermission(...)` ask the shared resolver (`apps/api/src/middleware/requirePermission.js`). Routes added by `attachWorkItemSubmissionRoutes` / `attachWorkItemMediaRoutes` (defined in `submissions/routes.js` and `media/routes.js`) live on the work-items router and inherit its `[router] authenticate`. Many services check more (ownership, calendar, read-only role); those checks are in the handlers, not listed here.
 
 **Edit requests (2 Dec, after `072376d`).** Only the SM Manager edits plan rows: `editsPlans` = `calendar.plan` and not `calendar.approve` (`apps/api/src/lib/roleAccess.js:43`), so approvers and Admin get 403 from the services even where the route guard admits them. A change to an approved row (any route below) is stored as `ContentPiece.pendingEdit` with a required reason (`REASON_REQUIRED`, at least 10 characters) and applied only when the calendar's approver approves it (`apps/api/src/modules/calendar/editRequest.service.js`). Routes and guards changed:
 
@@ -514,6 +516,8 @@ Also: `GET /api/dev/emails` (email previews) is mounted by `mountDevRoutes` only
 | 167 | GET | `/api/reports/production` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:23 | liveReportHandler("production") |
 | 168 | GET | `/api/reports/quality` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:24 | liveReportHandler("quality") |
 | 169 | GET | `/api/reports/projects` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:25 | liveReportHandler("projects") |
+| 169a | GET | `/api/reports/v2` | [router] authenticate; reportAccess (report.view: any calendar and person; own-scope roles only `person=<self>`, else 404) | apps/api/src/modules/reports/v2.routes.js:15 | apps/api/src/modules/reports/v2.service.js `reportV2` (section 3i) |
+| 169b | GET | `/api/reports/v2/works/:id` | [router] authenticate; reportAccess (own-scope roles: only a work where they own a step, checked in `workDetailV2`, else 404) | apps/api/src/modules/reports/v2.routes.js:24 | apps/api/src/modules/reports/v2.service.js `workDetailV2` (section 3i) |
 | 170 | GET | `/api/review-hub` | [router] authenticate; [router] requireAnyPermission('feedback.respond', 'feedback.view_all', 'review.read_all') | apps/api/src/modules/reviewHub/routes.js:12 | inline at apps/api/src/modules/reviewHub/routes.js:12 |
 | 170a | GET | `/api/review-hub/requests` | [router] authenticate; [router] requireAnyPermission('feedback.respond', 'feedback.view_all', 'review.read_all'); workers 404 in the service | apps/api/src/modules/reviewHub/routes.js | `planRequests`, apps/api/src/modules/reviewHub/service.js |
 | 171 | GET | `/api/review-hub/steps/:workItemId/timeline` | [router] authenticate; [router] requireAnyPermission('feedback.respond', 'feedback.view_all', 'review.read_all') | apps/api/src/modules/reviewHub/routes.js:20 | inline at apps/api/src/modules/reviewHub/routes.js:20 |
@@ -1069,6 +1073,37 @@ Client → server:
 | `disconnect` | `apps/api/src/server.js:193` | (built-in) |
 
 Several API instances: there is no shared Socket.IO adapter, so events reach only sockets on the instance that emitted them (`render.yaml` runs one `starter` instance; **VERIFY** the live instance count).
+
+---
+
+## 3i. Reports engine (R1, 5 Dec 2026)
+
+One set of report definitions for every report: the Reports page, the calendar filter, the individual/profile report and the PDF (UI in R2 to R5). Pure functions in `packages/shared/src/reports.ts` (no database), used by the API and available to the web. The old reports (`reports/live.service.js`, `/api/reports/*`, `team/profileKpis.js`, `reports/dashboard.service.js`, the profile strip and Performance tab) are unchanged until R6.
+
+**Definitions** (all dates are IST calendar days, compared as `YYYY-MM-DD`, with `dateKeyOf`, `istDayDiff`, `isPastDueDay`, `lateDays`, `upstreamDelay`, `arrivedLateDelay`):
+
+| Term | Rule |
+|---|---|
+| Period | `periodRange(type, day)`: week = Monday to Sunday, month, or year, with a label (week: ISO week number), `prevKey` / `nextKey`, and trend buckets (week → 7 days, month → Mon–Sun weeks cut at the month's edges, year → 12 months). A work belongs to the period by its **publish date**. |
+| Planned | Plan rows with `rowStatus` submitted, changes_requested or approved (drafts never), publish date in the period. |
+| Approved | Planned rows with `rowStatus` approved. |
+| Completed | A live (not skipped) Post step: it is Published; completed date = `postedAt` (else the row's `publishedAt`). No live Post step (non-postable): the final live step is Approved; completed date = its `approvedAt`. |
+| On time / late | Completed date ≤ publish date: on time; after it: late. A completed work with no recorded date counts as on time. |
+| Pending buckets | Approved and not completed, exactly one bucket, first match wins: **overdue** (an open, unlocked step past its due day) > **waiting for approval** (a step waiting on a reviewer by its latest version) > **in progress** (any step started or finished) > **not started**. Submitted / changes_requested rows: **awaiting plan approval**. |
+| Step late | Handed in (first submission; posting for Post) after its due day: the delay-reason rule (`isLateSubmission` / `lateDays`). |
+| Step overdue | Open, unlocked and past its due day; a locked step is never overdue itself (the Overdue label rule). |
+| Skipped steps | Ignored everywhere. |
+| Stuck | Pending and (overdue, or waiting for approval more than `STUCK_WAIT_DAYS` = 2 days). |
+| `stuckAt` | The current step (first unfinished live step that is unlocked, else the first unfinished one): `blocked` > `paused` > `locked` > `waiting_approval` (with who can decide) > `changes_requested` > `not_started_overdue` / `in_progress_overdue`; null when on track. `days`: blocked / paused / waiting since, else days past due. |
+| `rootCause` | Walks the live steps in order. A late step (handed in late, open past due, or approved late) whose upstream delay is the previous step's late approval inherits that step's cause (`causedBy`); a first step created after its deadline is caused by **late plan approval**. Otherwise it is an origin: a **late step** (owner, days, delay reason) or, when handed in on time and approved late (or waiting past due), an **approval wait** (approver, days). Each step's `upstream` is exactly what the delay-reason feature (`upstreamOf`) records. |
+| Person filter | A work is included when the person owns a live step in it; step figures (overdue steps, steps handed in late, delay reasons) count only that person's steps. Their own figures only. |
+| Delay reasons summary | Each late step once: "Caused by earlier step", else "Waiting for approval" (approval-wait origin), else its latest reason's category, else "No reason given". |
+
+Invariants (asserted in the tests for every period, calendar and person): approved ≤ planned; completed + pending = approved; on time + late = completed; the status breakdown adds up to planned; by calendar and the trend add up to the summary.
+
+**API** (`apps/api/src/modules/reports/v2.service.js`): `GET /api/reports/v2?period=week|month|year&date=YYYY-MM-DD&calendar=<key|all>&person=<id|all>&page=&limit=` (defaults: month, today IST, all, all, 1, 50; limit at most 200; anything else 400 `INVALID_PARAMS` with `details.field`) → `{ period, filters, summary, statusBreakdown, byCalendar, trend, delayReasons, works: { items, total, page, limit } }`. `GET /api/reports/v2/works/:id` → `{ work, steps[] (owner, due, unlocked, started, submitted, latest submitted, approved / posted, days late / overdue, approval wait with approver, delay reason, upstream, causedBy, blocker, pause), stuckAt, rootCause, plan }`. Loading: one query per collection for the period (pieces, steps, versions, plans, reviewer names; `evaluateSteps` and `markAwaitingReview` reused), one reviewer lookup per calendar that has a step waiting. Access (`v2.access.js#reportAccess`, on the unguarded allow-list): report.view roles any calendar and person; own-scope roles only `person=<self>` and works where they own a step (else 404). Names only, never email or phone. Delay reasons: report.view roles see all; an own-scope viewer sees only their own steps' reasons (others are dropped before the engine runs, so no text built from them reaches the response).
+
+**Indexes:** the period queries use `ContentPiece.postingDate`, `WorkItem{contentPieceId,stageOrder}`, `Submission{workItemId,version}`, `Blocker{workItemId,status}`, `ActivityEvent{entityType,entityId,timestamp}`. Proposed (not added): `ContentPiece{calendar:1, postingDate:1}` for one-calendar year queries, and `ContentPiece{postingDate:1, rowStatus:1}`.
 
 ---
 

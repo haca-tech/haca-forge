@@ -15,6 +15,7 @@ vi.mock('../src/modules/submissions/service.js', async (orig) => wrap(await orig
 vi.mock('../src/modules/people/service.js', async (orig) => wrap(await orig()));
 vi.mock('../src/modules/calendar/contentPiece.read.js', async (orig) => wrap(await orig()));
 vi.mock('../src/modules/reports/live.controller.js', async (orig) => wrap(await orig()));
+vi.mock('../src/modules/reports/v2.access.js', async (orig) => wrap(await orig()));
 vi.mock('../src/modules/workItems/pause.service.js', async (orig) => wrap(await orig()));
 vi.mock('../src/modules/workItems/access.js', async (orig) => wrap(await orig()));
 vi.mock('../src/modules/workload/service.js', async (orig) => wrap(await orig()));
@@ -42,7 +43,7 @@ const MOCKED = [
   'middleware/auth.js', 'modules/notifications/service.js', 'modules/submissions/service.js', 'modules/people/service.js',
   'modules/calendar/contentPiece.read.js', 'modules/reports/live.controller.js', 'modules/workItems/pause.service.js',
   'modules/workItems/access.js', 'modules/workload/service.js', 'modules/published/service.js', 'modules/reviewHub/service.js',
-  'modules/team/profileAccess.js',
+  'modules/team/profileAccess.js', 'modules/reports/v2.access.js',
 ];
 const oid = () => new mongoose.Types.ObjectId();
 
@@ -90,6 +91,7 @@ describe('T1: each allow-listed route runs the check it names', () => {
       .replace(/^\/api\/submissions\/ratings\/:id/, `/api/submissions/ratings/${ids.rating}`)
       .replace(/^\/api\/submissions\/comments\/:id/, `/api/submissions/comments/${ids.comment}`)
       .replace(/^\/api\/submissions\/:id/, `/api/submissions/${ids.sub}`)
+      .replace(/^\/api\/reports\/v2\/works\/:id/, () => `/api/reports/v2/works/${ids.piece}`)
       .replace(/^\/api\/(content-pieces|reports\/projects)\/:id/, (_m, p) => `/api/${p}/${ids.piece}`)
       .replace(/:pieceId/, ids.piece)
       .replace(/:(id|stageItemId|workItemId)\b/, (m) => (/^\/api\/(team|people)\//.test(path) ? ids.person : ids.step))

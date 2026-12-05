@@ -13,6 +13,7 @@ const REFERENCE = 'Read-only reference data (departments, labels) every signed-i
 const OWN_NOTIFICATIONS = 'Own notifications only: every query is filtered by the signed-in recipient.';
 const CONTENT_PIECE = 'Service check: leadership sees every piece; workers only pieces where they own a step, else 404.';
 const PROJECT_KPI = 'Service check (requireParticipant-style): project KPIs for roles that see all, else 404; no contact fields.';
+const REPORTS_V2 = 'reportAccess: report.view roles see any calendar and person; an own-scope role only person=<self> and works where they own a step (else 404); names only, never contact details.';
 const CLIP_PARTICIPANT = 'clipParam + service check: the step owner or a participant; decisions go through assertDecidesOn (calendar + owner).';
 const CLIP_LOCKED = 'clipParam + refuseWhenWorkspacesLocked + service check: only the clip\'s step owner edits it.';
 const PAUSE = 'Service checks: the step owner asks/cancels/resumes; decide uses assertDecidesOn (calendar routing, never your own).';
@@ -73,6 +74,8 @@ export const ALLOW_UNGUARDED = {
   'DELETE /api/notifications/:id': { check: 'modules/notifications/service.js#deleteNotification', reason: OWN_NOTIFICATIONS },
   'GET /api/content-pieces/:id': { check: 'modules/calendar/contentPiece.read.js#getContentPieceForViewer', reason: CONTENT_PIECE },
   'GET /api/reports/projects/:id': { check: 'modules/reports/live.controller.js#projectKpiHandler', reason: PROJECT_KPI },
+  'GET /api/reports/v2': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
+  'GET /api/reports/v2/works/:id': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
   'PATCH /api/clips/:id': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
   'POST /api/clips/:id/replace': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
   'DELETE /api/clips/:id': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },

@@ -4631,3 +4631,27 @@ Fixes the two side issues noted in `fc6e51d` (Step 1.3). No other changes.
 
 ### Gate
 One run on the pushed commit: shared build, typecheck and web build pass; web **686/686** (84 files); API **2102/2102** (135 files).
+
+---
+
+## Reports engine R1: shared definitions and API (2026-12-05)
+
+One report engine for every report (Reports page, calendar filter, profile report, PDF). This phase adds only the shared definitions and the API; no UI changes, and the old reports (`live.service.js`, `/api/reports/*`, `profileKpis.js`, `dashboard.service.js`) are untouched until R6. Definitions, API and access: `docs/CURRENT_STATE.md` section 3i.
+
+- **Shared** (`packages/shared/src/reports.ts`, exported from `@mmp/shared`): `periodRange` (week Mon–Sun IST with ISO week label, month, year; prev/next; trend buckets), the definitions (planned, approved, completed, on time / late, pending buckets, step late, step overdue, stuck), `stuckAt`, `rootCause` (late step, approval wait, late plan approval; `causedBy` down the chain; each step's `upstream` equals the delay-reason feature's), `summarize` (summary, status breakdown, by calendar, trend, delay reasons, works) and `workTimeline`. Reuses the IST date helpers, `upstreamDelay`, `arrivedLateDelay`, `lateDays`, `isFinishedStepStatus`.
+- **API** (`apps/api/src/modules/reports/v2.*.js`, mounted at `/api/reports/v2` before the old router): `GET /api/reports/v2` and `GET /api/reports/v2/works/:id`. One query per collection for the period; works paged (default 50, at most 200) while the summary covers all. Access: report.view roles any calendar and person; an Executive only `person=<self>` and works where they own a step (else 404); names only; another person's delay reasons never reach an Executive. Bad parameters: 400 `INVALID_PARAMS`.
+
+### Findings (Step 1)
+- **Old figures disagree with each other** (file:line in the Step 1 report): Reports count only pieces with steps (`live.service.js:128`) and deliver non-postable work only through Design (`projectDelivery`); the profile counts steps by due date (`profileKpis.js:121`) and its "in progress" includes waiting for approval (`:158`); the profile strip has no period and counts `In Progress` only (`team/service.js:230,246`); the Performance tab uses server-local months and `updatedAt` (`team/service.js:574,577,764`); the dashboard counts every plan row, drafts included, with UTC month bounds, and calls an approved row "done" (`dashboard.service.js:51,77,78`); its Tracker KPI calls a row overdue by its publish date even when the same row counts as posted.
+- **Comparison on one seeded scenario** (`apps/api/test/reports_v2_compare.test.js`, `REPORT_COMPARE_LOG=1` prints the table): planned 9 (Reports) / 11 (dashboard, Tracker) vs 10; completed 3 (Reports) / 9 "done" (dashboard) / 4 (Tracker) vs 4; overdue works 6 (Reports, Tracker) vs 2; overdue steps 2 = 2; steps handed in late 4 = 4; writer's profile 3 assigned, 2 completed, 50% on time vs 3 works, 2 completed, 1 of 2 on time; Performance trend 2 in the current month (by `updatedAt`) vs 2 in the month they were finished. Each difference is pinned with its reason (fixed rule, or a bug in the old code).
+- **Indexes:** nothing missing for a year; proposed (not added) `ContentPiece{calendar:1, postingDate:1}` and `{postingDate:1, rowStatus:1}`.
+
+### Tests
+- API `reports_engine_shared.test.js` (54): periods (week Mon–Sun IST, ISO Week 1 across a year end, 2026 Week 53, month and year edges, leap year, bad input), every definition, each `stuckAt` state, `rootCause` (writer late → Shoot, Edit and Post caused by Script; approval wait; late plan approval; no delay; a later step late on its own), the invariants for week / month / year × every calendar × everyone and one person, exact year figures, the person filter, the work timeline.
+- API `reports_v2_api.test.js` (36) on the seeded scenario (`test/helpers/reportScenario.js`: SM and Ads, reels and designs, a late writer, an approval wait, a waiting design, a blocked step, a non-postable poster, an "Other" row, a skipped step, a draft and a submitted row, a late plan approval): exact figures, buckets, stuck steps, root causes, delay-reason groups, by calendar, the person filter, `upstream` equal to `upstreamOf` for every step; the invariants over HTTP for week, month and year × every calendar × everyone and two people; access per role (Executive only `person=self`, others 404; detail only where they own a step); delay-reason privacy; no email or phone for any role; the full timeline; pagination; defaults; 10 bad parameters → 400.
+- API `reports_v2_compare.test.js` (4): the old calculations vs the engine, every difference asserted and explained.
+- `npm run test:dates` now also runs the three files above.
+- `test/fixtures/unguarded_routes.js` and `unguarded_route_checks.test.js`: the two new routes, checked by `v2.access.js#reportAccess` (no permission-guarded route added, so `route_guard_snapshot.json` is unchanged).
+
+### Gate
+One run on the pushed commit: shared build, typecheck and web build pass; web **686/686** (84 files); API **2196/2196** (138 files). Date tests (`npm run test:dates`, 6 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **139/139** each. Clock moved 60 days ahead (`CLOCK_SHIFT_DAYS=60`): date tests 139/139 under both time zones; web and API suites also pass with the clock moved.
