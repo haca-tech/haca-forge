@@ -2,7 +2,7 @@ import { getStepStatusLabel, INTERVAL_KIND_LABELS, PAUSE_REASON_LABELS, PHONE_VE
 import { dueDayText } from '../../lib/dueDay';
 import React, { useState, useEffect, useRef } from 'react';
 import { useDialogFocus } from '../../lib/useDialogFocus';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -12,7 +12,6 @@ import {
   MessageCircle,
   ChevronDown,
   ChevronUp,
-  ShieldAlert,
   Info,
   Pencil,
   Lock,
@@ -34,14 +33,15 @@ import {
 } from 'recharts';
 import { apiFetch } from '../../lib/api';
 import { displayStatus, statusClass, statusTone, roleClass } from '../../lib/statusTone';
-import { BandChip, countsText, ownerOptionLabel, useTeamWorkload } from '../../lib/workload';
+import { ownerOptionLabel, useTeamWorkload } from '../../lib/workload';
 import { useAuth } from '../../context/AuthContext';
 import { TimeLabelChips } from '../../components/TimeLabelChips';
 import { DelayReasonNote } from '../../components/DelayReasonNote';
 import { Avatar } from '../../components/Avatar';
 import { AvatarCropModal } from '../../components/AvatarCropModal';
 import { AdminAccountActions } from './AdminAccountActions';
-import { DownloadReport, PeriodPicker, ReviewerCards, ReviewerCharts, WorkerCards, WorkerCharts, type PeriodChoice } from './ProfileKpiViews';
+import { DownloadReport, PeriodPicker, ReviewerCards, ReviewerCharts, type PeriodChoice } from './ProfileKpiViews';
+import { ProfileReportTab } from './ProfileReportTab';
 import { profileQuery, type ProfileKpiData } from './profileFigures';
 import {
   ROLE_LABELS,
@@ -76,13 +76,18 @@ export const WorkerProfilePage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Global Date Range
-  const [dateRange, setDateRange] = useState('30d');
-
-  // Tabs
-  const [activeTab, setActiveTab] = useState<
-    'overview' | 'work' | 'performance' | 'ratings' | 'activity' | 'changes' | 'reviews'
-  >('overview');
+  // Tabs. R4: the Report tab (the reports engine for this person) replaced Performance; ?tab=report
+  // keeps it open on reload and in a shared link, with the report filters beside it in the URL.
+  type ProfileTab = 'overview' | 'work' | 'report' | 'ratings' | 'activity' | 'changes' | 'reviews';
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTabState] = useState<ProfileTab>(searchParams.get('tab') === 'report' ? 'report' : 'overview');
+  const setActiveTab = (tab: ProfileTab) => {
+    setActiveTabState(tab);
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'report') next.set('tab', 'report');
+    else next.delete('tab');
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
+  };
 
   // Phase 8: the person's own KPIs for a period (this month, last 3 months, custom).
   const [kpiChoice, setKpiChoice] = useState<PeriodChoice>({ period: 'month' });
@@ -91,7 +96,6 @@ export const WorkerProfilePage: React.FC = () => {
   // Tab Data States
   const [overviewData, setOverviewData] = useState<any>(null);
   const [workData, setWorkData] = useState<any>(null);
-  const [performanceData, setPerformanceData] = useState<any>(null);
   const [ratingsData, setRatingsData] = useState<any>(null);
   const [activityData, setActivityData] = useState<any>(null);
   const [changesData, setChangesData] = useState<any>(null);
@@ -224,12 +228,6 @@ export const WorkerProfilePage: React.FC = () => {
       apiFetch<{ success: boolean; data: any }>(`/api/team/${targetId}/work`)
         .then((res) => setWorkData(res.data))
         .catch(() => {});
-    } else if (activeTab === 'performance') {
-      apiFetch<{ success: boolean; data: any }>(
-        `/api/team/${targetId}/performance?range=${dateRange}`
-      )
-        .then((res) => setPerformanceData(res.data))
-        .catch(() => {});
     } else if (activeTab === 'ratings') {
       apiFetch<{ success: boolean; data: any }>(`/api/team/${targetId}/ratings`)
         .then((res) => setRatingsData(res.data))
@@ -243,7 +241,7 @@ export const WorkerProfilePage: React.FC = () => {
         .then((res) => setChangesData(res.data))
         .catch(() => {});
     }
-  }, [targetId, profile, activeTab, dateRange]);
+  }, [targetId, profile, activeTab]);
 
   // Fetch worker list for reassign modal
   useEffect(() => {
@@ -291,14 +289,14 @@ export const WorkerProfilePage: React.FC = () => {
   const isSmOrCreativeRole = !profileAccess.isSuperuser && (profileAccess.can('calendar.plan') || profileAccess.can('review.decide'));
 
   // Available tabs based on viewed role
-  const availableTabs: Array<{ id: any; label: string }> = [
+  const availableTabs: Array<{ id: ProfileTab; label: string }> = [
     { id: 'overview', label: 'Overview' },
   ];
 
   if (isWorkerRole) {
     availableTabs.push(
       { id: 'work', label: 'Work' },
-      { id: 'performance', label: 'Performance' },
+      { id: 'report', label: 'Report' },
       { id: 'ratings', label: 'Ratings' },
       { id: 'activity', label: 'Activity' }
     );
@@ -308,7 +306,7 @@ export const WorkerProfilePage: React.FC = () => {
   } else if (isSmOrCreativeRole) {
     // Phase 8: an SM manager or Creative Manager who owns production steps gets the worker tabs
     // too, and a Creative Manager's own review work is on the Reviews tab (when visible).
-    if (kpiData?.worker) availableTabs.push({ id: 'work', label: 'Work' }, { id: 'performance', label: 'Performance' });
+    if (kpiData?.worker) availableTabs.push({ id: 'work', label: 'Work' }, { id: 'report', label: 'Report' });
     if (kpiData?.creativeHead) availableTabs.push({ id: 'reviews', label: 'Reviews' });
     availableTabs.push({ id: 'activity', label: 'Activity' });
   }
@@ -889,92 +887,7 @@ export const WorkerProfilePage: React.FC = () => {
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="glass-card overflow-hidden">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-ui-line">
-        {/* Load & Band */}
-        <div className="p-4 sm:p-5 bg-ui-card space-y-1">
-          <span className="text-[13px] font-medium text-ui-muted block">
-            Workload
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5" data-testid="profile-workload">
-            <span className="text-sm font-semibold text-ui-ink">
-              {profile.kpis?.workload ? countsText(profile.kpis.workload) : '—'}
-            </span>
-            <BandChip band={profile.kpis?.workload?.band} />
-          </div>
-        </div>
-
-        {/* In Progress */}
-        <div className="p-4 sm:p-5 bg-ui-card space-y-1">
-          <span className="text-[13px] font-medium text-ui-muted block">
-            In Progress
-          </span>
-          <span className="text-[24px] leading-8 font-semibold text-ui-ink tabular-nums">
-            {profile.kpis?.inProgressCount || 0}
-          </span>
-        </div>
-
-        {/* Waiting for Approval */}
-        <div className="p-4 sm:p-5 bg-ui-card space-y-1">
-          <span className="text-[13px] font-medium text-ui-muted block">
-            Waiting Approval
-          </span>
-          <span className="text-[24px] leading-8 font-semibold text-ui-ink tabular-nums">
-            {profile.kpis?.waitingApprovalCount || 0}
-          </span>
-        </div>
-
-        {/* Late */}
-        <div className="p-4 sm:p-5 bg-ui-card space-y-1">
-          <span className="text-[13px] font-medium text-ui-muted block">
-            Overdue
-          </span>
-          <span className="text-[24px] leading-8 font-semibold text-ui-ink tabular-nums" data-testid="profile-overdue-count">
-            {profile.kpis?.lateCount || 0}
-          </span>
-        </div>
-
-        {/* On-Time Rate */}
-        <div className="p-4 sm:p-5 bg-ui-card space-y-1">
-          <span className="text-[13px] font-medium text-ui-muted block">
-            On-Time Rate
-          </span>
-          <span className="text-[24px] leading-8 font-semibold text-ui-ink tabular-nums" data-testid="profile-on-time">
-            {profile.kpis?.onTimeRate === null || profile.kpis?.onTimeRate === undefined ? 'No data' : `${profile.kpis.onTimeRate}%`}
-          </span>
-          {!!profile.kpis?.delayedByEarlier && (
-            <span className="text-[11px] text-ui-muted block" data-testid="profile-delayed">
-              {profile.kpis.delayedText}
-            </span>
-          )}
-        </div>
-
-        {/* Average Rating (Shown only if >= 3 ratings) */}
-        <div className="p-4 sm:p-5 bg-ui-card space-y-1">
-          <span className="text-[13px] font-medium text-ui-muted block">
-            Avg Rating
-          </span>
-          {profile.kpis?.averageRating !== null && profile.kpis?.averageRating !== undefined ? (
-            <div className="flex items-center gap-1 text-ui-ink">
-              <Star className="w-4 h-4 fill-current" aria-hidden="true" />
-              <span className="text-[24px] leading-8 font-semibold text-ui-ink tabular-nums">
-                {profile.kpis.averageRating}
-              </span>
-              <span className="text-xs text-ui-muted">
-                ({profile.kpis.ratingCount})
-              </span>
-            </div>
-          ) : (
-            <span className="text-xs text-ui-muted italic block mt-1">
-              &lt; 3 ratings
-            </span>
-          )}
-        </div>
-      </div>
-      </div>
-
-      {/* Tabs Navigation and Global Date Range Control */}
+      {/* Tabs */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="max-w-full overflow-x-auto no-scrollbar">
         <div className="ui-tabs">
@@ -992,64 +905,23 @@ export const WorkerProfilePage: React.FC = () => {
         </div>
         </div>
 
-        {/* Global Date Range selector (for Work, Performance, Ratings, Activity) */}
-        {activeTab !== 'overview' && activeTab !== 'changes' && (
-          <div className="flex items-center gap-2 text-xs">
-            <label htmlFor="profile-range" className="text-[13px] text-ui-muted font-medium">Range:</label>
-            <select
-              value={dateRange}
-              onChange={(e) => setDateRange(e.target.value)}
-              id="profile-range"
-              className="ui-select"
-            >
-              <option value="7d">Last 7 Days</option>
-              <option value="30d">Last 30 Days</option>
-              <option value="90d">Last 90 Days</option>
-              <option value="this_month">This Month</option>
-              <option value="last_month">Last Month</option>
-            </select>
-          </div>
-        )}
       </div>
 
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
-          {/* Phase 8: KPI cards for the chosen period; the person's own figures only */}
-          <section className="glass-panel rounded-ui-panel p-5 space-y-4" data-testid="profile-kpis">
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold text-ui-ink">Work figures</h3>
-                <p className="text-xs text-ui-muted mt-1">
-                  {kpiData ? `${kpiData.period.label}. ` : ''}Steps count by their due date (IST). For coaching only; nothing is compared with anyone else.
-                </p>
+          {/* R4: the figures moved to the Report tab; the old download stays here until R5 */}
+          {kpiData?.canDownload && (
+            <section className="glass-panel rounded-ui-panel p-5 flex flex-col md:flex-row md:items-end justify-between gap-3" data-testid="profile-download-row">
+              <div className="min-w-0">
+                <h3 className="text-sm font-bold text-ui-ink">Download report</h3>
+                <p className="text-xs text-ui-muted mt-1">{kpiData.period.label}. PDF or CSV of this person's figures.</p>
               </div>
               <div className="flex flex-wrap items-end gap-3">
                 <PeriodPicker value={kpiChoice} onChange={setKpiChoice} />
-                {kpiData?.canDownload && (
-                  <DownloadReport targetId={targetId as string} choice={kpiChoice} personName={profile.name} />
-                )}
+                <DownloadReport targetId={targetId as string} choice={kpiChoice} personName={profile.name} />
               </div>
-            </div>
-            {kpiData?.worker ? (
-              <WorkerCards worker={kpiData.worker} />
-            ) : (
-              <p className="text-xs text-ui-muted">{kpiData ? 'No production steps assigned.' : 'Loading figures…'}</p>
-            )}
-          </section>
-
-          {/* Phase 7: open overdue and blocked steps, by the shared labels */}
-          {overviewData?.timeSummary && (
-            <div className="grid grid-cols-2 gap-3" data-testid="profile-time-summary">
-              <div className="glass-card p-4">
-                <span className="text-[13px] font-medium text-ui-muted block">Open overdue</span>
-                <span className="text-2xl font-black text-ui-ink tabular-nums" data-testid="profile-open-overdue">{overviewData.timeSummary.openOverdue}</span>
-              </div>
-              <div className="glass-card p-4">
-                <span className="text-[13px] font-medium text-ui-muted block">Blocked</span>
-                <span className="text-2xl font-black text-ui-ink tabular-nums" data-testid="profile-blocked">{overviewData.timeSummary.blocked}</span>
-              </div>
-            </div>
+            </section>
           )}
           {/* Operational summary for leadership roles */}
           {overviewData?.operationalSummary && (
@@ -1291,123 +1163,8 @@ export const WorkerProfilePage: React.FC = () => {
         </div>
       )}
 
-      {/* TAB 3: PERFORMANCE */}
-      {activeTab === 'performance' && (
-        <div className="space-y-6">
-          {/* Phase 8: charts for the chosen period (period picker on the Overview tab) */}
-          {kpiData?.worker && (
-            <section className="space-y-3" data-testid="profile-charts">
-              <p className="text-xs text-ui-muted">{kpiData.period.label}. The monthly trend counts steps by their finish date.</p>
-              <WorkerCharts worker={kpiData.worker} />
-            </section>
-          )}
-          {/* Craft Metrics Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="glass-card p-4 space-y-1" data-testid="performance-on-time">
-              <span className="text-[10px] font-black text-ui-muted block">On-Time Rate</span>
-              <span className="text-2xl font-black text-ui-ink">
-                {performanceData?.current?.onTimeRate === null || performanceData?.current?.onTimeRate === undefined
-                  ? 'No data'
-                  : `${performanceData.current.onTimeRate}%`}
-              </span>
-              <span className="text-[11px] text-ui-muted block">
-                {performanceData?.current?.onTimeTotal
-                  ? `${performanceData.current.onTimeCount} of ${performanceData.current.onTimeTotal} steps by their due date (IST)`
-                  : 'First submissions by the due date (IST)'}
-              </span>
-              {!!performanceData?.current?.delayedByEarlier && (
-                <span className="text-[11px] text-ui-muted block" data-testid="performance-delayed">
-                  {performanceData.current.delayedText}
-                </span>
-              )}
-            </div>
-            <div className="glass-card p-4 space-y-1">
-              <span className="text-[10px] font-black text-ui-muted block">
-                First-Pass Approval Rate
-              </span>
-              <span className="text-2xl font-black text-ui-ink">
-                {performanceData?.current?.firstPassApprovalRate === null || performanceData?.current?.firstPassApprovalRate === undefined
-                  ? 'No data'
-                  : `${performanceData.current.firstPassApprovalRate}%`}
-              </span>
-              <span className="text-[11px] text-ui-muted block">
-                Approved in Round 1
-              </span>
-            </div>
-
-            <div className="glass-card p-4 space-y-1">
-              <span className="text-[10px] font-black text-ui-muted block">
-                Avg Work Time
-              </span>
-              <span className="text-2xl font-black text-slate-900">
-                {performanceData?.current?.avgWorkTimeFormatted || '—'}
-              </span>
-              <span className="text-[11px] text-ui-muted block">
-                Net creative craftsmanship
-              </span>
-            </div>
-
-            <div className="glass-card p-4 space-y-1">
-              <span className="text-[10px] font-black text-ui-muted block">
-                Avg Waiting to Start
-              </span>
-              <span className="text-2xl font-black text-slate-900">
-                {performanceData?.current?.avgWaitingToStartFormatted || '—'}
-              </span>
-              <span className="text-[11px] text-ui-muted block">
-                Unlocked to started
-              </span>
-            </div>
-
-            <div className="glass-card p-4 space-y-1">
-              <span className="text-[10px] font-black text-ui-muted block">
-                Avg Approval Wait
-              </span>
-              <span className="text-2xl font-black text-slate-900">
-                {performanceData?.current?.avgApprovalWaitFormatted || '—'}
-              </span>
-              <span className="text-[11px] text-ui-muted block">
-                Submitted to review decision
-              </span>
-            </div>
-          </div>
-
-          {/* Monthly Output Trend Chart */}
-          <div className="glass-panel rounded-ui-panel p-5 space-y-4">
-            <h3 className="text-xs font-black text-ui-muted">
-              Trailing 6-Month Deliverables Output Trend
-            </h3>
-            <div className="h-64 w-full">
-              {performanceData?.monthlyOutputTrend ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={performanceData.monthlyOutputTrend}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--ui-line)" />
-                    <XAxis dataKey="month" tick={{ fontSize: 11, fill: 'var(--ui-muted)' }} axisLine={false} tickLine={false} />
-                    <YAxis tick={{ fontSize: 11, fill: 'var(--ui-muted)' }} allowDecimals={false} axisLine={false} tickLine={false} />
-                    <Tooltip cursor={{ fill: 'rgb(var(--ui-ink-rgb) / 0.04)' }} contentStyle={{ borderRadius: 16, border: '1px solid var(--ui-line)', fontSize: 12 }} />
-                    <Bar dataKey="count" fill="var(--ui-blue)" radius={[6, 6, 0, 0]} name="Completed Pieces">
-                      <LabelList dataKey="count" position="top" style={{ fontSize: 11, fill: 'var(--ui-text)' }} />
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="h-full flex items-center justify-center text-xs text-ui-muted">
-                  Loading monthly trend...
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Anti-Ranking Notice */}
-          <div className="p-3.5 rounded-xl bg-white/60 text-xs text-ui-muted flex items-center gap-2">
-            <ShieldAlert className="w-4 h-4 text-ui-muted shrink-0" />
-            <span>
-              HACA Marketing OS enforces individual craftsmanship metrics. Cross-person rankings,
-              speed scorecards, and peer comparisons are strictly prohibited.
-            </span>
-          </div>
-        </div>
-      )}
+      {/* TAB 3: REPORT (R4): the reports engine scoped to this person */}
+      {activeTab === 'report' && targetId && <ProfileReportTab personId={String(targetId)} />}
 
       {/* Phase 8: Creative Manager review work (admin, executive, and the Creative Manager on their own profile) */}
       {activeTab === 'reviews' && kpiData?.creativeHead && (

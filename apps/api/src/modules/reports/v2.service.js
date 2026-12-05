@@ -9,12 +9,15 @@ import {
   REPORT_STATUS_BUCKETS,
   delayGroupOf,
   groupStepsByRow,
+  isFirstPassApproval,
+  isFirstPassCandidate,
   addDaysKey,
   isDayKey,
   isReportPeriodType,
   keyToStoredDate,
   liveSteps,
   periodRange,
+  ratingAverage,
   rootCause,
   rowsInReport,
   summarize,
@@ -29,6 +32,7 @@ import { Person } from '../people/model.js';
 import { markAwaitingReview } from '../workItems/reviewState.js';
 import { evaluateSteps } from '../workItems/timeLabels.js';
 import { reviewersFor } from '../../lib/accessResolver.js';
+import { oneRatingPerStep } from '../submissions/ratingsPerStep.js';
 
 /**
  * Reports engine API (R1). Loads the records for a period, fills in what the shared engine needs
@@ -189,7 +193,8 @@ export async function loadEngineInput(pieces, { now = new Date(), access = { mod
   });
 
   const planMap = new Map(plans.map((p) => [idOf(p), { id: idOf(p), submittedAt: p.submittedAt, approvedAt: p.approvedAt }]));
-  return { rows, steps: engineSteps, plans: planMap };
+  // The raw steps and their facts stay with the input for the person-only quality block (R4).
+  return { rows, steps: engineSteps, plans: planMap, rawSteps: steps, facts };
 }
 
 /** Pieces of the period (a day wider on each side; the engine keeps exactly the IST days). */
@@ -224,6 +229,35 @@ export async function reportV2(rawQuery, access, { now = new Date() } = {}) {
     trend: result.trend,
     delayReasons: result.delayReasons,
     works: { items: works.slice(start, start + q.limit), total: works.length, page: q.page, limit: q.limit },
+    // One person only, never for everyone (no per-person comparisons).
+    ...(q.person !== 'all' ? { quality: await qualityOf(input, period, q.calendar, q.person) } : {}),
+  };
+}
+
+/**
+ * The person-only quality block (R4): over that person's live steps on the report's works.
+ * Ratings: one per step (the rating on its latest approved version), the 3-rating minimum for
+ * the average and (so a single score is never shown) for the distribution. First pass: finished
+ * review steps (Post never counts) approved without changes requested; the same rules as the
+ * profile's earlier figures.
+ */
+async function qualityOf(input, period, calendar, person) {
+  const stepsByRow = groupStepsByRow(input.steps);
+  const included = new Set(rowsInReport(input.rows, stepsByRow, { period, calendar, person }).map((r) => r.id));
+  const own = (input.rawSteps || []).filter((s) => included.has(idOf(s.contentPieceId)) && !s.isSkipped && idOf(s.ownerId) === person);
+  const ratings = await oneRatingPerStep(own.map((s) => s._id));
+  const scores = [...ratings.values()].map((r) => r.score);
+  const avg = ratingAverage(scores);
+  const distribution = avg.average === null ? null : [1, 2, 3, 4, 5].map((score) => ({ score, count: scores.filter((n) => n === score).length }));
+  const candidates = own.filter((s) => isFirstPassCandidate(s));
+  const firstPass = candidates.filter((s) => isFirstPassApproval(s, { changesRequested: input.facts?.get(idOf(s))?.changesRequested })).length;
+  return {
+    ratingsCount: avg.count,
+    averageRating: avg.average,
+    ratingDistribution: distribution,
+    firstPassRate: candidates.length ? Math.round((firstPass / candidates.length) * 100) : null,
+    firstPassCount: firstPass,
+    firstPassBase: candidates.length,
   };
 }
 

@@ -29,6 +29,8 @@ How the numbers were taken: each command was run once on this commit, one after 
 
 > **Update 3 Dec (removed from `c3208c6`):** the Admin emergency reassign (route, service, Work Detail button, round `endedAt`) and the target-calendar notice on a move request are removed (sections 3a, 3b, 3d). Started steps are locked for everyone again, with no exception. Gate on that commit: typecheck pass, web build pass, API **2026/2026** (129 files), web **658/658** (81 files).
 
+> **Update 5 Dec (profile report R4):** sections 3a (`GET /api/reports/v2` adds `quality` for one person), 3e (the profile Report tab replaces Performance and the old figure cards; the report UI is a shared kit) and 3i (the quality block). Details in `docs/PROGRESS.md`.
+
 > **Update 5 Dec (Reports work detail R3):** section 3e (`/reports?work=<id>` opens the work detail panel). No API change. Details in `docs/PROGRESS.md`.
 
 > **Update 5 Dec (Reports page R2):** section 3e (`/reports` is the new page on `/api/reports/v2`; the old page moved to `/reports/legacy`), 3i (works-table parameters, the people list, two ContentPiece indexes). Details in `docs/PROGRESS.md`.
@@ -520,7 +522,7 @@ Also: `GET /api/dev/emails` (email previews) is mounted by `mountDevRoutes` only
 | 167 | GET | `/api/reports/production` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:23 | liveReportHandler("production") |
 | 168 | GET | `/api/reports/quality` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:24 | liveReportHandler("quality") |
 | 169 | GET | `/api/reports/projects` | [router] authenticate; [router] requireAnyPermission("report.view") | apps/api/src/modules/reports/routes.js:25 | liveReportHandler("projects") |
-| 169a | GET | `/api/reports/v2` | [router] authenticate; reportAccess (report.view: any calendar and person; own-scope roles only `person=<self>`, else 404) | apps/api/src/modules/reports/v2.routes.js:15 | apps/api/src/modules/reports/v2.service.js `reportV2` (section 3i) |
+| 169a | GET | `/api/reports/v2` | [router] authenticate; reportAccess (report.view: any calendar and person; own-scope roles only `person=<self>`, else 404) | apps/api/src/modules/reports/v2.routes.js:15 | apps/api/src/modules/reports/v2.service.js `reportV2` (section 3i); with `person=<id>` (never `all`) also `quality` (R4) |
 | 169b | GET | `/api/reports/v2/works/:id` | [router] authenticate; reportAccess (own-scope roles: only a work where they own a step, checked in `workDetailV2`, else 404) | apps/api/src/modules/reports/v2.routes.js:24 | apps/api/src/modules/reports/v2.service.js `workDetailV2` (section 3i) |
 | 170 | GET | `/api/review-hub` | [router] authenticate; [router] requireAnyPermission('feedback.respond', 'feedback.view_all', 'review.read_all') | apps/api/src/modules/reviewHub/routes.js:12 | inline at apps/api/src/modules/reviewHub/routes.js:12 |
 | 170a | GET | `/api/review-hub/requests` | [router] authenticate; [router] requireAnyPermission('feedback.respond', 'feedback.view_all', 'review.read_all'); workers 404 in the service | apps/api/src/modules/reviewHub/routes.js | `planRequests`, apps/api/src/modules/reviewHub/service.js |
@@ -784,7 +786,7 @@ Routes: `apps/web/src/App.tsx`. All except `/login`, `/set-password`, `/unauthor
 | 382 | `/workload` | `permission="people.view"` | TeamWorkloadPage |
 | 396 | `/team` | `permission="people.view"` | TeamDirectoryPage |
 | 409 | `/team/:id/report` | `permission="team.profile.view"` | ProfileReportPage |
-| 419 | `/team/:id` | — | WorkerProfilePage |
+| 419 | `/team/:id` | — | WorkerProfilePage (R4: tabs Overview, Work, **Report** (replaces Performance; `?tab=report`, `ProfileReportTab` on the shared report kit with the person fixed), Ratings, Activity, Changes Log / Reviews; the KPI strip, the Work figures cards and the time summary are removed, the old PDF/CSV download stays on Overview until R5) |
 | 431 | `/team/members/:id/work` | — | Navigate |
 | 441 | `/todo` | — | Navigate |
 | 451 | `/issues` | `permission="people.view"` | IssuesBlockersPage |
@@ -798,7 +800,7 @@ Routes: `apps/web/src/App.tsx`. All except `/login`, `/set-password`, `/unauthor
 | 545 | `/admin/access-requests` | `requiredPermission="user.approve"` | AccessRequestsPage |
 | 557 | `/settings/access` | `requiredPermission="settings.access.manage"` | AccessApprovalsPage |
 | 569 | `/welcome` | — | Navigate |
-| 579 | `/profile` | — | WorkerProfilePage |
+| 579 | `/profile` | — | WorkerProfilePage (own profile; the Report tab asks `/api/reports/v2?person=<self>`, the only report an Executive can open) |
 | 591 | `/settings` | — | SettingsPage |
 | 603 | `/chat` | — | ChatPage |
 | 615 | `/chat/:channelId` | — | ChatPage |
@@ -1111,6 +1113,8 @@ Invariants (asserted in the tests for every period, calendar and person): approv
 **Indexes:** the period queries use `ContentPiece.postingDate`, `WorkItem{contentPieceId,stageOrder}`, `Submission{workItemId,version}`, `Blocker{workItemId,status}`, `ActivityEvent{entityType,entityId,timestamp}`. Added in R2: `ContentPiece{calendar:1, postingDate:1}` (one-calendar periods) and `ContentPiece{postingDate:1, rowStatus:1}`.
 
 **Reports page (R2, `apps/web/src/pages/reports/ReportsOverviewPage.tsx`, route `/reports`):** every filter in the URL (`period` default week, `date` default today IST, `calendar`, `person`, and for the table `status`, `delay`, `q`, `sort`, `page`); ‹ › use the API's `prevKey`/`nextKey`, the label is the API's. Cards, trend (planned area, completed and on-time lines), status donut (a slice or legend line filters the table), "Why delays happened" chips (`delayReasons.byCategory`, hidden when the total is 0; a chip filters the table), By calendar (only for All calendars; a row sets the calendar) and the works table (server search, status, sort, 50 per page). **Work detail (R3, `ReportWorkPanel.tsx`):** a row or phone card (click, Enter or Space) pushes `?work=<contentPieceId>` and opens a side panel (full-screen below 640px) from `GET /api/reports/v2/works/:id`: header, a status line (from `work.bucket`, `daysLate`/`daysOverdue` and `stuckAt`), the root-cause box (`rootCause.text` and the delay-reason note), and the step timeline in pipeline order (owner, due, reached/started/submitted/approved or posted, days late or overdue, delay reason, "Caused by …", approval wait with the approver, blocker or pause, Skipped, Locked; a step waiting by its latest version shows "Waiting for approval" even when its raw status is Feedback). Esc, X and browser Back close it; a shared link opens it. "Open work" goes to `/work/<stepId>` (the stuck step, else the last live step) for users with `work.view_all`, `work.update.own` or `work.request` (the permissions of `GET /api/work/:id`). Approvers are names only (the API carries no role). Figures are shown as the API gives them; the one derived number is "% of approved" (completed ÷ approved). Below 768px the tables become stacked cards. The API adds to `GET /api/reports/v2`: `status` (a status bucket), `delay` (a delay-summary group, the same steps the chips count, respecting the person), `q` (topic, at most 100 characters), `sort` (`publish` | `publish_desc` | `delay`); they narrow only `works` (and `works.total`), never the summary, donut, chips, trend or by-calendar. `people`: `[{id, name}]`, owners of live steps on the period's works for the calendar (own-scope access: only the viewer), names only. Bad values → 400 `INVALID_PARAMS` with `details.field`.
+
+**Profile report (R4).** The report UI is one kit, `apps/web/src/pages/reports/reportKit.tsx` (`ReportView` with the filters, cards, trend, donut, delay chips, by calendar, works table and work panel; sections `SummaryCards`, `ChartsRow`, `DelayChips`, `ByCalendar`, `WorksTable`). `ReportsOverviewPage` is that view plus the page header; the profile Report tab (`apps/web/src/pages/team/ProfileReportTab.tsx`) is the same view with `fixedPerson` (no Person picker), so the same filters give the same request and the same figures on both screens. Access: as for the profile (`team.profile.view` or your own id, else 404) and for v2 (report.view, or own-scope with `person=<self>`); delay reasons follow the v2 rules. **Quality** (only with `person=<id>`, never `all`): over that person's live steps on the report's works (same period, calendar and person filter): `ratingsCount` (one rating per step, `oneRatingPerStep`), `averageRating` (`ratingAverage`: null under 3 ratings, shown as "Collecting baseline"), `ratingDistribution` (`[{score 1..5, count}]`, also null under 3 so a single score is never revealed), `firstPassRate` (% of `isFirstPassCandidate` steps that pass `isFirstPassApproval`, null when there are none) with `firstPassCount` / `firstPassBase`. For coaching only; nothing is ranked or compared.
 
 ---
 

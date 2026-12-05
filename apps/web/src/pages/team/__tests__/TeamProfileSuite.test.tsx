@@ -126,7 +126,7 @@ describe('Team Directory and Worker Profile Frontend Suite', () => {
       },
     };
 
-    it('renders worker profile header, KPI strip, and minimum 3-ratings confidentiality notice', async () => {
+    it('renders worker profile header; the old KPI strip is gone (R4: figures live on the Report tab)', async () => {
       (authContext.useAuth as any).mockReturnValue({
         user: { _id: 'head-1', role: 'creative_lead', name: 'Marketing Head' },
       });
@@ -152,9 +152,11 @@ describe('Team Directory and Worker Profile Frontend Suite', () => {
       expect(await screen.findByText('Alex (Test Writer One)')).toBeInTheDocument();
       expect(screen.getByText('Writer')).toBeInTheDocument();
       expect(screen.getByText('SEO & Content')).toBeInTheDocument();
-      expect(screen.getByText('95%')).toBeInTheDocument();
-      // Minimum 3 ratings rule
-      expect(screen.getByText('< 3 ratings')).toBeInTheDocument();
+      // R4: no strip (on-time %, average rating); the person's figures and quality are on the Report tab.
+      expect(screen.queryByText('95%')).not.toBeInTheDocument();
+      expect(screen.queryByText('< 3 ratings')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Report' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Performance' })).not.toBeInTheDocument();
       expect(screen.getByText('writer1@demo.haca.local')).toBeInTheDocument();
     });
 

@@ -4772,3 +4772,48 @@ One run on the pushed commit:
 - web **726/726** (86 files);
 - API **2207/2207** (139 files);
 - date tests (`npm run test:dates`, 7 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **150/150** each.
+
+## Reports profile R4: the person's report on the profile (2026-12-05)
+
+The individual profile (`/team/:id` and `/profile`) now shows the same report as `/reports`, scoped to that person, with a person-only quality block. The old profile figures are gone from the screen (their code and routes stay until R6).
+
+### Findings (Step 1)
+- **Old sources:** the top strip read `profile.kpis` (`GET /api/team/:id`); the 12 Overview cards and the download read `GET /api/team/:id/kpis` (`profileKpis.js`); the time summary read `/overview`; the Performance tab read `/performance?range=`. Each counted with its own rules, so its numbers could differ from Reports.
+- **Tabs:** worker roles: Overview, Work, Performance, Ratings, Activity (+ Changes Log for Admin and the Creative Manager); an SM manager or Creative Manager gets Work and Performance when they own steps, Reviews when they review, and Activity.
+- **Access:** the profile API allows `team.profile.view` or your own id (else 404); every role with `team.profile.view` also has `report.view`. v2 lets an own-scope role (the Executive) open only `person=<self>`.
+- **Missing for the quality block:** v2 had no ratings and no first-pass figures; added for one person only.
+
+### What changed
+- **Shared kit** (`apps/web/src/pages/reports/reportKit.tsx`): `ReportView` (filters in the URL, cards, trend, donut, delay chips, by calendar, works table, work panel) with `fixedPerson`, `header` and `extra`. `ReportsOverviewPage.tsx` is the page header around it and re-exports the kit. No visual change on `/reports`; its tests are untouched.
+- **API** (`v2.service.js`): with `person=<id>` the response adds `quality { ratingsCount, averageRating, ratingDistribution, firstPassRate, firstPassCount, firstPassBase }` over that person's live steps on the report's works. The average and the distribution are null under 3 ratings. Never returned for `person=all`. No other engine or definition change.
+- **Profile Report tab** (`apps/web/src/pages/team/ProfileReportTab.tsx`): replaces Performance (worker roles, and SM/CM when they own steps). It shows Weekly / Monthly / Yearly with ‹ ›, Calendar (All + 5), no Person picker, the same sections as `/reports` including the work panel, and the quality block (average or "Collecting baseline", the distribution, first-pass %). The coaching note stays. `?tab=report` reopens it; the report filters sit in the URL beside it.
+- **Removed from the profile screen:** the KPI strip, the Work figures cards, the time summary, the Performance cards and trend, the `/performance` request and the Range selector (it only fed Performance). Kept: Right Now, Next Up, the 8-week load, the leadership summary, the Work, Ratings, Activity, Changes Log and Reviews tabs, and the old PDF/CSV download (on Overview, until R5).
+
+### Tests
+- API `reports_v2_quality.test.js` (5):
+  - no quality for `person=all`;
+  - 2 ratings give "Collecting baseline" values (null average and distribution);
+  - 3 ratings give average 4 and the distribution; a revision makes first pass 50% (1 of 2);
+  - the calendar filter narrows it;
+  - an Executive's own report equals the SM's view of them, and with no person it is 404.
+  - Added to `npm run test:dates`.
+- Web `ProfileReportTab.test.tsx` (10):
+  - the tab replaces Performance and shows the API values for `person=<id>`, with no Person picker;
+  - a filter keeps the person fixed;
+  - an Executive on `/profile` asks for `person=<self>`; on another profile it gets "Profile Not Found" and no report request;
+  - quality under 3 and at 3 or more ratings; `/reports` never shows quality;
+  - parity: the same filters on `/reports` with Person = X and on X's profile give the same request, cards, trend data and works;
+  - the old strip, cards and time summary are gone while Right Now, Next Up and the other tabs render;
+  - 360px.
+- `TeamProfileSuite.test.tsx`: the strip check now asserts the strip is gone and Report replaces Performance.
+- Screenshots:
+  - Taken from a local demo database, dropped afterwards; email ran on the console driver.
+  - Writer Asha Pillai, November 2026: her profile Report tab and `/reports` with Person = Asha Pillai show the same figures (3 planned, 2 completed, 1 pending, 1 late or overdue, the same trend, donut, chips, by calendar and 3 works), on desktop and at 360px.
+  - At 360px nothing scrolls sideways (scrollWidth 360) and no control is under 44px.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **736/736** (87 files);
+- API **2212/2212** (140 files);
+- date tests (`npm run test:dates`, 8 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **155/155** each.
