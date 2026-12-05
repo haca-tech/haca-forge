@@ -37,11 +37,9 @@ router.get('/', notFoundForWorkers, requirePermission('team.profile.view'), team
 router.get('/:id', requireProfileAccess, teamController.getBaseProfile);
 router.get('/:id/overview', requireProfileAccess, teamController.getOverview);
 router.get('/:id/work', requireProfileAccess, teamController.getWork);
-router.get('/:id/performance', requireProfileAccess, teamController.getPerformance);
-// Phase 8: profile KPIs for a period (same access as the profile) and the downloadable
-// report (admin, creative_lead/growth_lead and creative_head/production_head only; enforced in the service).
+// Phase 8: profile KPIs for a period (same access as the profile). Downloads of a person's
+// report go through the reports engine export (R5), so there is no /:id/report here any more.
 router.get('/:id/kpis', requireProfileAccess, teamController.getKpis);
-router.get('/:id/report', requireProfileAccess, teamController.getReport);
 router.get('/:id/ratings', requireProfileAccess, teamController.getRatings);
 router.get('/:id/activity', requireProfileAccess, teamController.getActivity);
 router.get('/:id/changes', notFoundForWorkers, requirePermission('team.profile.view'), teamController.getChanges);

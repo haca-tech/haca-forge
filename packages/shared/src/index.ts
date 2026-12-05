@@ -132,7 +132,6 @@ export const PERMISSION_KEYS = [
   "revision.classify",
   "analytics.team",
   "report.view",
-  "report.configure",
   "automation.manage",
   "user.approve",
   "user.manage",
@@ -172,8 +171,8 @@ const VIEWER_PERMISSIONS: PermissionKey[] = [
   "team.profile.view",
 ];
 
-// Role-to-Permission Matrix (Phase 12b). Admin holds every key. report.configure and
-// automation.manage are admin only. In Phase 12b both leads approve on every calendar;
+// Role-to-Permission Matrix (Phase 12b). Admin holds every key. automation.manage is
+// admin only (report.configure was removed in R6: nothing used it). In Phase 12b both leads approve on every calendar;
 // Phase 13 splits them by calendar.
 export const ROLE_PERMISSIONS: Record<UserRole, PermissionKey[]> = {
   admin: [...PERMISSION_KEYS],
@@ -4869,7 +4868,6 @@ export const PERMISSION_CATALOG = [
   // Reports
   { key: "analytics.team", area: "Reports", label: "Team analytics", description: "Dashboards and team metrics.", calendarScoped: false },
   { key: "report.view", area: "Reports", label: "View reports", description: "Live reports.", calendarScoped: false },
-  { key: "report.configure", area: "Reports", label: "Configure reports", description: "Report settings (admin).", calendarScoped: false },
   // Chat
   { key: "chat.use", area: "Chat", label: "Chat", description: "Send messages and join channels.", calendarScoped: false },
   { key: "chat.read", area: "Chat", label: "Read chat", description: "Read channels without writing (read-only roles).", calendarScoped: false },
@@ -5349,3 +5347,6 @@ export function dashboardKpiCounts(rows: TrackerRow[]): Record<DashboardKpiKey, 
 
 // Plan rows: one rule set for the browser and the API (parse, deadlines, owners, validation).
 export * from "./planRows";
+
+// Reports engine (R1): one set of report definitions for every report (Reports page, profile, PDF).
+export * from "./reports";

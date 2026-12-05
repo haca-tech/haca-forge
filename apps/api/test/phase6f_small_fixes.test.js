@@ -94,7 +94,7 @@ describe('Phase 6f: small fixes', () => {
     });
   });
 
-  describe('Performance tab work time', () => {
+  describe('Work time of submitted rounds', () => {
     const t0 = new Date(Date.now() - 5 * 86400000);
     const at = (h) => new Date(t0.getTime() + h * HOUR);
 
@@ -110,34 +110,6 @@ describe('Phase 6f: small fixes', () => {
       expect(submittedWorkTimeMs({ rounds: [{ roundNumber: 1, startedAt: at(0) }] })).toBeNull();
       expect(submittedWorkTimeMs({ startedAt: at(0), submittedAt: at(1) })).toBe(HOUR);
       expect(submittedWorkTimeMs({ startedAt: at(0) })).toBeNull();
-    });
-
-    it('averages the shared work time of submitted rounds (it was always 0)', async () => {
-      const base = {
-        workType: 'Reel', departmentId: new mongoose.Types.ObjectId(), ownerId: people.worker._id,
-        deadline: at(200), estimatedEffortHrs: 1, isLocked: false,
-      };
-      await WorkItem.create({
-        ...base, title: `P6f Script ${salt}`, stageKey: 'Script', stageOrder: 1, status: 'Approved',
-        startedAt: at(0), submittedAt: at(7), approvedAt: at(8),
-        rounds: [
-          { roundNumber: 1, startedAt: at(0), submittedAt: at(2), decisionAt: at(3), decision: 'changes_requested' },
-          { roundNumber: 2, startedAt: at(5), submittedAt: at(7), decisionAt: at(8), decision: 'approved' },
-        ],
-      });
-      // Finished with no submitted round recorded: no work time, so it is not averaged in as 0.
-      await WorkItem.create({
-        ...base, title: `P6f Edit ${salt}`, stageKey: 'Edit', stageOrder: 2, status: 'Approved',
-        approvedAt: at(9), rounds: [{ roundNumber: 1, startedAt: at(8) }],
-      });
-
-      const res = await request(app).get(`/api/team/${people.worker._id}/performance`).set(as('admin'));
-      expect(res.status).toBe(200);
-      const current = (res.body.data || res.body).current;
-      expect(current.completedCount).toBe(2);
-      expect(current.avgWorkTimeMs).toBe(4 * HOUR);
-      expect(current.workTimeByType.Script).toMatchObject({ count: 1 });
-      expect(current.workTimeByType.Edit).toBeUndefined();
     });
   });
 });

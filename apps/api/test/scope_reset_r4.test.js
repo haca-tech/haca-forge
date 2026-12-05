@@ -13,7 +13,6 @@ import { Submission } from '../src/modules/submissions/model.js';
 import { WorkItem } from '../src/modules/workItems/model.js';
 import { Blocker } from '../src/modules/blockers/model.js';
 import { FeedbackEntry, RevisionFlag } from '../src/modules/feedback/model.js';
-import { ReportDefinition } from '../src/modules/reports/model.js';
 import { AutomationRule } from '../src/modules/automation/model.js';
 import { ensureAutomationRules, executeAutomationRule } from '../src/modules/automation/runner.js';
 import { connectDB } from '../src/config/db.js';
@@ -520,9 +519,10 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
   // =========================================================================
   // TASK 2: FOUR SAVED REPORTS & RECIPIENTS CONFIGURATION
   // =========================================================================
-  describe('3. Reports (Phase 7: live only; saved definitions removed)', () => {
-    it('the executive reads the live reports; definitions and Generate Now are gone', async () => {
-      expect((await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${execToken}`)).status).toBe(200);
+  describe('3. Reports (saved definitions removed in Phase 7, live reports in R6)', () => {
+    it('the executive reads the reports; definitions, Generate Now and the live reports are gone', async () => {
+      expect((await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${execToken}`)).status).toBe(200);
+      expect((await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${execToken}`)).status).toBe(404);
       expect((await request(app).get('/api/reports/definitions').set('Authorization', `Bearer ${execToken}`)).status).toBe(404);
       expect((await request(app).post('/api/reports/definitions/weekly_marketing/generate').set('Authorization', `Bearer ${headToken}`).send({})).status).toBe(404);
     });
@@ -601,7 +601,7 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
       const rulesRes = await request(app).get('/api/automation/rules').set('Authorization', `Bearer ${adminToken}`);
       expect(rulesRes.status).toBe(404);
 
-      const reportsRes = await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${adminToken}`);
+      const reportsRes = await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${adminToken}`);
       expect(reportsRes.status).toBe(200);
 
       const dashRes = await request(app).get('/api/dashboard/overview').set('Authorization', `Bearer ${adminToken}`);
@@ -621,7 +621,7 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
       const trackerRes = await request(app).get('/api/content-pieces').set('Authorization', `Bearer ${headToken}`);
       expect(trackerRes.status).toBe(200);
 
-      const reportsRes = await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${headToken}`);
+      const reportsRes = await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${headToken}`);
       expect(reportsRes.status).toBe(200);
     });
 
@@ -638,7 +638,7 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
       const trackerRes = await request(app).get('/api/content-pieces').set('Authorization', `Bearer ${smToken}`);
       expect(trackerRes.status).toBe(200);
 
-      const reportsRes = await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${smToken}`);
+      const reportsRes = await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${smToken}`);
       expect(reportsRes.status).toBe(200);
     });
 
@@ -663,7 +663,7 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
       const plansRes = await request(app).get('/api/calendar-plans').set('Authorization', `Bearer ${execToken}`);
       expect(plansRes.status).toBe(200);
 
-      const reportsRes = await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${execToken}`);
+      const reportsRes = await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${execToken}`);
       expect(reportsRes.status).toBe(200);
 
       const trackerRes = await request(app).get('/api/content-pieces').set('Authorization', `Bearer ${execToken}`);

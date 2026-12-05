@@ -1030,7 +1030,7 @@ describe('Workflow V2 Role Journeys Verification Suite (Journeys A through G)', 
       expect(piecesRes.status).toBe(200);
 
       const reportsRes = await request(app)
-        .get('/api/reports/overview')
+        .get('/api/reports/v2')
         .set('Authorization', `Bearer ${execToken}`);
       expect(reportsRes.status).toBe(200);
 

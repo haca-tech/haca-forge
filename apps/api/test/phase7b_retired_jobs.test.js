@@ -7,7 +7,6 @@ import { runWeeklyReportJob, runMonthEndReportJob } from '../src/modules/jobs/pr
 import { removeRetiredSchedules, RETIRED_JOB_NAMES } from '../src/modules/jobs/retired.js';
 import { Notification } from '../src/modules/notifications/model.js';
 import { ActivityEvent } from '../src/modules/activity/model.js';
-import { ReportDefinition } from '../src/modules/reports/model.js';
 
 describe('Phase 7b: retired report jobs and rule records', () => {
   const salt = `p7b-${Date.now()}`;
@@ -25,7 +24,8 @@ describe('Phase 7b: retired report jobs and rule records', () => {
     const counts = async () => ({
       notifications: await Notification.countDocuments({}),
       events: await ActivityEvent.countDocuments({}),
-      definitions: JSON.stringify(await ReportDefinition.find({}).sort({ reportKey: 1 }).lean()),
+      // The old report definitions collection (its model was removed in R6; the data is kept).
+      definitions: JSON.stringify(await mongoose.connection.collection('reportdefinitions').find({}).sort({ reportKey: 1 }).toArray()),
       rules: JSON.stringify(await AutomationRule.find({ ruleKey: { $in: ['weekly_report', 'month_end_report'] } }).sort({ ruleKey: 1 }).lean()),
     });
 

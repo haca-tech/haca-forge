@@ -213,27 +213,39 @@ export const openApiSpec = {
         },
       },
     },
-    '/reports/department': {
+    '/reports/v2': {
       get: {
-        summary: 'Department throughput, on-time rate and aging analytics',
+        summary: 'Report for a period: cards, trend, delays, by calendar and the works list (report.view, or your own with person=self)',
         tags: ['Reports'],
         security: [{ cookieAuth: [] }],
         responses: {
-          200: { description: 'Department report metrics' },
+          200: { description: 'Report data' },
+          404: { description: 'No access to this report' },
         },
       },
     },
-    '/reports/export': {
+    '/reports/v2/works/{id}': {
       get: {
-        summary: 'Stream report spreadsheet in XLSX or CSV format',
+        summary: 'One work in the report: its steps, time and delay causes',
         tags: ['Reports'],
         security: [{ cookieAuth: [] }],
-        parameters: [
-          { name: 'type', in: 'query', schema: { type: 'string' }, required: true },
-          { name: 'format', in: 'query', schema: { type: 'string', enum: ['xlsx', 'csv'] } },
-        ],
+        parameters: [{ name: 'id', in: 'path', schema: { type: 'string' }, required: true }],
         responses: {
-          200: { description: 'Binary spreadsheet file download' },
+          200: { description: 'Work detail' },
+          404: { description: 'Not found or no access' },
+        },
+      },
+    },
+    '/reports/v2/export': {
+      get: {
+        summary: 'The same report for download: JSON for the PDF print view, or CSV',
+        tags: ['Reports'],
+        security: [{ cookieAuth: [] }],
+        parameters: [{ name: 'format', in: 'query', schema: { type: 'string', enum: ['json', 'csv'] } }],
+        responses: {
+          200: { description: 'Report with work timelines (JSON) or a CSV file' },
+          400: { description: 'Too many works to export' },
+          404: { description: 'No access to this report' },
         },
       },
     },

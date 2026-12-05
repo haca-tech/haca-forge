@@ -4631,3 +4631,340 @@ Fixes the two side issues noted in `fc6e51d` (Step 1.3). No other changes.
 
 ### Gate
 One run on the pushed commit: shared build, typecheck and web build pass; web **686/686** (84 files); API **2102/2102** (135 files).
+
+---
+
+## Reports engine R1: shared definitions and API (2026-12-05)
+
+One report engine for every report (Reports page, calendar filter, profile report, PDF). This phase adds only the shared definitions and the API; no UI changes, and the old reports (`live.service.js`, `/api/reports/*`, `profileKpis.js`, `dashboard.service.js`) are untouched until R6. Definitions, API and access: `docs/CURRENT_STATE.md` section 3i.
+
+- **Shared** (`packages/shared/src/reports.ts`, exported from `@mmp/shared`): `periodRange` (week Mon–Sun IST with ISO week label, month, year; prev/next; trend buckets), the definitions (planned, approved, completed, on time / late, pending buckets, step late, step overdue, stuck), `stuckAt`, `rootCause` (late step, approval wait, late plan approval; `causedBy` down the chain; each step's `upstream` equals the delay-reason feature's), `summarize` (summary, status breakdown, by calendar, trend, delay reasons, works) and `workTimeline`. Reuses the IST date helpers, `upstreamDelay`, `arrivedLateDelay`, `lateDays`, `isFinishedStepStatus`.
+- **API** (`apps/api/src/modules/reports/v2.*.js`, mounted at `/api/reports/v2` before the old router): `GET /api/reports/v2` and `GET /api/reports/v2/works/:id`. One query per collection for the period; works paged (default 50, at most 200) while the summary covers all. Access: report.view roles any calendar and person; an Executive only `person=<self>` and works where they own a step (else 404); names only; another person's delay reasons never reach an Executive. Bad parameters: 400 `INVALID_PARAMS`.
+
+### Findings (Step 1)
+- **Old figures disagree with each other** (file:line in the Step 1 report): Reports count only pieces with steps (`live.service.js:128`) and deliver non-postable work only through Design (`projectDelivery`); the profile counts steps by due date (`profileKpis.js:121`) and its "in progress" includes waiting for approval (`:158`); the profile strip has no period and counts `In Progress` only (`team/service.js:230,246`); the Performance tab uses server-local months and `updatedAt` (`team/service.js:574,577,764`); the dashboard counts every plan row, drafts included, with UTC month bounds, and calls an approved row "done" (`dashboard.service.js:51,77,78`); its Tracker KPI calls a row overdue by its publish date even when the same row counts as posted.
+- **Comparison on one seeded scenario** (`apps/api/test/reports_v2_compare.test.js`, `REPORT_COMPARE_LOG=1` prints the table): planned 9 (Reports) / 11 (dashboard, Tracker) vs 10; completed 3 (Reports) / 9 "done" (dashboard) / 4 (Tracker) vs 4; overdue works 6 (Reports, Tracker) vs 2; overdue steps 2 = 2; steps handed in late 4 = 4; writer's profile 3 assigned, 2 completed, 50% on time vs 3 works, 2 completed, 1 of 2 on time; Performance trend 2 in the current month (by `updatedAt`) vs 2 in the month they were finished. Each difference is pinned with its reason (fixed rule, or a bug in the old code).
+- **Indexes:** nothing missing for a year; proposed (not added) `ContentPiece{calendar:1, postingDate:1}` and `{postingDate:1, rowStatus:1}`.
+
+### Tests
+- API `reports_engine_shared.test.js` (54): periods (week Mon–Sun IST, ISO Week 1 across a year end, 2026 Week 53, month and year edges, leap year, bad input), every definition, each `stuckAt` state, `rootCause` (writer late → Shoot, Edit and Post caused by Script; approval wait; late plan approval; no delay; a later step late on its own), the invariants for week / month / year × every calendar × everyone and one person, exact year figures, the person filter, the work timeline.
+- API `reports_v2_api.test.js` (36) on the seeded scenario (`test/helpers/reportScenario.js`: SM and Ads, reels and designs, a late writer, an approval wait, a waiting design, a blocked step, a non-postable poster, an "Other" row, a skipped step, a draft and a submitted row, a late plan approval): exact figures, buckets, stuck steps, root causes, delay-reason groups, by calendar, the person filter, `upstream` equal to `upstreamOf` for every step; the invariants over HTTP for week, month and year × every calendar × everyone and two people; access per role (Executive only `person=self`, others 404; detail only where they own a step); delay-reason privacy; no email or phone for any role; the full timeline; pagination; defaults; 10 bad parameters → 400.
+- API `reports_v2_compare.test.js` (4): the old calculations vs the engine, every difference asserted and explained.
+- `npm run test:dates` now also runs the three files above.
+- `test/fixtures/unguarded_routes.js` and `unguarded_route_checks.test.js`: the two new routes, checked by `v2.access.js#reportAccess` (no permission-guarded route added, so `route_guard_snapshot.json` is unchanged).
+
+### Gate
+One run on the pushed commit: shared build, typecheck and web build pass; web **686/686** (84 files); API **2196/2196** (138 files). Date tests (`npm run test:dates`, 6 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **139/139** each. Clock moved 60 days ahead (`CLOCK_SHIFT_DAYS=60`): date tests 139/139 under both time zones; web and API suites also pass with the clock moved.
+
+---
+
+## Reports page R2: the new page on the reports engine (2026-12-05)
+
+`/reports` is now the new page on `GET /api/reports/v2` (`apps/web/src/pages/reports/ReportsOverviewPage.tsx`). The old page stays at `/reports/legacy` (same guard, no menu link) until R6; `/reports/print` and `/reports/projects/:id` are unchanged, and the Project KPI page links back to `/reports/legacy?report=projects`. No work detail panel (R3), no profile changes (R4), no PDF/CSV (R5). The engine, its definitions and the old report API are unchanged.
+
+### Findings (Step 1)
+- Route `/reports` (`App.tsx`): ProtectedRoute > Layout > `RoleBoundary permission="report.view"`; menu entries in `Layout.tsx` (two sidebars, two mobile lists). Executive has no `report.view`, so the page shows Not Found. `ReportPrintPage` imports from the old `ReportsPage.tsx`, which therefore stays where it is.
+- `/api/reports/v2` and `/works/:id`: `router.use(authenticate)` (`v2.routes.js:12`) then `reportAccess`.
+- Person filter: `/api/people` needs `user.manage`, `people.assign` or `people.view`, which the Viewer lacks, so the v2 response now carries a names-only `people` list.
+
+### What changed
+- **Page:** every filter in the URL (default Weekly, this week IST, All calendars, Everyone). Period toggle, ‹ › on the API's `prevKey`/`nextKey`, the API label, a "This week/month/year" reset, a Calendar select, and a searchable Person picker. Four cards with the API values as given; the one derived number is "% of approved". Trend (Recharts: planned area, completed and on-time lines, the bucket label in the tooltip). Status donut with legend and counts; a slice or legend line filters the table. "Why delays happened" chips (hidden when the total is 0); a chip filters the table. By calendar (only for All calendars); a row sets the Calendar filter. Works table: Post, Type, Calendar, Publish date, Current or stuck step and owner, Status (shared status colours), Delay, Root cause. Search by topic (300 ms after typing stops), status, sort (publish date either way, or most delayed), server pages of 50; rows do nothing yet. States: skeletons, "No works in this period", error with retry. Below 768px: cards two across (one column under 360px), charts at full width, tables as stacked cards, 44px controls, no sideways scroll.
+- **API** (`v2.service.js` only): table parameters `status`, `delay` (the delay-chip groups over the same steps, respecting the person), `q` (topic, at most 100 characters) and `sort` (`publish` | `publish_desc` | `delay`). They narrow `works` only; the summary, donut, chips, trend and by-calendar stay whole. Bad values → 400 `INVALID_PARAMS`. `people: [{id, name}]`: owners of live steps on the period's works for the calendar (own-scope access: only the viewer).
+- **Indexes:** `ContentPiece{calendar:1, postingDate:1}` and `{postingDate:1, rowStatus:1}`.
+- Menu description of Reports updated.
+
+### Tests
+- Web `ReportsOverviewPage.test.tsx` (18), mocked API:
+  - filters update the URL and the API query; ‹ › use `prevKey`/`nextKey`; the reset; a reload restores every filter;
+  - the cards show the API values exactly (figures that deliberately do not add up);
+  - the donut slice and legend, a delay chip, and a By-calendar row filter;
+  - table columns, search, status, sort and pagination;
+  - loading, empty and error-with-retry states; names only;
+  - 360px: cards, no table, 44px controls;
+  - the menu "Reports" link opens the new page.
+- Web `TeamMemberRouteBoundaries.test.tsx`: `/reports/legacy` added (Executive → Not Found; other roles get it). `/reports` loads the new page on `/api/reports/v2`; `/reports/legacy` loads the old page on its own API.
+- API `reports_v2_table.test.js` (11):
+  - the index definitions;
+  - `q` (summary untouched), `status` (total equals the donut count), `delay` (with and without a person), `sort`, pagination after the filters;
+  - `people` (names only, unchanged by the person picked, an executive sees only themself);
+  - 400s.
+  - Added to `npm run test:dates`.
+- Screenshots (local demo database with the test scenario, never production): Weekly · SM Calendar on desktop (1440px) and at 360px. At 360px, `scrollWidth` = 360 and no control is under 44px.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **707/707** (85 files);
+- API **2207/2207** (139 files);
+- date tests (`npm run test:dates`, 7 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **150/150** each.
+
+---
+
+## Reports work detail R3: the work panel (2026-12-05)
+
+A click on a work in the Reports table (or its phone card) opens a side panel built from `GET /api/reports/v2/works/:id` (R1). It shows where the work is stuck, why, who caused the delay, and the root cause. No engine, definition or API change.
+
+### Findings (Step 1)
+- **The response** (`workTimeline`, `packages/shared/src/reports.ts:753-833`):
+  - `work` (the table row; null for draft rows);
+  - `steps[]` in pipeline order, skipped ones included. Each step carries:
+    - the dates;
+    - `daysLate` and `daysOverdue`;
+    - `delayReason`;
+    - `approvalWait{days, approverName, approverNames, waiting}`;
+    - a ready-made `causedBy` text;
+    - `blocker` and `pause`.
+  - `stuckAt`, `rootCause{kind, …, delayReason, text}` and `plan`.
+  - Approvers come as names only, with no role. The brief's "(Creative Manager: name)" would need an API change, so the panel shows names.
+- **Drawer:** `PersonWorkHistoryDrawer` (`.ui-scrim` + `.ui-drawer`) and `lib/useDialogFocus` (focus in, Esc, Tab trap, focus return), reused.
+- **"Open work":**
+  - `/work/:id` takes a step id and has no route guard.
+  - `GET /api/work/:id` accepts `work.request`, `work.update.own` or `work.view_all`, with no further scope check. Every role with `report.view` holds one of them today.
+- **Flaky timer:** `WorkerProfilePage.tsx:543` (and the same call at :565) closed the edit dialog with an uncleared 500 ms `setTimeout`. It fired after the test environment was torn down: the "1 error" in an R2 pre-commit run.
+
+### What changed
+- **Rows:**
+  - Table rows are focusable (Enter or Space opens), with hover and focus styles. Phone cards are buttons with 44px targets.
+  - Opening pushes `?work=<contentPieceId>`; X, Esc and browser Back close it, and a shared link opens it directly.
+- **Panel** (`apps/web/src/pages/reports/ReportWorkPanel.tsx`), built from the API only:
+  - Header: topic, type, calendar, publish date, status badge in the table colours.
+  - Status line, for example:
+    - "Overdue 2 days — stuck at Edit (Anu, in progress)";
+    - "Waiting 3 days for approval of Design (names)";
+    - "Changes requested at …", "Blocked 3 days at … : reason", "Paused …";
+    - "Completed on time", "Completed 1 day late".
+  - Root-cause box: the engine's text plus the delay-reason note; absent when nothing was late.
+  - Step timeline, per step:
+    - state icon and badge, owner, due date;
+    - reached, started, submitted, resubmitted, approved or posted dates;
+    - a days-late or days-overdue badge;
+    - delay reason and note, the "Caused by …" line, approval wait with the approver, blocker or pause;
+    - skipped steps greyed "Skipped", locked steps "Locked".
+    - A step waiting by its latest version shows "Waiting for approval" even when its raw status is still Feedback.
+  - "Open work" goes to `/work/<stuck step, else last live step>` for users with those permissions.
+  - States: skeleton, error with retry, 404 "This work isn't available".
+  - Phone: full-screen sheet below 640px.
+  - Names only.
+- `BUCKET_TONE` (status colours) moved into the panel module and is re-exported by the page.
+- `WorkerProfilePage.tsx`: the two dialog-close timers are kept in a ref and cleared on unmount (no behaviour change).
+
+### Tests
+- Web `ReportWorkPanel.test.tsx` (19), mocked API:
+  - opening by click, Enter and Space sets `?work=`; X, Esc and Back close; a direct link opens; closing keeps the filters;
+  - the header;
+  - every status-line variant;
+  - the late-writer chain ("Caused by" on Shoot, Edit and Post; reason and note on Script);
+  - root cause from an approval wait; a step waiting now (raw Feedback) with its approvers; late plan approval; no delay (no box);
+  - Skipped and Locked steps; blocker and pause;
+  - "Open work" per permission and target step;
+  - names only; loading, error with retry, and 404;
+  - 360px (card button, full-screen sheet, 44px controls).
+- Web `ReportsOverviewPage.test.tsx`: the R2 "a row does nothing yet" check is replaced by the row's focus and hover styles.
+- `EditProfileSave.test.tsx`: 20 consecutive runs, all clean (3/3 each, no unhandled errors).
+- Screenshots:
+  - Taken from a local demo database with the scenario, dropped afterwards. Production was never used.
+  - Panels: late writer (Founder story reel), waiting for approval (Workshop poster, Ads), on time (Newsletter copy), each on desktop and at 360px.
+  - At 360px the panel is 360 wide, nothing scrolls sideways, and no control is under 44px.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **726/726** (86 files);
+- API **2207/2207** (139 files);
+- date tests (`npm run test:dates`, 7 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **150/150** each.
+
+## Reports profile R4: the person's report on the profile (2026-12-05)
+
+The individual profile (`/team/:id` and `/profile`) now shows the same report as `/reports`, scoped to that person, with a person-only quality block. The old profile figures are gone from the screen (their code and routes stay until R6).
+
+### Findings (Step 1)
+- **Old sources:** the top strip read `profile.kpis` (`GET /api/team/:id`); the 12 Overview cards and the download read `GET /api/team/:id/kpis` (`profileKpis.js`); the time summary read `/overview`; the Performance tab read `/performance?range=`. Each counted with its own rules, so its numbers could differ from Reports.
+- **Tabs:** worker roles: Overview, Work, Performance, Ratings, Activity (+ Changes Log for Admin and the Creative Manager); an SM manager or Creative Manager gets Work and Performance when they own steps, Reviews when they review, and Activity.
+- **Access:** the profile API allows `team.profile.view` or your own id (else 404); every role with `team.profile.view` also has `report.view`. v2 lets an own-scope role (the Executive) open only `person=<self>`.
+- **Missing for the quality block:** v2 had no ratings and no first-pass figures; added for one person only.
+
+### What changed
+- **Shared kit** (`apps/web/src/pages/reports/reportKit.tsx`): `ReportView` (filters in the URL, cards, trend, donut, delay chips, by calendar, works table, work panel) with `fixedPerson`, `header` and `extra`. `ReportsOverviewPage.tsx` is the page header around it and re-exports the kit. No visual change on `/reports`; its tests are untouched.
+- **API** (`v2.service.js`): with `person=<id>` the response adds `quality { ratingsCount, averageRating, ratingDistribution, firstPassRate, firstPassCount, firstPassBase }` over that person's live steps on the report's works. The average and the distribution are null under 3 ratings. Never returned for `person=all`. No other engine or definition change.
+- **Profile Report tab** (`apps/web/src/pages/team/ProfileReportTab.tsx`): replaces Performance (worker roles, and SM/CM when they own steps). It shows Weekly / Monthly / Yearly with ‹ ›, Calendar (All + 5), no Person picker, the same sections as `/reports` including the work panel, and the quality block (average or "Collecting baseline", the distribution, first-pass %). The coaching note stays. `?tab=report` reopens it; the report filters sit in the URL beside it.
+- **Removed from the profile screen:** the KPI strip, the Work figures cards, the time summary, the Performance cards and trend, the `/performance` request and the Range selector (it only fed Performance). Kept: Right Now, Next Up, the 8-week load, the leadership summary, the Work, Ratings, Activity, Changes Log and Reviews tabs, and the old PDF/CSV download (on Overview, until R5).
+
+### Tests
+- API `reports_v2_quality.test.js` (5):
+  - no quality for `person=all`;
+  - 2 ratings give "Collecting baseline" values (null average and distribution);
+  - 3 ratings give average 4 and the distribution; a revision makes first pass 50% (1 of 2);
+  - the calendar filter narrows it;
+  - an Executive's own report equals the SM's view of them, and with no person it is 404.
+  - Added to `npm run test:dates`.
+- Web `ProfileReportTab.test.tsx` (10):
+  - the tab replaces Performance and shows the API values for `person=<id>`, with no Person picker;
+  - a filter keeps the person fixed;
+  - an Executive on `/profile` asks for `person=<self>`; on another profile it gets "Profile Not Found" and no report request;
+  - quality under 3 and at 3 or more ratings; `/reports` never shows quality;
+  - parity: the same filters on `/reports` with Person = X and on X's profile give the same request, cards, trend data and works;
+  - the old strip, cards and time summary are gone while Right Now, Next Up and the other tabs render;
+  - 360px.
+- `TeamProfileSuite.test.tsx`: the strip check now asserts the strip is gone and Report replaces Performance.
+- Screenshots:
+  - Taken from a local demo database, dropped afterwards; email ran on the console driver.
+  - Writer Asha Pillai, November 2026: her profile Report tab and `/reports` with Person = Asha Pillai show the same figures (3 planned, 2 completed, 1 pending, 1 late or overdue, the same trend, donut, chips, by calendar and 3 works), on desktop and at 360px.
+  - At 360px nothing scrolls sideways (scrollWidth 360) and no control is under 44px.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **736/736** (87 files);
+- API **2212/2212** (140 files);
+- date tests (`npm run test:dates`, 8 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **155/155** each.
+
+## Reports downloads R5: PDF and CSV (2026-12-05)
+
+Download PDF (the browser's print, no new library) and Export CSV on `/reports` and on the profile Report tab, with exactly the current filters. The old print pages stay reachable for the legacy pages until R6.
+
+### Findings (Step 1)
+- **Old print routes:**
+  - `/reports/print` (`ReportPrintPage`, `report.view`) printed the Phase 7 reports (month filters) on a 600 ms timer.
+  - `/team/:id/report` (`ProfileReportPage`, route guard `team.profile.view`, API `team.profile.report`) printed `profileKpis` on a 700 ms timer.
+  - Neither waited for the charts to render.
+- **Charts:** reportKit draws them in `ResponsiveContainer` (measured after mount) with animation already off. The app's print CSS hides every `button`, `header`, `nav`, `aside` and `.fixed`, so the donut legend, delay chips and By-calendar buttons would vanish from a print. A print view needs fixed-size charts and static parts.
+- **All works:** `reportV2` already builds the whole list and slices a page (limit at most 200). The export skips the slice. The step timelines are the pure `workTimeline` on the same loaded input, so there is no extra query per work.
+
+### What changed
+- **API** `GET /api/reports/v2/export?<filters>&format=json|csv` (`v2.service.js` `exportV2`, `v2.csv.js`):
+  - Same access as the report (an Executive only `person=<self>`), names only, delay-reason privacy from the same `loadEngineInput`.
+  - json: the report, every work, and `details[]` (the timeline of each late or overdue work, the same as `/works/:id`), plus `generatedAt`.
+  - csv: one row per work, with the 13 columns of the brief, UTF-8 with BOM, quoted, formula-safe (`'` before = + - @, tab, CR).
+  - File name `HACA-Report-<period>-<calendar>-<person>.csv` (shared `reportExportFileName`: letters in any script, digits, spaces, `.` `_` `-`).
+  - More than 5000 works (`REPORT_EXPORT_MAX_WORKS`): 400 `TOO_MANY_WORKS`, asking to narrow the filters.
+  - `reportV2` and `exportV2` share one builder, so the figures are the same by construction. No engine or definition change.
+- **Print views** (`apps/web/src/pages/reports/ReportPrintView.tsx`), A4 portrait:
+  - Header: HACA logo, "Creative Production Report", period, calendar, person, generated at (IST) and by whom.
+  - Summary cards (the same component as the screen); quality and the coaching note on the profile print.
+  - By calendar (All only); trend and donut at a fixed size; delay reasons.
+  - The full works table, with its header repeated on each page.
+  - "Late and overdue details": the status line (where it is stuck), the root cause with the reason note and who caused it, and the step chain.
+  - Page breaks before the works and the details. No buttons, links or contact details.
+  - `window.print()` runs only after the data, both charts and the logo have rendered (`?autoprint=0` for none).
+- **Routes:**
+  - `/reports/print` is the new view; the old one moved to `/reports/legacy/print`, and the legacy page's button follows.
+  - `/team/:id/report` is the new profile print (guard `team.profile.report`; the person comes from the route); the old one moved to `/team/:id/report/legacy`.
+- **Buttons** "Download PDF" (the print view in a new tab with the current filters) and "Export CSV":
+  - on `/reports`;
+  - on the profile Report tab with `team.profile.report` (an Executive on their own profile has none).
+  - The old PDF/CSV row left the profile Overview.
+
+### Tests
+- API `reports_v2_export.test.js` (19), also in `npm run test:dates`:
+  - json equals `/api/reports/v2` (summary, breakdown, by calendar, trend, delay reasons, people, every work across pages) for five filter sets, and the invariants hold;
+  - page and limit are ignored; the details equal `/works/:id`; one person gets their quality block;
+  - access: report.view roles; an Executive only for self (json and csv), else 404; signed out 401;
+  - delay-reason privacy in json and csv; names only;
+  - more than the cap gives 400; bad format or calendar gives 400;
+  - csv: BOM bytes, the columns, one row per work, Malayalam with a comma and quotes intact, a formula prefixed, the late work's reason and who;
+  - the file name and its sanitising; `csvCell`.
+- Web `ReportPrintView.test.tsx` (13):
+  - the export query equals the URL filters, including the table filters;
+  - header values; the summary; all 60 works (more than one screen page);
+  - details with the status line, root cause, note, caused by and steps;
+  - no buttons, links or contact details; By calendar only for All;
+  - print fires once, only after the data, the charts and the logo; `autoprint=0` never prints; the too-many message;
+  - profile print: the person from the route, quality and the coaching note; a 404 gives the not-found page;
+  - the /reports buttons: the PDF link with the filters, and the CSV request with the file name.
+- Web `ReportPrintRoutes.test.tsx` (5): the new routes call the export; `/reports/legacy/print` and `/team/:id/report/legacy` still load the old pages; an Executive cannot open a profile print.
+- `ProfileReportTab.test.tsx` (+3): the profile buttons with `team.profile.report`, none for an Executive on their own profile, the old Overview buttons gone. The R4 check of the Overview download row now asserts it is gone.
+- `Phase7dReports` and `Phase8ProfileKpis`: the legacy links point to `/reports/legacy/print` and `/team/:id/report/legacy`.
+- `e2e_permission_matrix`: `GET /api/reports/v2/export` added to the named allow-list (`test/fixtures/unguarded_routes.js`), checked by `reportAccess` like the other two v2 routes.
+- Samples:
+  - Run on a local demo database (dropped afterwards), with the API started without the scheduler, the console email driver, and no baseline users.
+  - PDFs saved from the print views with Chrome's print: Weekly · SM Calendar (6 planned, 3 completed, 2 pending, 0 late or overdue now, the same as the screen; the late Founder story reel explained step by step), and the writer's profile (November).
+  - CSVs saved through the Export CSV button: Weekly · SM, November all, and the writer's November. BOM present; a Malayalam topic with a comma and quotes kept in one cell.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **757/757** (89 files);
+- API **2231/2231** (141 files);
+- date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **174/174** each.
+
+## Reports cleanup R6: the old reports removed (2026-12-05)
+
+Removes the report code nothing used any more once R1–R5 were in. No behaviour change for the new reports (`/reports`, the work panel, the profile Report tab, PDF and CSV). No database collection or record was deleted; no migration.
+
+### Investigation (before deleting)
+- `GET /api/reports/v2/export` runs `authenticate` (`router.use` in `v2.routes.js`); `reports_v2_export.test.js` already checks that an Executive asking for someone else's report gets 404.
+- Stored data: no code ever wrote `/reports…` links into notifications; permissions come from the role, so no record can hold `report.configure`. A read-only count on the local `marketing_portal` and `marketing_portal_test` found 0 old report links, 0 `report.configure` in AccessChange or WorkflowConfig, and 0 ReportDefinition / ScheduledReport records. Production was not touched.
+
+### Removed
+- API:
+  - `modules/reports/routes.js`, `live.controller.js`, `live.service.js` (`/api/reports/overview|overdue|production|quality|projects|projects/:id`);
+  - `modules/reports/model.js` (the `ReportDefinition` and `ScheduledReport` model code only; the collections stay);
+  - `GET /api/team/:id/performance` (`getPerformance`, `team/service.js getPersonPerformance`) and `GET /api/team/:id/report` (`getReport`, `profileKpis.js getProfileReport`);
+  - `GET /api/people/:id/performance`, `GET /api/people/performance/team` and `people/metrics.js`;
+  - `server.js` no longer mounts `/api/reports`; the API docs (`openapi.js`) list the three v2 routes instead of two routes that no longer existed.
+- Web:
+  - `pages/reports/ReportsPage.tsx`, `ReportPrintPage.tsx`, `ProjectKpiPage.tsx`, `ReportViews.tsx`; `pages/team/ProfileReportPage.tsx`; `lib/reportExport.ts`;
+  - from `ProfileKpiViews.tsx`: `WorkerCards`, `WorkerCharts`, `DownloadReport`; from `profileFigures.ts`: `workerFigureRows`, `FIGURE_COLUMNS`, `STEP_COLUMNS`.
+- Shared: the `report.configure` permission (key list, catalog, comment): 39 catalog keys. It was admin only and no route or screen checked it.
+
+### Kept, and why
+- `GET /api/team/:id/kpis` and `getProfileKpis`: the profile still uses it (the SM/CM Work and Report tabs read `worker`, the Creative Manager's Reviews tab reads `creativeHead`, and `canDownload` shows the download buttons). It no longer returns the step list (only the removed report asked for it).
+- `PeriodPicker`, `FigureCards`, `ReviewerCards`, `ReviewerCharts`, `EmptyNote` (`ProfileKpiViews.tsx`) and `profileQuery`, `reviewerFigureRows` and the KPI types (`profileFigures.ts`): the Reviews tab.
+- `ChartBox`, `CHART_AXIS`, `CHART_COLORS`: moved unchanged from `ReportViews.tsx` to `pages/reports/chartTheme.tsx` (used by the report kit, the print view and the Reviews tab).
+- The Dashboard (`reports/dashboard.service.js`, `controller.js`, `/api/dashboard`) and the profile's base `kpis` field.
+- The `reportdefinitions` and `scheduledreports` collections and anything stored in them.
+
+### Redirects (web)
+- `/reports/legacy` and `/reports/legacy/print` → `/reports`.
+- `/reports/projects/:id` → `/reports?work=<id>` (the same work opens in the Reports work panel).
+- `/team/:id/report/legacy` → `/team/:id/report`.
+
+### Note on `team.profile.report`
+With `/api/team/:id/report` gone, the API checked `team.profile.report` only as the profile's `canDownload`; the export itself took `report.view`. Closed by the export permission fix below.
+
+### Tests
+- New API `r6_old_report_routes.test.js` (3): all ten old routes answer 404 for the admin, a lead and the person; `/api/reports/v2`, the export, the Dashboard and `/kpis` still answer (also the person's own); `report.configure` is in no role.
+- Web `ReportPrintRoutes.test.tsx` (7): the legacy print tests became redirect tests: `/reports/legacy` and `/reports/legacy/print` land on `/reports` (no print), `/reports/projects/:id` lands on `/reports?work=<id>` and loads that work's panel (`/api/reports/v2/works/<id>`), `/team/:id/report/legacy` lands on `/team/:id/report`; no old API is called.
+- Removed with the code: `phase7c_live_reports.test.js`, `Phase7dReports.test.tsx`; the worker cards, download and old profile report tests in `Phase8ProfileKpis.test.tsx` (the Reviews-tab card test stays); the old report, performance and metrics checks in `delay_reasons`, `phase6f_small_fixes`, `phase7g_profile_time`, `phase8b_profile_kpis`, `reports_v2_compare` (the live-report and Performance-tab comparisons; the profile KPI and Dashboard comparisons stay), `review_hub`, `team_profile_api`, `workspaces_ws4_ratings`, `plan_row_workflows`.
+- Moved to `/api/reports/v2` (same intent, and the old address now 404): `automation_and_reports`, `e2e_fixed_rules`, `executive_role`, `individual_tracking_and_timing`, `pass1_session_security`, `phase12b_roles`, `scope_reset_r1`, `scope_reset_r4`, `viewer_role`, `workflow_v2_journeys`, `TeamMemberRouteBoundaries`.
+- `report.configure`: `permissions`, `phase12b_roles`, `scope_reset_r2`, `service_only_permissions` (`team.profile.report` now checked as `canDownload` across every role), `e2e_permission_matrix` (39 catalog keys), `DashboardRoleViews`.
+- Snapshots: `route_guard_snapshot.json` loses exactly the 7 removed guarded routes (regenerated with `scripts/snapshot-route-guards.js`; deletions only); `unguarded_routes.js` loses the 3 removed allow-listed routes.
+- The R1–R5 tests (reports engine, Reports page, work panel, profile Report tab, PDF/CSV) pass unchanged.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **747/747** (88 files);
+- API **2209/2209** (141 files);
+- date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **172/172** each.
+
+## Reports rework R1–R6: summary (2026-12-05)
+- **R1 engine** (`f511af2`): one set of report definitions in `@mmp/shared` (`reports.ts`, IST days) and `GET /api/reports/v2` (summary, breakdown, by calendar, trend, delay reasons, works table); a comparison test pins every difference from the old calculations.
+- **R2 page** (`db7e9d3`): `/reports` on the engine (period, calendar and person filters in the URL, cards, trend, donut, delay chips, works table); the old page moved to `/reports/legacy`.
+- **R3 work panel** (`51f62de`): `GET /api/reports/v2/works/:id` and the panel (`?work=<id>`): steps, time, root cause and who caused a delay.
+- **R4 profile** (`5cfc0b5`): the profile Report tab is the same report with the person fixed, plus the person-only quality block; replaces the Performance tab.
+- **R5 downloads** (`86be26c`, `d4b24f4`): `GET /api/reports/v2/export` (json for the A4 print views, csv), Download PDF and Export CSV on /reports and the profile.
+- **R6 cleanup**: the old reports, their pages and `report.configure` removed; old addresses redirect; no data deleted.
+
+## Reports export permission fix (2026-12-05)
+One person's report download now needs `team.profile.report`, on the API and on screen.
+
+- **API** (`v2.routes.js`): `GET /api/reports/v2/export` with `person` other than `all` and no `team.profile.report` → **403** `FORBIDDEN` (json and csv). `person=all` keeps `report.view`. The Executive's own export (`person=<self>`, self mode) is unchanged, and other people's are still 404. The report on screen (`GET /api/reports/v2?person=…`) is unchanged. Today this refuses the SM Manager and the Viewer (they hold `report.view` but not `team.profile.report`).
+- **Web**:
+  - `/reports` hides Download PDF and Export CSV while a person is selected and the user lacks `team.profile.report` (`reportKit.tsx`; everyone's report keeps them).
+  - The print view (`ReportPrintView.tsx`, both `/reports/print` and `/team/:id/report`) shows "Not available" instead of asking the export, and also on a 403.
+
+### Tests
+- API `reports_v2_export.test.js` (+1, in the date run): SM Manager and Viewer get 403 for another person and for themselves (json and csv) and still 200 for everyone and for the on-screen report; the Creative Manager gets 200 for one person (json and csv). The Executive test (own 200, everyone/another 404) is unchanged.
+- Web `ReportPrintView.test.tsx` (+6):
+  - /reports with a person: no buttons for SM Manager, Viewer and Executive; the Creative Manager keeps them;
+  - with everyone: SM Manager and Viewer keep the buttons;
+  - print view of one person: "Not available" with no export request for SM Manager, Viewer and Executive (both print routes); everyone still prints for SM Manager; one person prints for the Creative Manager; a 403 from the export shows "Not available".
+- `unguarded_routes.js`: the export's reason names the rule.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **753/753** (88 files);
+- API **2210/2210** (141 files);
+- date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **173/173** each.

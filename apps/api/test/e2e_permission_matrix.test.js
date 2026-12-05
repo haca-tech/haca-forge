@@ -282,6 +282,7 @@ describe('Phase E1: end-to-end permission matrix', () => {
   }, 900000);
 
   it('the catalog has no permission the matrix does not know', () => {
-    expect(PERMISSION_CATALOG.length).toBe(40);
+    // 39 since R6 removed report.configure (nothing used it).
+    expect(PERMISSION_CATALOG.length).toBe(39);
   });
 });

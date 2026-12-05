@@ -61,7 +61,7 @@
 
 | Role Key | Title | Core Powers & Screen Permissions |
 |---|---|---|
-| `admin` | Admin | Full platform control: users, invites, access approvals, role grants, suspensions, password resets, forced logouts. Also approves and reviews any calendar as a backup. Only role with `report.configure` and `automation.manage`. |
+| `admin` | Admin | Full platform control: users, invites, access approvals, role grants, suspensions, password resets, forced logouts. Also approves and reviews any calendar as a backup. Only role with `automation.manage`. |
 | `creative_head` | Marketing Head | Views everything, read-only: every write is refused (`HTTP 403 READ_ONLY_ROLE`) except their own account (sign-out, password, own profile and settings, notification and chat read markers). Sees contact details and review text (revision notes, rating feedback, clip threads). Cannot comment, rate or decide. |
 | `production_head` | Production Head | Same access as Marketing Head: views all calendars and works, read-only. |
 | `creative_lead` | Creative Manager | Approves plan rows, reviews steps (mandatory 1–5 rating on approval), requests changes, reopens, classifies root causes. Manages workers' operational fields (job role, preferences, capacity, department). Views and downloads profile reports. Decides on the calendars where the calendar settings name them (default: every calendar except Ads). |

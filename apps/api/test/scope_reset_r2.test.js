@@ -236,8 +236,8 @@ describe('SCOPE RESET R2: Role Model Change & Permissions Verification Suite', (
         'chat.moderate',
         'team.profile.view',
       ];
-      // Phase 12b: the approver is creative_lead (and growth_lead); report.configure and
-      // automation.manage are admin only.
+      // Phase 12b: the approver is creative_lead (and growth_lead); automation.manage is
+      // admin only.
       expect(ROLE_PERMISSIONS.creative_lead).toEqual(expectedKeys);
       expect(ROLE_PERMISSIONS.growth_lead).toEqual(expectedKeys);
       expect(ROLE_PERMISSIONS.creative_lead).not.toContain('calendar.plan');
@@ -266,7 +266,6 @@ describe('SCOPE RESET R2: Role Model Change & Permissions Verification Suite', (
       expect(ROLE_PERMISSIONS.sm_manager).not.toContain('people.assign');
       expect(ROLE_PERMISSIONS.sm_manager).not.toContain('feedback.give');
       expect(ROLE_PERMISSIONS.sm_manager).not.toContain('revision.classify');
-      expect(ROLE_PERMISSIONS.sm_manager).not.toContain('report.configure');
       expect(ROLE_PERMISSIONS.sm_manager).not.toContain('automation.manage');
       expect(ROLE_PERMISSIONS.sm_manager).not.toContain('user.manage');
     });

@@ -35,6 +35,7 @@ import { App } from '../App';
 
 const ROUTES: Array<{ path: string; heading: RegExp }> = [
   { path: '/reports', heading: /report/i },
+  { path: '/reports/legacy', heading: /report/i },
   { path: '/workload', heading: /workload/i },
   { path: '/issues', heading: /issues|blockers/i },
 ];
@@ -50,7 +51,7 @@ const visit = (path: string) => {
 // render resolves from the cache; the longer waits below are a safety margin only.
 beforeAll(async () => {
   await Promise.all([
-    import('../pages/reports/ReportsPage'),
+    import('../pages/reports/ReportsOverviewPage'),
     import('../pages/workload/TeamWorkloadPage'),
     import('../pages/feedback/FeedbackPage'),
     import('../pages/issues/IssuesBlockersPage'),
@@ -83,6 +84,19 @@ describe('team_member route boundaries', () => {
       expect(screen.queryByRole('heading', { name: /page not found/i })).not.toBeInTheDocument();
     });
   }
+
+  it('/reports opens the new Reports page (reports engine); /reports/legacy now redirects there (R6)', async () => {
+    currentRole = 'sm_manager';
+    visit('/reports');
+    expect(await screen.findByTestId('period-week', {}, WAIT)).toBeInTheDocument();
+    await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/reports/v2?'))).toBe(true), WAIT);
+    cleanup();
+    apiCalls.length = 0;
+    visit('/reports/legacy');
+    await waitFor(() => expect(window.location.pathname).toBe('/reports'), WAIT);
+    await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/reports/v2?'))).toBe(true), WAIT);
+    expect(apiCalls.some((u) => u.startsWith('/api/reports/overview'))).toBe(false);
+  });
 
   it('/feedback: a team_member gets the Review Hub for their own steps', async () => {
     currentRole = 'executive';

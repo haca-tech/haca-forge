@@ -114,7 +114,7 @@ describe('Phase 12b: the role model (8 roles with the Viewer)', () => {
       expect([...ROLE_KEYS].sort()).toEqual(['admin', 'creative_head', 'creative_lead', 'executive', 'growth_lead', 'production_head', 'sm_manager', 'viewer']);
       expect(ROLE_PERMISSIONS.creative_lead).toEqual(ROLE_PERMISSIONS.growth_lead);
       expect(ROLE_PERMISSIONS.creative_head).toEqual(ROLE_PERMISSIONS.production_head);
-      for (const key of ['report.configure', 'automation.manage', 'user.manage', 'user.approve']) {
+      for (const key of ['automation.manage', 'user.manage', 'user.approve']) {
         expect(ROLE_KEYS.filter((r) => ROLE_PERMISSIONS[r].includes(key))).toEqual(['admin']);
       }
       for (const write of ['work.update.own', 'work.create', 'calendar.plan', 'calendar.approve', 'feedback.give', 'chat.use', 'assignment.override']) {
@@ -162,7 +162,7 @@ describe('Phase 12b: the role model (8 roles with the Viewer)', () => {
       ['dashboard', '/api/dashboard', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
       ['people', '/api/people', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
       ['team directory', '/api/team', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
-      ['reports', '/api/reports/overview', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
+      ['reports', '/api/reports/v2', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
       ['review queue', '/api/submissions/review-queue', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
       ['tracker', '/api/content-pieces', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
       ['my work', '/api/my-work', ['admin', 'creativeLead', 'growthLead', 'sm', 'writer']],

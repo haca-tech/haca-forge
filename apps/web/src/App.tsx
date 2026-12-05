@@ -1,6 +1,6 @@
 import { useAccess } from './lib/access';
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { GlobalFilterProvider } from './context/GlobalFilterContext';
@@ -28,6 +28,17 @@ const queryClient = new QueryClient({
 });
 
 // Lazy-loaded pages
+/** R6: the old Project KPI page now opens the same work in the Reports work panel. */
+const ProjectKpiRedirect: React.FC = () => {
+  const { id = '' } = useParams();
+  return <Navigate to={`/reports?work=${encodeURIComponent(id)}`} replace />;
+};
+/** R6: the old profile report print layout now goes to the current one. */
+const ProfileReportLegacyRedirect: React.FC = () => {
+  const { id = '' } = useParams();
+  return <Navigate to={`/team/${encodeURIComponent(id)}/report`} replace />;
+};
+
 const TeamDashboardPage = React.lazy(() =>
   import('./pages/dashboard/TeamDashboardPage').then((m) => ({ default: m.TeamDashboardPage }))
 );
@@ -87,17 +98,14 @@ const FeedbackPage = React.lazy(() =>
 const IssuesBlockersPage = React.lazy(() =>
   import('./pages/issues/IssuesBlockersPage').then((m) => ({ default: m.IssuesBlockersPage }))
 );
-const ReportsPage = React.lazy(() =>
-  import('./pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage }))
+const ReportsOverviewPage = React.lazy(() =>
+  import('./pages/reports/ReportsOverviewPage').then((m) => ({ default: m.ReportsOverviewPage }))
 );
-const ReportPrintPage = React.lazy(() =>
-  import('./pages/reports/ReportPrintPage').then((m) => ({ default: m.ReportPrintPage }))
+const ReportsPrintPage = React.lazy(() =>
+  import('./pages/reports/ReportPrintView').then((m) => ({ default: m.ReportsPrintPage }))
 );
-const ProfileReportPage = React.lazy(() =>
-  import('./pages/team/ProfileReportPage').then((m) => ({ default: m.ProfileReportPage }))
-);
-const ProjectKpiPage = React.lazy(() =>
-  import('./pages/reports/ProjectKpiPage').then((m) => ({ default: m.ProjectKpiPage }))
+const ProfileReportPrintPage = React.lazy(() =>
+  import('./pages/reports/ReportPrintView').then((m) => ({ default: m.ProfileReportPrintPage }))
 );
 const SettingsPage = React.lazy(() =>
   import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage }))
@@ -400,17 +408,19 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
-                {/* Phase 8: a person's report, print layout (admin, creative_head, executive; the API enforces it). */}
+                {/* R5: a person's report, print view on the reports engine (team.profile.report). */}
                 <Route
                   path="/team/:id/report"
                   element={
                     <ProtectedRoute>
-                      <RoleBoundary permission="team.profile.view">
-                        <ProfileReportPage />
+                      <RoleBoundary permission="team.profile.report">
+                        <ProfileReportPrintPage />
                       </RoleBoundary>
                     </ProtectedRoute>
                   }
                 />
+                {/* R6: the old profile report layout was removed; its address goes to the current one. */}
+                <Route path="/team/:id/report/legacy" element={<ProfileReportLegacyRedirect />} />
                 <Route
                   path="/team/:id"
                   element={
@@ -456,42 +466,34 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* Screen 14: Reports (Phase 7: live reports, print layout, Project KPI page) */}
+                {/* Screen 14: Reports (the reports engine page and its print view) */}
                 <Route
                   path="/reports"
                   element={
                     <ProtectedRoute>
                       <Layout>
                         <RoleBoundary permission="report.view">
-                          <ReportsPage />
+                          <ReportsOverviewPage />
                         </RoleBoundary>
                       </Layout>
                     </ProtectedRoute>
                   }
                 />
+                {/* R6: the Phase 7 report pages were removed; their addresses go to the current Reports. */}
+                <Route path="/reports/legacy" element={<Navigate to="/reports" replace />} />
+                <Route path="/reports/legacy/print" element={<Navigate to="/reports" replace />} />
+                <Route path="/reports/projects/:id" element={<ProjectKpiRedirect />} />
+                {/* R5: the report's print view (Download PDF). */}
                 <Route
                   path="/reports/print"
                   element={
                     <ProtectedRoute>
                       <RoleBoundary permission="report.view">
-                        <ReportPrintPage />
+                        <ReportsPrintPage />
                       </RoleBoundary>
                     </ProtectedRoute>
                   }
                 />
-                <Route
-                  path="/reports/projects/:id"
-                  element={
-                    <ProtectedRoute>
-                      <Layout>
-                        <RoleBoundary permission="report.view">
-                          <ProjectKpiPage />
-                        </RoleBoundary>
-                      </Layout>
-                    </ProtectedRoute>
-                  }
-                />
-
                 {/* People Setup -> Redirect to /team */}
                 <Route
                   path="/people"

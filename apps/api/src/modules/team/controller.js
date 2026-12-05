@@ -1,7 +1,7 @@
 import { activityFeed } from '../activity/feed.js';
 import { presenceList } from '../../lib/presence.js';
 import * as teamService from './service.js';
-import { getProfileKpis, getProfileReport } from './profileKpis.js';
+import { getProfileKpis } from './profileKpis.js';
 
 export async function getPresence(req, res, next) {
   try {
@@ -53,15 +53,6 @@ export async function getWork(req, res, next) {
   try {
     const work = await teamService.getPersonWork(req.params.id, req.user, req.query);
     res.json({ success: true, data: work });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function getPerformance(req, res, next) {
-  try {
-    const performance = await teamService.getPersonPerformance(req.params.id, req.user, req.query);
-    res.json({ success: true, data: performance });
   } catch (err) {
     next(err);
   }
@@ -154,14 +145,6 @@ export async function forceLogoutHandler(req, res, next) {
 export async function getKpis(req, res, next) {
   try {
     res.json({ success: true, data: await getProfileKpis(req.params.id, req.user, req.query) });
-  } catch (err) {
-    next(err);
-  }
-}
-
-export async function getReport(req, res, next) {
-  try {
-    res.json({ success: true, data: await getProfileReport(req.params.id, req.user, req.query) });
   } catch (err) {
     next(err);
   }

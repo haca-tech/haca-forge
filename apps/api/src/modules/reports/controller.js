@@ -1,8 +1,8 @@
 import { getDashboardOverview } from './dashboard.service.js';
 
 // Dashboard handlers (the Dashboard page). The old report-definition, generation,
-// scheduling and export handlers were removed in Phase 7; live reports are in
-// live.controller.js.
+// scheduling and export handlers were removed in Phase 7 and the live reports in R6; reports
+// are on the reports engine (v2.routes.js).
 
 export async function getDashboardOverviewHandler(req, res, next) {
   try {

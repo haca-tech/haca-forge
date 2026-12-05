@@ -10,7 +10,6 @@ import { Blocker } from '../src/modules/blockers/model.js';
 import { FeedbackEntry, RevisionFlag } from '../src/modules/feedback/model.js';
 import { Notification } from '../src/modules/notifications/model.js';
 import { AutomationRule } from '../src/modules/automation/model.js';
-import { ReportDefinition } from '../src/modules/reports/model.js';
 import { ensureAutomationRules, executeAutomationRule } from '../src/modules/automation/runner.js';
 import jwt from 'jsonwebtoken';
 import { env } from '../src/config/env.js';
@@ -38,7 +37,6 @@ describe('Phase 7: Automation Rules, Reports & Notifications (Screen 14)', () =>
 
     // Clean test data
     await AutomationRule.deleteMany({});
-    await ReportDefinition.deleteMany({});
     await WorkItem.deleteMany({});
     await Blocker.deleteMany({});
     await FeedbackEntry.deleteMany({});
@@ -149,7 +147,6 @@ describe('Phase 7: Automation Rules, Reports & Notifications (Screen 14)', () =>
 
   afterAll(async () => {
     await AutomationRule.deleteMany({});
-    await ReportDefinition.deleteMany({});
     await WorkItem.deleteMany({});
     await Blocker.deleteMany({});
     await FeedbackEntry.deleteMany({});
@@ -261,11 +258,12 @@ describe('Phase 7: Automation Rules, Reports & Notifications (Screen 14)', () =>
     });
   });
 
-  describe('2. Reports (Phase 7: live only)', () => {
-    it('the live overview report answers for the creative head', async () => {
-      const res = await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${headToken}`);
+  describe('2. Reports (reports engine; the Phase 7 live reports were removed in R6)', () => {
+    it('the report answers for the creative head; the old overview is gone', async () => {
+      const res = await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${headToken}`);
       expect(res.status).toBe(200);
-      expect(res.body.data.cards).toBeDefined();
+      expect(res.body.data.works).toBeDefined();
+      expect((await request(app).get('/api/reports/overview').set('Authorization', `Bearer ${headToken}`)).status).toBe(404);
     });
   });
 });
