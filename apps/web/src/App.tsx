@@ -42,6 +42,9 @@ const ProfileReportLegacyRedirect: React.FC = () => {
 const TeamDashboardPage = React.lazy(() =>
   import('./pages/dashboard/TeamDashboardPage').then((m) => ({ default: m.TeamDashboardPage }))
 );
+const DashboardPage = React.lazy(() =>
+  import('./pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
+);
 const LiveStatusPage = React.lazy(() =>
   import('./pages/admin/LiveStatusPage').then((m) => ({ default: m.LiveStatusPage }))
 );
@@ -188,9 +191,20 @@ export const App: React.FC = () => {
                 {/* Root Redirection */}
                 <Route path="/" element={<RootRedirect />} />
 
-                {/* Screen 2: Team Dashboard (Phase 6) */}
+                {/* Dashboard (D2): the right-now view on /api/dashboard/v2. */}
                 <Route
                   path="/dashboard"
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <DashboardPage />
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                {/* The old dashboard until D4: same guard, no menu link. */}
+                <Route
+                  path="/dashboard/legacy"
                   element={
                     <ProtectedRoute>
                       <Layout>

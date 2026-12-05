@@ -5012,3 +5012,29 @@ One run on the pushed commit:
 - web **754/754** (88 files);
 - API **2232/2232** (142 files);
 - date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **195/195** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.
+
+## Dashboard v2 D2: the leadership page (2026-12-05)
+The new `/dashboard` on `/api/dashboard/v2` (D1). UI only: no API or engine change. The old page moved to `/dashboard/legacy` (same guard, no menu link) until D4. Landing rules are unchanged: own-scope users (the Executive) land on `/my-work`, and `/dashboard` sends them there.
+
+- **Files:** `apps/web/src/pages/dashboard/DashboardPage.tsx` (new), `apps/web/src/App.tsx` (routes).
+- **Header:** title, Calendar filter (All + 5 calendars, kept in `?calendar=`), "Updated N min ago" with Refresh, and "New plan" for roles with `calendar.plan` (SM Manager; not the superuser) → the existing create flow `/calendar?tab=plans&new=individual`. No "New Deliverable".
+- **A. Right now:** due today, overdue now, waiting for approval ("oldest N days"), blocked or paused, posting today ("N posted"). Each card opens a drawer on `/api/dashboard/v2/list?key=`; a row opens the Reports work panel (`?work=`, Back closes it).
+- **B. Needs attention:** up to 20 items + "N more"; icon by kind, work and step, owner, days, reason, and one button to where it is handled (review → Review Studio; edit / delete / move / pause requests → the Review Hub; access requests → Access & Approvals; plan approval and sent-back requests → the plan; no owner / overdue / Post due → the work panel). Read-only roles (Viewer, Creative Head) see the items with no buttons. Empty: "Nothing needs your attention".
+- **C. In progress:** steps by stage with counts, "+N more" over 15 per stage; on mobile the board scrolls inside its section.
+- **D. Coming up / E. Just completed:** next 3 days grouped by day (locked steps marked "Waiting on an earlier step"); today and yesterday. Side by side on desktop, stacked on mobile.
+- **At limit:** "N people at their step limit" → `/workload`, only when the number is above 0 and the viewer has `people.view`. A number only; no per-person totals or ranking anywhere.
+- **Refresh:** every 60 s, on window focus and on socket `notification:new`; the last data stays on screen while it reloads (no flicker). Loading skeletons, an error with Retry, and empty states per section.
+- **Mobile (360 px):** no horizontal page scroll, controls at least 44 px.
+- Known (API text, unchanged here): the "no owner" reason shows its due date as `YYYY-MM-DD`.
+
+### Tests
+- `apps/web/src/__tests__/DashboardV2Page.test.tsx` (22, mocked): filter writes the URL and refetches; Refresh; the 60 s refetch; focus refetch; socket refetch; New plan only for SM Manager, never "New Deliverable"; Executive redirect; loading and error with Retry; cards and their drawers (rows open the work panel); every attention kind and its link; read-only roles get no buttons; "N more"; empty states; board counts and "+N more"; coming up (days, locked) and just completed; the at-limit link only with permission; the 360 px layout classes.
+- `apps/web/src/__tests__/DashboardRoutes.test.tsx` (4): `/dashboard` is the new page; `/dashboard/legacy` is the old page on the old API; leadership lands on `/dashboard`; the Executive lands on `/my-work`.
+- Screenshots (local demo DB, `EMAIL_DRIVER=console`, scheduler off, DB dropped afterwards): creative_lead, sm_manager and viewer at 1440 px and 360 px; no page overflow and no target under 44 px in any of them.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **780/780** (90 files);
+- API **2232/2232** (142 files);
+- date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **195/195** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.

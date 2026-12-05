@@ -21,6 +21,8 @@ How the numbers were taken: each command was run once on this commit, one after 
 
 ---
 
+> **Update 5 Dec (Dashboard v2 D2, the page):** section 3e. `/dashboard` is the new leadership page (`apps/web/src/pages/dashboard/DashboardPage.tsx`) on `/api/dashboard/v2`: header (Calendar filter in `?calendar=`, "Updated N min ago" and Refresh, "New plan" for SM Manager → `/calendar?tab=plans&new=individual`), five right-now cards (each opens a drawer on `/api/dashboard/v2/list`; a row opens the work panel via `?work=`), Needs attention (max 20 + "N more"; one button per item to where it is handled; none for read-only roles), In progress by stage ("+N more" over 15; scrolls inside its section on mobile), Coming up (next 3 days, locked steps marked) and Just completed (today / yesterday), and "N people at their step limit" → `/workload` only with `people.view`. Refreshes every 60 s, on window focus and on socket `notification:new`, keeping the last data on screen. The old page moved to `/dashboard/legacy` (same guard, no menu link) until D4. Landing rules unchanged: workers land on `/my-work`. No API change. Details in `docs/PROGRESS.md`.
+
 > **Update 5 Dec (Dashboard v2 D1, API only):** sections 3a (new `GET /api/dashboard/v2`, `/api/dashboard/v2/list` and `/api/dashboard/v2/me`, mounted before the old `/api/dashboard`, which is unchanged) and 3i (the "right now" helpers and the dashboard's rules). No UI change. Details in `docs/PROGRESS.md`.
 
 > **Update 5 Dec (export permission fix):** sections 3a and 3i: `GET /api/reports/v2/export` with a person (not `all`) needs `team.profile.report` (403 otherwise; SM Manager and Viewer); `person=all` keeps `report.view`; the Executive's own export is unchanged. /reports hides Download PDF / Export CSV when a person is selected without that permission, and the print view says "Not available". Details in `docs/PROGRESS.md`.
@@ -767,7 +769,8 @@ Routes: `apps/web/src/App.tsx`. All except `/login`, `/set-password`, `/unauthor
 | 181 | `/set-password` | — | SetPasswordPage |
 | 182 | `/unauthorized` | — | UnauthorizedPage |
 | 185 | `/` | — |  |
-| 189 | `/dashboard` | — | TeamDashboardPage |
+| 196 | `/dashboard` | — | DashboardPage (D2: the leadership dashboard on `/api/dashboard/v2`; an own-scope user is sent to `/my-work`) |
+| 207 | `/dashboard/legacy` | — | TeamDashboardPage (D2: the old dashboard on `/api/dashboard/*`, no menu link, until D4) |
 | 201 | `/my-work` | `readOnlyRedirect="/dashboard"` | MyWorkPage |
 | 214 | `/calendar` | — | CalendarPage |
 | 226 | `/published` | — | PublishedPage |
