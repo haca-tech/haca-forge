@@ -4984,3 +4984,116 @@ One run on the pushed commit:
 - web **754/754** (88 files);
 - API **2210/2210** (141 files);
 - date tests (`npm run test:dates`, 9 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **173/173** each.
+
+## Dashboard v2 D1: the "right now" API (2026-12-05)
+A live dashboard API on the reports engine's rules (CURRENT_STATE section 3i), so its numbers match Reports. API only: no UI change, and the old dashboard (`dashboard.service.js`, `/api/dashboard*`) is untouched until D4. It fixes what the read-only review found in the old one: approved rows counted as done, overdue by publish date, skipped steps listed, trends on `updatedAt`, approvals not routed by calendar.
+
+- **Shared** (`packages/shared/src/reports.ts`, helpers only, no definition changed): `NOW_BOARD_STAGES`, `stepNowState`, `stuckAtText`, `nowOpenSteps`, `nowCounts`, `completedBetween`, `stepDueKey`, `isOpenStep`.
+- **API** (`apps/api/src/modules/reports/dashboardV2.service.js`, `dashboardV2.routes.js`, `dashboardV2.access.js`; mounted at `/api/dashboard/v2` before the old router, whose `/:role` would catch it):
+  - `GET /api/dashboard/v2?calendar=<key|all>` (analytics.team or report.view; the Executive 404): `rightNow` (due today, overdue now, waiting for approval with the oldest wait, blocked or paused, posting today; each with its `list` key), `attention` (this viewer's items, max 20 + total), `board` (open unlocked steps by stage, max 15 per stage + total), `comingUp` (next 3 IST days), `justCompleted` (today and yesterday, the engine's Completed rule), `atLimit` (a number).
+  - `GET /api/dashboard/v2/list?key=&calendar=`: the list behind one right-now figure (max 200 + total).
+  - `GET /api/dashboard/v2/me?calendar=` (a role that takes steps, or admin): the caller's step in progress, day counts, to do next (overdue → changes requested → due soonest, with start / start rework / submit), steps coming to them (the earlier step, its owner and due date), the last 5 decisions (rating with tags and feedback, or the change request's message; no average), and their week from the engine (`person=<self>`).
+- **Rules:** names only; no per-person totals or ranking; skipped steps ignored; IST days; delay reasons as in Reports; attention routed by calendar through the resolver, never your own work; read-only roles get the admin items (minus access requests) flagged `readOnly`; a worker only ever gets their own data.
+- **Queries:** the works in play (`WorkItem.distinct`), one `ContentPiece` query, then `loadEngineInput` as in Reports; attention adds one query per collection (requests, plans, pause requests, access requests, names); `atLimit` reuses `workloadByPerson`. Nothing per row or step.
+- **Allow-list:** the three routes are in `unguarded_routes.js` with their checks (`dashboardLeadership`, `dashboardSelf`); `unguarded_route_checks.test.js` spies the new module.
+
+### Tests
+`apps/api/test/dashboard_v2.test.js` (22, in the date run), on the shared report scenario plus its own rows:
+- engine consistency: `overdueNow` equals the engine's overdue steps over the same rows; the overdue list names exactly those steps; the skipped step appears nowhere (view and every list); `justCompleted` follows the Completed rule (an approved Design with its Post open is not done; a non-postable work counts on its final approval);
+- right-now counts, board by stage (locked steps left out), coming up;
+- routing: the Creative Manager gets SM reviews, never Ads; the Marketing Growth Manager only Ads; admin all; nobody their own; plan approvals, edit, move and pause requests per calendar (the pause note never shown);
+- each role's items: SM Manager (no owner, overdue, Post due tomorrow, own request sent back, no reviews), admin (plus access requests, names only), Viewer and Creative Head (admin's minus access requests, all `readOnly`); the 20-item cap;
+- HTTP: Executive 404 on `/dashboard/v2` and `/list`; 200 for the leadership roles; `atLimit` a number; no email or phone in any response; calendar filter; 400 on a bad calendar or key; `/me` 404 for roles that take no steps;
+- `/me`: to-do order and actions, the step in progress, coming to me names the earlier step and its owner, recent feedback (message, rating with tags and feedback, newest first, no average), my week equals the engine for `person=<self>`, another person's data never returned (a `person` parameter is ignored).
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **754/754** (88 files);
+- API **2232/2232** (142 files);
+- date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **195/195** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.
+
+## Dashboard v2 D2: the leadership page (2026-12-05)
+The new `/dashboard` on `/api/dashboard/v2` (D1). UI only: no API or engine change. The old page moved to `/dashboard/legacy` (same guard, no menu link) until D4. Landing rules are unchanged: own-scope users (the Executive) land on `/my-work`, and `/dashboard` sends them there.
+
+- **Files:** `apps/web/src/pages/dashboard/DashboardPage.tsx` (new), `apps/web/src/App.tsx` (routes).
+- **Header:** title, Calendar filter (All + 5 calendars, kept in `?calendar=`), "Updated N min ago" with Refresh, and "New plan" for roles with `calendar.plan` (SM Manager; not the superuser) → the existing create flow `/calendar?tab=plans&new=individual`. No "New Deliverable".
+- **A. Right now:** due today, overdue now, waiting for approval ("oldest N days"), blocked or paused, posting today ("N posted"). Each card opens a drawer on `/api/dashboard/v2/list?key=`; a row opens the Reports work panel (`?work=`, Back closes it).
+- **B. Needs attention:** up to 20 items + "N more"; icon by kind, work and step, owner, days, reason, and one button to where it is handled (review → Review Studio; edit / delete / move / pause requests → the Review Hub; access requests → Access & Approvals; plan approval and sent-back requests → the plan; no owner / overdue / Post due → the work panel). Read-only roles (Viewer, Creative Head) see the items with no buttons. Empty: "Nothing needs your attention".
+- **C. In progress:** steps by stage with counts, "+N more" over 15 per stage; on mobile the board scrolls inside its section.
+- **D. Coming up / E. Just completed:** next 3 days grouped by day (locked steps marked "Waiting on an earlier step"); today and yesterday. Side by side on desktop, stacked on mobile.
+- **At limit:** "N people at their step limit" → `/workload`, only when the number is above 0 and the viewer has `people.view`. A number only; no per-person totals or ranking anywhere.
+- **Refresh:** every 60 s, on window focus and on socket `notification:new`; the last data stays on screen while it reloads (no flicker). Loading skeletons, an error with Retry, and empty states per section.
+- **Mobile (360 px):** no horizontal page scroll, controls at least 44 px.
+- Known (API text, unchanged here): the "no owner" reason shows its due date as `YYYY-MM-DD`.
+
+### Tests
+- `apps/web/src/__tests__/DashboardV2Page.test.tsx` (22, mocked): filter writes the URL and refetches; Refresh; the 60 s refetch; focus refetch; socket refetch; New plan only for SM Manager, never "New Deliverable"; Executive redirect; loading and error with Retry; cards and their drawers (rows open the work panel); every attention kind and its link; read-only roles get no buttons; "N more"; empty states; board counts and "+N more"; coming up (days, locked) and just completed; the at-limit link only with permission; the 360 px layout classes.
+- `apps/web/src/__tests__/DashboardRoutes.test.tsx` (4): `/dashboard` is the new page; `/dashboard/legacy` is the old page on the old API; leadership lands on `/dashboard`; the Executive lands on `/my-work`.
+- Screenshots (local demo DB, `EMAIL_DRIVER=console`, scheduler off, DB dropped afterwards): creative_lead, sm_manager and viewer at 1440 px and 360 px; no page overflow and no target under 44 px in any of them.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **780/780** (90 files);
+- API **2232/2232** (142 files);
+- date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **195/195** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.
+
+## Dashboard v2 D3: "Your day" on My Work (2026-12-05)
+The worker dashboard, at the top of `/my-work`, on `GET /api/dashboard/v2/me` (D1). For the roles that take steps (`takesSteps`: the Executive and the SM Manager). My Work's list, tabs, search and card actions are unchanged below it. Other roles (admin, leads) see My Work as before and never call `/v2/me`.
+
+- **Files:** `apps/web/src/pages/work/MyDaySection.tsx` (new), `apps/web/src/pages/work/MyWorkPage.tsx` (section, list state filter, reload after actions), `apps/api/src/modules/reports/dashboardV2.service.js` (the date fix).
+- **Step 1 findings:** My Work had no "Right now" banner; its top was a six-card KPI strip whose Overdue and Due today repeat My day, so the strip is replaced by the section for those roles. The list's tabs (all, stages, outputs, submissions) had no state filters; My day adds four list states (due today, overdue, changes requested, waiting approval), shown as a "Showing: …" chip with "Show all".
+- **A. Right now:** the own step in progress: work and step, "Working for Xh Ym" from its own `startedAt` (updates each minute), own due date, Open, and the step's submit button ("<Step> done – Submit", "Submit link", or "Mark as posted"), which opens My Work's submit dialog (delay reason when late). Empty: "Nothing in progress. Pick your next step below."
+- **B. My day:** four cards (2×2 on mobile); a card sets the list below to that state and scrolls to it.
+- **C. To do next:** up to 5 from `toDoNext` (overdue → changes requested → due soonest) with Start / Start rework (the list's own transition to In Progress) or Submit (the same dialog). "See all" clears the list filter and scrolls to it.
+- **D. Coming to me:** "Edit · Sports reel · waiting for Shoot (Faiz Ahmed) · my due 10 Dec"; hidden when empty.
+- **E. Recent feedback:** the last 5 decisions: approved with that decision's stars, tags and feedback, or sent back with the comment; a row opens the step. No average.
+- **F. My week:** completed, on time, late, pending for the IST week, with "My report" → `/profile?tab=report`.
+- **Wording:** own due dates and own working time only; no countdowns, comparisons or other people's figures.
+- **Refresh:** on window focus, after any action on the page (list or section), and on socket `notification:new`; the last data stays on screen. First load shows placeholders; an error (or an answer without the day's figures) shows Retry instead of zeros.
+- **API fix:** the "no owner" attention reason reads "Design has no owner (due 7 Dec)" (`formatShortDate`, IST), not `YYYY-MM-DD`. No other API or engine change.
+
+### Tests
+- `apps/web/src/__tests__/MyWorkDay.test.tsx` (21, mocked): renders from `/v2/me`; working time from own `startedAt`; no KPI strip and one Right now; empty text; Open; each My day card sets the list filter (and Show all clears it); Start and Start rework post the list's transition and reload list and section; Submit opens the existing dialog with the delay reason when late; at most 5 and See all; Coming to me text and hidden when empty; a rating per decision, never an average; My week values and the Report link; the Calendar filter in the URL; focus and `notification:new` refetch keeping data on screen; error and Retry; an unusable answer is an error, not zeros; the SM Manager sees it; creative_lead, growth_lead and admin never call `/v2/me`; 360 px classes and 44 px controls.
+- `apps/api/test/dashboard_v2.test.js`: the SM Manager's "no owner" reason has the formatted date (no `YYYY-MM-DD`).
+- Existing My Work tests unchanged and passing.
+- Screenshots (local demo DB, `EMAIL_DRIVER=console`, scheduler off, DB dropped afterwards): an Executive with a step in progress and the SM Manager, at 1440 px and 360 px; no horizontal scroll, no control under 44 px.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **801/801** (91 files);
+- API **2232/2232** (142 files);
+- date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **195/195** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.
+
+## Dashboard v2 D4: the old dashboard removed (2026-12-05)
+Code only: no data deleted. No change to Dashboard v2 (`/api/dashboard/v2`, `/list`, `/me`), the reports engine or the new pages.
+
+- **API removed:** `reports/dashboard.routes.js` (`GET /api/dashboard`, `/overview`, `/summary`, `/:role`, now 404), `reports/dashboard.service.js`, `reports/controller.js` (its only two handlers), the mount in `server.js`. Shared: `DASHBOARD_KPI_STATUSES`, `DashboardKpiKey`, `dashboardKpiCounts` (only the old dashboard used them). Route-guard snapshot: the four old entries (the unguarded-route list had none).
+- **Web removed:** `TeamDashboardPage.tsx` (`/dashboard/legacy` now redirects to `/dashboard`), `GlobalFilterBar.tsx` and `GlobalFilterContext.tsx` (only that page read them; the provider is gone from `App.tsx`), and ProfileView's `/api/dashboard` call for read-only profiles (its result was never shown).
+- **Revision flags:** the old page's read-only flag panel went with it. Flags stay on Issues and Blockers (`/issues`, the full list with classify) and the Review Hub ("Flagged (round 4)" tab, step history), with the `revision.flagged` notification; `GET /api/revisions/flags`, the `revision_pattern_flag` job and the data are unchanged.
+- **Kept, with reason:** the My Work KPI strip (admin and the leads still see it; D3 replaced it only for roles that take steps); `overdueLabel` (Calendar), `displayStatus` / `roleClass` (profile, team, workload pages); `derivePlanStatus`, `markAwaitingReview`, workload `bandCounts` (other services).
+- **Comments only:** `reports/v2.service.js` and `reports/dashboardV2.service.js` no longer name `dashboard.service.js`; `DashboardPage.tsx` says `/dashboard/legacy` redirects.
+
+### Tests
+- New: `apps/api/test/d4_old_dashboard_routes.test.js` (2): every old route 404 for admin, lead, viewer, SM Manager and Executive; `/v2`, every `/v2/list` key and `/v2/me` answer as before (same keys, same 404s).
+- `DashboardRoutes.test.tsx`: `/dashboard/legacy` now redirects to `/dashboard` and nothing calls the old API.
+- Deleted (only covered the old dashboard): `dashboard_and_filters.test.js` (2), `dashboard_kpi_tracker_links.test.js` (5), `DashboardRoleViews.test.tsx` (7).
+- Cases removed (old overview only): `reports_v2_compare` (old Dashboard vs engine), `scope_reset_r1` (6 sections), `scope_reset_r2` (member 403), `scope_reset_r4` (8 sections, member rejected), `executive_role` (overview, summary 200). Old-route lines dropped from the `scope_reset_r4` route walks and `revision_root_causes_canonical`.
+- Pointed at Dashboard v2: `viewer_role` (allowed pages; no contacts), `r6_old_report_routes`, `phase12b_roles` (permission matrix).
+- No-ranking assertions kept and pointed at v2: `e2e_fixed_rules` "no aggregate endpoint ranks people" now walks `/v2`, all five `/v2/list` keys and `/v2/me`; `phase7h_closeout` "the Dashboard lists flags … never by person" becomes "the Dashboard (v2) never groups, counts or ranks by person" over `/v2` and every list (the flag-panel part went with the panel).
+- Untouched and passing: `DashboardV2Page.test.tsx`, `MyWorkDay.test.tsx`, `dashboard_v2.test.js`, the reports tests.
+
+### Dashboard v2, D1 to D4 in short
+- **D1 (`0c1e71e`):** `GET /api/dashboard/v2` (right now, attention routed by calendar, board, coming up, just completed, at limit), `/list` and `/me` on the reports engine's rules, so the numbers match Reports.
+- **D2 (`697311a`):** the new leadership `/dashboard` page on it; the old page at `/dashboard/legacy`.
+- **D3 (`898030f`):** "Your day" at the top of My Work for roles that take steps; the "no owner" reason date formatted.
+- **D4:** the old dashboard API, page and helpers removed; `/dashboard/legacy` redirects.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **794/794** (90 files);
+- API **2220/2220** (141 files);
+- date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **194/194** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.

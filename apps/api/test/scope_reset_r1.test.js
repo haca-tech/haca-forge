@@ -196,29 +196,6 @@ describe('SCOPE RESET R1 Verification Suite', () => {
   // 3. Dashboard, calendar, work list and reports still run
   // ---------------------------------------------------------------------------
   describe('3. Core Operational Suites Functionality', () => {
-    it('GET /api/dashboard/overview succeeds and returns 6 canonical sections', async () => {
-      const res = await request(app)
-        .get('/api/dashboard/overview')
-        .set('Authorization', `Bearer ${adminToken}`);
-
-      expect(res.status).toBe(200);
-      expect(res.body.success).toBe(true);
-      const data = res.body.data;
-
-      // 6 active sections
-      expect(data.kpis).toBeDefined();
-      expect(data.priorities).toBeDefined();
-      expect(data.creativeStats).toBeDefined();
-      expect(data.workload).toBeDefined();
-      expect(data.issues).toBeDefined();
-      expect(data.recentActivity).toBeDefined();
-
-      // Removed sections must be completely absent
-      expect(data.targets).toBeUndefined();
-      expect(data.campaigns).toBeUndefined();
-      expect(data.leadFunnel).toBeUndefined();
-    });
-
     it('GET /api/work/calendar succeeds and returns calendar deliverables', async () => {
       const res = await request(app)
         .get('/api/work/calendar')

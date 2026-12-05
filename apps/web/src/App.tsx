@@ -3,7 +3,6 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { GlobalFilterProvider } from './context/GlobalFilterContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { RoleBoundary } from './components/RoleBoundary';
 import { Layout } from './components/Layout';
@@ -39,8 +38,8 @@ const ProfileReportLegacyRedirect: React.FC = () => {
   return <Navigate to={`/team/${encodeURIComponent(id)}/report`} replace />;
 };
 
-const TeamDashboardPage = React.lazy(() =>
-  import('./pages/dashboard/TeamDashboardPage').then((m) => ({ default: m.TeamDashboardPage }))
+const DashboardPage = React.lazy(() =>
+  import('./pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
 const LiveStatusPage = React.lazy(() =>
   import('./pages/admin/LiveStatusPage').then((m) => ({ default: m.LiveStatusPage }))
@@ -176,7 +175,6 @@ export const App: React.FC = () => {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <GlobalFilterProvider>
             <ErrorBoundary>
               <React.Suspense fallback={<DataLoader variant="page" label="Loading" />}>
               <Routes>
@@ -188,17 +186,19 @@ export const App: React.FC = () => {
                 {/* Root Redirection */}
                 <Route path="/" element={<RootRedirect />} />
 
-                {/* Screen 2: Team Dashboard (Phase 6) */}
+                {/* Dashboard (D2): the right-now view on /api/dashboard/v2. */}
                 <Route
                   path="/dashboard"
                   element={
                     <ProtectedRoute>
                       <Layout>
-                        <TeamDashboardPage />
+                        <DashboardPage />
                       </Layout>
                     </ProtectedRoute>
                   }
                 />
+                {/* D4: the old dashboard was removed; its address goes to the current one. */}
+                <Route path="/dashboard/legacy" element={<Navigate to="/dashboard" replace />} />
 
                 {/* Screen 3: My Work (Phase 3) */}
                 <Route
@@ -645,7 +645,6 @@ export const App: React.FC = () => {
               </Routes>
             </React.Suspense>
           </ErrorBoundary>
-        </GlobalFilterProvider>
       </AuthProvider>
       {/* Toasts and confirm / prompt dialogs (replaces the browser's alert, confirm and prompt). */}
       <UiFeedbackHost />

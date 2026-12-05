@@ -159,7 +159,7 @@ describe('Phase 12b: the role model (8 roles with the Viewer)', () => {
   describe('The permission matrix, on every route group', () => {
     const ALL = ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm', 'writer'];
     const READS = [
-      ['dashboard', '/api/dashboard', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
+      ['dashboard', '/api/dashboard/v2', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
       ['people', '/api/people', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
       ['team directory', '/api/team', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],
       ['reports', '/api/reports/v2', ['admin', 'creativeHead', 'productionHead', 'creativeLead', 'growthLead', 'sm']],

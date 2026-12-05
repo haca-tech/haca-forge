@@ -384,13 +384,6 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
     });
 
     it('Step 8: Executive sees everything read-only; all mutation attempts return 403', async () => {
-      // Executive reads dashboard overview: 200 OK
-      const dashRes = await request(app)
-        .get('/api/dashboard/overview')
-        .set('Authorization', `Bearer ${execToken}`);
-      expect(dashRes.status).toBe(200);
-      expect(dashRes.body.data).toBeDefined();
-
       // Executive reads calendar plans: 200 OK
       const planRes = await request(app)
         .get('/api/calendar-plans')
@@ -442,51 +435,6 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
   // TASK 1 & 4: DASHBOARD SECTIONS & TEAM WORKLOAD REAL PERCENTAGE BANDS
   // =========================================================================
   describe('2. Dashboard Sections & Team Workload Bounded Bands', () => {
-    it('GET /api/dashboard/overview -> returns all 8 required sections without target, funnel, or campaign sections', async () => {
-      const res = await request(app)
-        .get('/api/dashboard/overview')
-        .set('Authorization', `Bearer ${headToken}`);
-
-      expect(res.status).toBe(200);
-      const data = res.body.data;
-
-      // 1. Month plan status
-      expect(data.monthPlanStatus).toBeDefined();
-      expect(data.monthPlanStatus).toHaveProperty('planned');
-      expect(data.monthPlanStatus).toHaveProperty('done');
-
-      // 2. KPI strip (7 metrics)
-      expect(data.kpis).toBeDefined();
-      expect(data.kpis).toHaveProperty('planned');
-      expect(data.kpis).toHaveProperty('completed');
-      expect(data.kpis).toHaveProperty('inProgress');
-      expect(data.kpis).toHaveProperty('atRisk');
-      expect(data.kpis).toHaveProperty('blocked');
-      expect(data.kpis).toHaveProperty('pendingApproval');
-      expect(data.kpis).toHaveProperty('overdue');
-
-      // 3. Priorities, 4. Production stats, 5. Team workload, 6. Issues, 7. Waiting, 8. Activity
-      expect(data.todaysPriorities).toBeDefined();
-      expect(data.productionStats).toBeDefined();
-      expect(data.teamWorkload).toBeDefined();
-      expect(data.issuesAndBlockers).toBeDefined();
-      expect(data.waitingForApproval).toBeDefined();
-      expect(data.recentActivity).toBeDefined();
-
-      // Zero target, funnel, or campaign sections
-      expect(data.targets).toBeUndefined();
-      expect(data.funnel).toBeUndefined();
-      expect(data.campaigns).toBeUndefined();
-    });
-
-    it('team_member is rejected from /api/dashboard/overview (lands on /my-work)', async () => {
-      const res = await request(app)
-        .get('/api/dashboard/overview')
-        .set('Authorization', `Bearer ${memberToken}`);
-
-      expect(res.status).toBe(403);
-    });
-
     it('calculates real workload percentage uncapped with capacity bands <65, 65-85, >85', async () => {
       // Overload worker to 50 hours on 40 hour capacity -> 125% real percentage
       await WorkItem.create({
@@ -603,17 +551,11 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
 
       const reportsRes = await request(app).get('/api/reports/v2').set('Authorization', `Bearer ${adminToken}`);
       expect(reportsRes.status).toBe(200);
-
-      const dashRes = await request(app).get('/api/dashboard/overview').set('Authorization', `Bearer ${adminToken}`);
-      expect(dashRes.status).toBe(200);
     });
 
     it('Marketing Head route walk: creative approvals, plans, reports; denied admin console', async () => {
       const adminDenied = await request(app).get('/api/admin/access-requests').set('Authorization', `Bearer ${headToken}`);
       expect(adminDenied.status).toBe(403);
-
-      const dashRes = await request(app).get('/api/dashboard/overview').set('Authorization', `Bearer ${headToken}`);
-      expect(dashRes.status).toBe(200);
 
       const plansRes = await request(app).get('/api/calendar-plans').set('Authorization', `Bearer ${headToken}`);
       expect(plansRes.status).toBe(200);
@@ -628,9 +570,6 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
     it('SM Manager route walk: plan management, content tracking, reports; denied admin console', async () => {
       const adminDenied = await request(app).get('/api/admin/access-requests').set('Authorization', `Bearer ${smToken}`);
       expect(adminDenied.status).toBe(403);
-
-      const dashRes = await request(app).get('/api/dashboard/overview').set('Authorization', `Bearer ${smToken}`);
-      expect(dashRes.status).toBe(200);
 
       const plansRes = await request(app).get('/api/calendar-plans').set('Authorization', `Bearer ${smToken}`);
       expect(plansRes.status).toBe(200);
@@ -656,9 +595,6 @@ describe('SCOPE RESET R4: Dashboard, Reports, Automation, Journey & Route-Table 
     it('Executive route walk: read-only access to dashboard, plans, reports, tracker; denied admin console & mutations', async () => {
       const adminDenied = await request(app).get('/api/admin/access-requests').set('Authorization', `Bearer ${execToken}`);
       expect(adminDenied.status).toBe(403);
-
-      const dashRes = await request(app).get('/api/dashboard/overview').set('Authorization', `Bearer ${execToken}`);
-      expect(dashRes.status).toBe(200);
 
       const plansRes = await request(app).get('/api/calendar-plans').set('Authorization', `Bearer ${execToken}`);
       expect(plansRes.status).toBe(200);

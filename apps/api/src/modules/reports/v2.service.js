@@ -40,8 +40,8 @@ import { oneRatingPerStep } from '../submissions/ratingsPerStep.js';
  * (first submission and blockers from evaluateSteps, waiting-for-approval from markAwaitingReview,
  * latest version and approver from Submission, who can decide from the access resolver) and calls
  * the shared definitions (@mmp/shared reports.ts). One query per collection for the period, never
- * one per row or step. The Dashboard (dashboard.service.js) and the profile KPIs (profileKpis.js)
- * have their own queries.
+ * one per row or step. Dashboard v2 (dashboardV2.service.js) reads through loadEngineInput; the
+ * profile KPIs (profileKpis.js) have their own queries.
  */
 
 const DAY = 86400000;

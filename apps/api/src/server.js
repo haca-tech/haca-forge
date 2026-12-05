@@ -41,7 +41,7 @@ import { signFileUrls } from "./lib/storage/signFileRefs.js";
 import { storage } from "./lib/storage/index.js";
 import { setUploadHeaders } from "./modules/uploads/fileTypes.js";
 import reportV2Routes from "./modules/reports/v2.routes.js";
-import dashboardRoutes from "./modules/reports/dashboard.routes.js";
+import dashboardV2Routes from "./modules/reports/dashboardV2.routes.js";
 import docsRoutes from "./modules/docs/routes.js";
 import workItemRoutes from "./modules/workItems/routes.js";
 import assignmentRoutes from "./modules/assignment/routes.js";
@@ -239,7 +239,8 @@ app.use("/api/files", fileRoutes);
 app.use("/api/uploads", uploadRoutes);
 // Reports engine (R1). The old /api/reports routes were removed in R6.
 app.use("/api/reports/v2", reportV2Routes);
-app.use("/api/dashboard", dashboardRoutes);
+// Dashboard v2 (D1). The old /api/dashboard routes were removed in D4 (404).
+app.use("/api/dashboard/v2", dashboardV2Routes);
 app.use("/api/docs", docsRoutes);
 attachWorkItemSubmissionRoutes(workItemRoutes);
 attachWorkItemMediaRoutes(workItemRoutes);

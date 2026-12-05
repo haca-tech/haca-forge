@@ -13,6 +13,8 @@ const REFERENCE = 'Read-only reference data (departments, labels) every signed-i
 const OWN_NOTIFICATIONS = 'Own notifications only: every query is filtered by the signed-in recipient.';
 const CONTENT_PIECE = 'Service check: leadership sees every piece; workers only pieces where they own a step, else 404.';
 const REPORTS_V2 = 'reportAccess: report.view roles see any calendar and person; an own-scope role only person=<self> and works where they own a step (else 404); names only, never contact details.';
+const DASHBOARD_V2 = "dashboardLeadership: analytics.team or report.view (leadership); anyone else (the Executive) 404. Names only, never contact details; attention items are the caller's own.";
+const DASHBOARD_V2_ME = "dashboardSelf: a role that takes steps, or admin; anyone else 404. The service reads only the caller's own steps (the owner id is the session's, never a parameter).";
 const CLIP_PARTICIPANT = 'clipParam + service check: the step owner or a participant; decisions go through assertDecidesOn (calendar + owner).';
 const CLIP_LOCKED = 'clipParam + refuseWhenWorkspacesLocked + service check: only the clip\'s step owner edits it.';
 const PAUSE = 'Service checks: the step owner asks/cancels/resumes; decide uses assertDecidesOn (calendar routing, never your own).';
@@ -73,6 +75,9 @@ export const ALLOW_UNGUARDED = {
   'GET /api/reports/v2': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
   'GET /api/reports/v2/works/:id': { check: 'modules/reports/v2.access.js#reportAccess', reason: REPORTS_V2 },
   'GET /api/reports/v2/export': { check: 'modules/reports/v2.access.js#reportAccess', reason: `${REPORTS_V2} One person's export (person other than all) also needs team.profile.report (403), except an own-scope role's own.` },
+  'GET /api/dashboard/v2': { check: 'modules/reports/dashboardV2.access.js#dashboardLeadership', reason: DASHBOARD_V2 },
+  'GET /api/dashboard/v2/list': { check: 'modules/reports/dashboardV2.access.js#dashboardLeadership', reason: DASHBOARD_V2 },
+  'GET /api/dashboard/v2/me': { check: 'modules/reports/dashboardV2.access.js#dashboardSelf', reason: DASHBOARD_V2_ME },
   'PATCH /api/clips/:id': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
   'POST /api/clips/:id/replace': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },
   'DELETE /api/clips/:id': { check: 'modules/workItems/access.js#clipParam', reason: CLIP_LOCKED },

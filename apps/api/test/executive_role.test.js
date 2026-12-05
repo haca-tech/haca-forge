@@ -213,23 +213,6 @@ describe('Phase Executive: Fifth Role (Company Management)', () => {
   // Part 3: Route Walker (200 on Reads, 403 on Mutations)
   // -------------------------------------------------------------
   describe('Part 3: Route Walker - Complete Read Access (200 OK)', () => {
-    it('GET /api/dashboard/overview -> 200', async () => {
-      const res = await request(app)
-        .get('/api/dashboard/overview')
-        .set('Authorization', `Bearer ${execToken}`);
-      expect(res.status).toBe(200);
-      expect(res.body.data).toBeDefined();
-    });
-
-    it('GET /api/dashboard/summary -> 200', async () => {
-      const res = await request(app)
-        .get('/api/dashboard/summary')
-        .set('Authorization', `Bearer ${execToken}`);
-      expect(res.status).toBe(200);
-    });
-
-
-
     it('GET /api/work-items -> 200', async () => {
       const res = await request(app)
         .get('/api/work-items')

@@ -3,10 +3,12 @@ import { PausePanel, type PauseInfo } from '../../components/pause/PauseControls
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
-import { hasTimeLabel, normalizePriority, stepReviewState } from '@mmp/shared';
+import { hasTimeLabel, normalizePriority, stepReviewState, todayKey } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
-import { dueDayText, stepDeadline } from '../../lib/dueDay';
+import { dueDayKey, dueDayText, stepDeadline } from '../../lib/dueDay';
+import { useAccess } from '../../lib/access';
+import { MyDaySection, type MeStep, type MyDayKey } from './MyDaySection';
 import { submitButtonLabel } from '../../lib/stepLinks';
 import { statusClass, statusTone } from '../../lib/statusTone';
 import { useDialogFocus } from '../../lib/useDialogFocus';
@@ -138,11 +140,24 @@ interface MyWorkResponse {
   };
 }
 
-type FilterCategory = 'all' | 'stages' | 'deliverables' | 'submissions';
+// D3: the My day cards set one of the last four (a state of the list, shown as a clearable chip).
+type FilterCategory = 'all' | 'stages' | 'deliverables' | 'submissions' | MyDayKey;
+const MY_DAY_FILTER_LABEL: Record<MyDayKey, string> = {
+  due_today: 'Due today',
+  overdue: 'Overdue',
+  changes_requested: 'Changes requested',
+  waiting_approval: 'Waiting approval',
+};
+const isMyDayFilter = (f: FilterCategory): f is MyDayKey => f in MY_DAY_FILTER_LABEL;
 
 export const MyWorkPage: React.FC = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const access = useAccess();
+  // D3: the "your day" section, for the roles that take steps (the Executive, the SM Manager).
+  const showMyDay = access.takesSteps;
+  const [meTick, setMeTick] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
 
   const [data, setData] = useState<MyWorkResponse | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -166,7 +181,7 @@ export const MyWorkPage: React.FC = () => {
   const blockDialogRef = useRef<HTMLDivElement>(null);
   useDialogFocus(blockDialogRef, Boolean(selectedItemForBlock), () => setSelectedItemForBlock(null));
 
-  const fetchMyWork = async () => {
+  const loadMyWork = async () => {
     setIsLoading(true);
     try {
       const res = await apiFetch<{ data: MyWorkResponse }>('/api/my-work');
@@ -177,9 +192,14 @@ export const MyWorkPage: React.FC = () => {
       setIsLoading(false);
     }
   };
+  /** After an action: the list and the "your day" section reload together. */
+  const fetchMyWork = async () => {
+    await loadMyWork();
+    setMeTick((t) => t + 1);
+  };
 
   useEffect(() => {
-    fetchMyWork();
+    loadMyWork();
   }, []);
 
   const handleCopyLink = (url: string, id: string) => {
@@ -286,6 +306,13 @@ export const MyWorkPage: React.FC = () => {
       }
 
       // 2. Category tab match
+      if (isMyDayFilter(activeFilter)) {
+        const state = stepReviewState(item.status, (item as any).latestSubmissionStatus, item.revisions);
+        if (activeFilter === 'overdue') return hasTimeLabel(item.timeLabels as never, 'overdue');
+        if (activeFilter === 'due_today') return !item.isLocked && dueDayKey(stepDeadline(item)) === todayKey();
+        if (activeFilter === 'changes_requested') return state === 'changes_requested';
+        return state === 'awaiting_review';
+      }
       if (activeFilter === 'stages') {
         return !!item.stageKey;
       }
@@ -310,6 +337,12 @@ export const MyWorkPage: React.FC = () => {
   const filteredThisWeek = useMemo(() => filterItems(data?.thisWeek || []), [data?.thisWeek, searchQuery, activeFilter]);
   const filteredUpcoming = useMemo(() => filterItems(data?.upcoming || []), [data?.upcoming, searchQuery, activeFilter]);
   const filteredCompleted = useMemo(() => filterItems(data?.completed || []), [data?.completed, searchQuery, activeFilter]);
+
+  // D3: the section's actions are the list's own (same transition, same submit dialog with the delay reason).
+  const listItemOf = (step: MeStep): WorkItemSummary =>
+    allActiveItems.find((i) => i._id === step.stepId) ||
+    ({ _id: step.stepId, title: `${step.topic} · ${step.stage}`, stageKey: step.stage, status: 'In Progress', revisions: 0 } as unknown as WorkItemSummary);
+  const scrollToList = () => listRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
 
   const hasAnyFilteredActive = filteredOverdue.length + filteredToday.length + filteredThisWeek.length + filteredUpcoming.length > 0;
 
@@ -841,8 +874,28 @@ export const MyWorkPage: React.FC = () => {
         </button>
       </div>
 
+      {/* D3: Your day (own data from /api/dashboard/v2/me), for the roles that take steps. It replaces
+          the KPI strip for them (its Overdue / Due today would repeat My day). */}
+      {showMyDay && (
+        <MyDaySection
+          reloadKey={meTick}
+          onStart={(step) => handleTransition(listItemOf(step), 'In Progress')}
+          onStartRework={(step) => handleTransition(listItemOf(step), 'In Progress')}
+          onSubmit={(step) => setSelectedItemForSubmit(listItemOf(step))}
+          onPickFilter={(key) => {
+            setActiveFilter(key);
+            setSearchQuery('');
+            scrollToList();
+          }}
+          onSeeAll={() => {
+            setActiveFilter('all');
+            scrollToList();
+          }}
+        />
+      )}
+
       {/* 2. Personal KPI Summary Strip: one card, hairline dividers */}
-      {data?.stats && (
+      {!showMyDay && data?.stats && (
         <div className="glass-card overflow-hidden">
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-px bg-ui-line">
             {[
@@ -872,7 +925,7 @@ export const MyWorkPage: React.FC = () => {
       )}
 
       {/* 2.5 Quick Filter Navigation Bar & Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1">
+      <div ref={listRef} id="my-work-list" className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 pb-1 scroll-mt-24">
         <div className="max-w-full overflow-x-auto no-scrollbar">
         <div className="ui-tabs">
           <button
@@ -935,6 +988,22 @@ export const MyWorkPage: React.FC = () => {
         </div>
       </div>
 
+      {isMyDayFilter(activeFilter) && (
+        <div className="flex flex-wrap items-center gap-2 -mt-2" data-testid="list-state-filter">
+          <span className="text-[13px] text-ui-muted">Showing:</span>
+          <span className="status-chip status-not-started text-[13px] font-medium">{MY_DAY_FILTER_LABEL[activeFilter]}</span>
+          <button
+            type="button"
+            onClick={() => setActiveFilter('all')}
+            className="ui-btn ui-btn-secondary h-11 px-3 text-[13px]"
+            data-testid="list-state-filter-clear"
+          >
+            <X className="w-3.5 h-3.5" />
+            Show all
+          </button>
+        </div>
+      )}
+
       {/* 3. Main Queues */}
       {isLoading ? (
         <DataLoader className="py-20" label="Loading personal work queue..." />
@@ -945,7 +1014,7 @@ export const MyWorkPage: React.FC = () => {
             {searchQuery
               ? `No matching items found for "${searchQuery}"`
               : activeFilter !== 'all'
-              ? `No items found under "${activeFilter}"`
+              ? `No items found under "${isMyDayFilter(activeFilter) ? MY_DAY_FILTER_LABEL[activeFilter] : activeFilter}"`
               : 'All caught up! Zero pending deliverables.'}
           </h3>
           <p className="text-xs text-ui-muted mt-1 max-w-md mx-auto">

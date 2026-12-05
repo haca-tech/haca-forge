@@ -136,9 +136,6 @@ describe('Canonical revision root causes', () => {
       expect(row).toBeDefined();
       expect(row.rootCause).toBe('Script change');
 
-      const dash = await request(app).get('/api/dashboard/overview').set('Authorization', `Bearer ${headToken}`);
-      expect(dash.status).toBe(200);
-
       const after = await RevisionFlag.findById(flag._id).lean();
       expect(after.rootCause).toBe('Script change');
       expect(after.updatedAt?.getTime?.()).toBe(before.updatedAt?.getTime?.());
