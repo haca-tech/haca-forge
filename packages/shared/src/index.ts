@@ -5324,27 +5324,6 @@ export function trackerRowShown(p: TrackerRow, status: string): boolean {
   return trackerRowMatchesStatus(p, status);
 }
 
-/** The dashboard KPI cards: each card's Tracker status. */
-export const DASHBOARD_KPI_STATUSES = {
-  planned: "all",
-  completed: "posted",
-  inProgress: "on_track",
-  atRisk: "at_risk",
-  blocked: "blocked",
-  pendingApproval: "waiting_approval",
-  overdue: "overdue",
-} as const satisfies Record<string, TrackerStatusKey>;
-export type DashboardKpiKey = keyof typeof DASHBOARD_KPI_STATUSES;
-
-/** Count rows per dashboard KPI card with the Tracker's own rules. */
-export function dashboardKpiCounts(rows: TrackerRow[]): Record<DashboardKpiKey, number> {
-  const out = {} as Record<DashboardKpiKey, number>;
-  for (const [key, status] of Object.entries(DASHBOARD_KPI_STATUSES) as Array<[DashboardKpiKey, string]>) {
-    out[key] = rows.filter((r) => trackerRowShown(r, status)).length;
-  }
-  return out;
-}
-
 // Plan rows: one rule set for the browser and the API (parse, deadlines, owners, validation).
 export * from "./planRows";
 

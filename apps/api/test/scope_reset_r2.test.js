@@ -415,13 +415,6 @@ describe('SCOPE RESET R2: Role Model Change & Permissions Verification Suite', (
     });
 
     describe('B. Team Member: 403 Outside Own Work Items', () => {
-      it('GET /api/dashboard/overview -> 403 (Member lands on /my-work, no dashboard access)', async () => {
-        const res = await request(app)
-          .get('/api/dashboard/overview')
-          .set('Authorization', `Bearer ${memberToken}`);
-        expect(res.status).toBe(403);
-      });
-
       it('POST /api/work -> 403 (Cannot create raw work items)', async () => {
         const res = await request(app)
           .post('/api/work')

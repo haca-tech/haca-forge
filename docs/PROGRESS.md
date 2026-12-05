@@ -5066,3 +5066,34 @@ One run on the pushed commit:
 - web **801/801** (91 files);
 - API **2232/2232** (142 files);
 - date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **195/195** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.
+
+## Dashboard v2 D4: the old dashboard removed (2026-12-05)
+Code only: no data deleted. No change to Dashboard v2 (`/api/dashboard/v2`, `/list`, `/me`), the reports engine or the new pages.
+
+- **API removed:** `reports/dashboard.routes.js` (`GET /api/dashboard`, `/overview`, `/summary`, `/:role`, now 404), `reports/dashboard.service.js`, `reports/controller.js` (its only two handlers), the mount in `server.js`. Shared: `DASHBOARD_KPI_STATUSES`, `DashboardKpiKey`, `dashboardKpiCounts` (only the old dashboard used them). Route-guard snapshot: the four old entries (the unguarded-route list had none).
+- **Web removed:** `TeamDashboardPage.tsx` (`/dashboard/legacy` now redirects to `/dashboard`), `GlobalFilterBar.tsx` and `GlobalFilterContext.tsx` (only that page read them; the provider is gone from `App.tsx`), and ProfileView's `/api/dashboard` call for read-only profiles (its result was never shown).
+- **Revision flags:** the old page's read-only flag panel went with it. Flags stay on Issues and Blockers (`/issues`, the full list with classify) and the Review Hub ("Flagged (round 4)" tab, step history), with the `revision.flagged` notification; `GET /api/revisions/flags`, the `revision_pattern_flag` job and the data are unchanged.
+- **Kept, with reason:** the My Work KPI strip (admin and the leads still see it; D3 replaced it only for roles that take steps); `overdueLabel` (Calendar), `displayStatus` / `roleClass` (profile, team, workload pages); `derivePlanStatus`, `markAwaitingReview`, workload `bandCounts` (other services).
+- **Comments only:** `reports/v2.service.js` and `reports/dashboardV2.service.js` no longer name `dashboard.service.js`; `DashboardPage.tsx` says `/dashboard/legacy` redirects.
+
+### Tests
+- New: `apps/api/test/d4_old_dashboard_routes.test.js` (2): every old route 404 for admin, lead, viewer, SM Manager and Executive; `/v2`, every `/v2/list` key and `/v2/me` answer as before (same keys, same 404s).
+- `DashboardRoutes.test.tsx`: `/dashboard/legacy` now redirects to `/dashboard` and nothing calls the old API.
+- Deleted (only covered the old dashboard): `dashboard_and_filters.test.js` (2), `dashboard_kpi_tracker_links.test.js` (5), `DashboardRoleViews.test.tsx` (7).
+- Cases removed (old overview only): `reports_v2_compare` (old Dashboard vs engine), `scope_reset_r1` (6 sections), `scope_reset_r2` (member 403), `scope_reset_r4` (8 sections, member rejected), `executive_role` (overview, summary 200). Old-route lines dropped from the `scope_reset_r4` route walks and `revision_root_causes_canonical`.
+- Pointed at Dashboard v2: `viewer_role` (allowed pages; no contacts), `r6_old_report_routes`, `phase12b_roles` (permission matrix).
+- No-ranking assertions kept and pointed at v2: `e2e_fixed_rules` "no aggregate endpoint ranks people" now walks `/v2`, all five `/v2/list` keys and `/v2/me`; `phase7h_closeout` "the Dashboard lists flags … never by person" becomes "the Dashboard (v2) never groups, counts or ranks by person" over `/v2` and every list (the flag-panel part went with the panel).
+- Untouched and passing: `DashboardV2Page.test.tsx`, `MyWorkDay.test.tsx`, `dashboard_v2.test.js`, the reports tests.
+
+### Dashboard v2, D1 to D4 in short
+- **D1 (`0c1e71e`):** `GET /api/dashboard/v2` (right now, attention routed by calendar, board, coming up, just completed, at limit), `/list` and `/me` on the reports engine's rules, so the numbers match Reports.
+- **D2 (`697311a`):** the new leadership `/dashboard` page on it; the old page at `/dashboard/legacy`.
+- **D3 (`898030f`):** "Your day" at the top of My Work for roles that take steps; the "no owner" reason date formatted.
+- **D4:** the old dashboard API, page and helpers removed; `/dashboard/legacy` redirects.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **794/794** (90 files);
+- API **2220/2220** (141 files);
+- date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **194/194** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.

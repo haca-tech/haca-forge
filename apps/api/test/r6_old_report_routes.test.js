@@ -59,7 +59,7 @@ describe('R6: old report routes are gone', () => {
   it('the reports engine, the Dashboard and the profile KPIs still answer', async () => {
     expect((await request(app).get('/api/reports/v2').set(as(admin))).status).toBe(200);
     expect((await request(app).get('/api/reports/v2/export').set(as(admin))).status).toBe(200);
-    expect((await request(app).get('/api/dashboard/overview').set(as(admin))).status).toBe(200);
+    expect((await request(app).get('/api/dashboard/v2').set(as(admin))).status).toBe(200);
     expect((await request(app).get(`/api/team/${worker._id}/kpis`).set(as(admin))).status).toBe(200);
     // The person's own report and KPIs.
     expect((await request(app).get(`/api/reports/v2?person=${worker._id}`).set(as(worker))).status).toBe(200);

@@ -42,7 +42,7 @@ import { hasPermission, isReadOnly, isSuperuser } from '../../lib/roleAccess.js'
  * (@mmp/shared reports.ts), so its numbers match Reports. No period: every approved row with an
  * open step, a step finished since yesterday (IST) or a publish date in the next days. Skipped
  * steps are ignored; all dates are IST days; names only (never contact details); nothing is
- * totalled or ranked per person. The old dashboard (dashboard.service.js) is separate.
+ * totalled or ranked per person. The old dashboard API was removed in D4.
  *
  * Queries: one per collection for the view (WorkItem twice: the ids of works in play, then the
  * engine loader's steps of those works), never one per row or step.

@@ -3,8 +3,8 @@ import React from 'react';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, cleanup, waitFor, screen } from '@testing-library/react';
 
-// D2 routes: /dashboard is the new page on /api/dashboard/v2; the old page is at /dashboard/legacy
-// (same guard, no menu link) until D4. Landing rules are unchanged.
+// D2 routes: /dashboard is the new page on /api/dashboard/v2. D4: the old page was removed and
+// /dashboard/legacy redirects to /dashboard. Landing rules are unchanged.
 let currentRole = 'creative_lead';
 vi.mock('../context/AuthContext', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -37,8 +37,8 @@ vi.mock('../lib/api', () => ({
   apiFetch: vi.fn(async (url: string) => {
     apiCalls.push(String(url));
     if (url.startsWith('/api/dashboard/v2')) return { data: emptyDashboard };
-    // The old page only needs to have asked; it handles a failed load itself.
-    if (url.startsWith('/api/dashboard/overview')) throw new Error('not needed here');
+    // D4: nothing asks the old dashboard API any more.
+    if (url.startsWith('/api/dashboard/overview')) throw new Error('old dashboard API');
     return { data: [], success: true };
   }),
   apiDownload: vi.fn(),
@@ -55,7 +55,7 @@ const visit = (path: string) => {
 };
 
 beforeAll(async () => {
-  await Promise.all([import('../pages/dashboard/DashboardPage'), import('../pages/dashboard/TeamDashboardPage')]);
+  await import('../pages/dashboard/DashboardPage');
 }, 30000);
 beforeEach(() => {
   apiCalls.length = 0;
@@ -70,12 +70,11 @@ describe('dashboard routes (D2)', () => {
     expect(await screen.findByTestId('dashboard-v2')).toBeInTheDocument();
   });
 
-  it('/dashboard/legacy still renders the old page on the old API', async () => {
+  it('/dashboard/legacy redirects to /dashboard (D4: the old page was removed)', async () => {
     visit('/dashboard/legacy');
-    await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/dashboard/overview'))).toBe(true), { timeout: 5000 });
-    expect(apiCalls.some((u) => u.startsWith('/api/dashboard/v2'))).toBe(false);
-    expect(screen.queryByTestId('dashboard-v2')).toBeNull();
-    expect(window.location.pathname).toBe('/dashboard/legacy');
+    await waitFor(() => expect(window.location.pathname).toBe('/dashboard'), { timeout: 5000 });
+    expect(await screen.findByTestId('dashboard-v2')).toBeInTheDocument();
+    expect(apiCalls.some((u) => /^\/api\/dashboard(\/overview|\/summary)?(\?|$)/.test(u))).toBe(false);
   });
 
   it('leadership still lands on /dashboard', async () => {

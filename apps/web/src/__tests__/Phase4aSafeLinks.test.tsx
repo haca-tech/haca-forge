@@ -8,9 +8,6 @@ vi.mock('../lib/api', () => ({ apiFetch: vi.fn() }));
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ user: { _id: 'u1', id: 'u1', role: 'admin', name: 'Admin' }, hasPermission: () => true }),
 }));
-vi.mock('../context/GlobalFilterContext', () => ({
-  useGlobalFilter: () => ({ filters: { month: '2026-11', departmentId: 'all' } }),
-}));
 
 
 describe('safeUrl', () => {

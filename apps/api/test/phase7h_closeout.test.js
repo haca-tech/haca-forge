@@ -118,21 +118,25 @@ describe('Phase 7 close-out', () => {
       expect(note.message).not.toMatch(/baseline/i);
     });
 
-    it('the Dashboard lists flags by project and step, never by person', async () => {
-      const mk = (topic) => ContentPiece.create({ planId: new mongoose.Types.ObjectId(), topic: `${topic} ${salt}`, contentType: 'Reel', pipeline: 'reel_a', postingDate: new Date(), status: 'In Progress' }).then((p) => (pieces.push(p._id), p));
-      const zeta = await mk('Zeta project');
-      const alpha = await mk('Alpha project');
-      const zStep = await step('flagZ', { revisions: 3, contentPieceId: zeta._id, stageKey: 'Edit', stageOrder: 3 });
-      const aStep = await step('flagA', { revisions: 3, contentPieceId: alpha._id, stageKey: 'Shoot', stageOrder: 2, ownerId: people.sm._id });
-      await checkAndCreateRevisionFlag(zStep.toObject());
-      await checkAndCreateRevisionFlag(aStep.toObject());
-      const res = await request(app).get('/api/dashboard/overview').set(as('head'));
-      expect(res.status).toBe(200);
-      const flags = (res.body.data.issues.revisionFlags || []).filter((f) => String(f.project).includes(salt) && /^(Alpha|Zeta) project/.test(f.project));
-      expect(flags.map((f) => [f.project.split(' ')[0], f.stepType])).toEqual([['Alpha', 'Shoot'], ['Zeta', 'Edit']]);
-      for (const f of flags) expect(Object.keys(f).filter((k) => /count|group|rank/i.test(k) && k !== 'revisionsCount')).toEqual([]);
-      const issueKeys = Object.keys(res.body.data.issues);
-      expect(issueKeys.some((k) => /person|owner|worker|member/i.test(k))).toBe(false);
+    // D4: the old dashboard (and its revision-flag panel) was removed; flags are on Issues and Blockers
+    // and the Review Hub. The "never by person" rule is kept, on Dashboard v2 and every list behind it.
+    it('the Dashboard (v2) never groups, counts or ranks by person', async () => {
+      const urls = ['/api/dashboard/v2', ...['due_today', 'overdue_now', 'waiting_approval', 'blocked_or_paused', 'posting_today'].map((k) => `/api/dashboard/v2/list?key=${k}`)];
+      const BY_PERSON = /^(by|per)(person|people|owner|worker|member)s?$|^(people|persons|workers|members|owners)(count|counts|totals?)?$|rank|leaderboard|percentile|topPerformers?|bottomPerformers?/i;
+      const bad = [];
+      const walk = (v, where) => {
+        if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${where}[${i}]`));
+        if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (BY_PERSON.test(k)) bad.push(`${where}.${k}`); walk(x, `${where}.${k}`); }
+      };
+      for (const url of urls) {
+        const res = await request(app).get(url).set(as('head'));
+        expect(res.status, url).toBe(200);
+        walk(res.body, url);
+      }
+      expect(bad).toEqual([]);
+      // The one people figure is a single number, never a list of names with counts.
+      const dash = await request(app).get('/api/dashboard/v2').set(as('head'));
+      expect(typeof dash.body.data.atLimit).toBe('number');
     });
   });
 

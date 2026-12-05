@@ -106,7 +106,7 @@ describe('Viewer role', () => {
   describe('allowed pages open', () => {
     it('dashboard, plans, Tracker, Work Items, Work Detail, Published, reports and the work panel', async () => {
       for (const url of [
-        '/api/dashboard',
+        '/api/dashboard/v2',
         '/api/calendar-plans',
         `/api/calendar-plans/${plan._id}`,
         '/api/work',
@@ -199,7 +199,7 @@ describe('Viewer role', () => {
     });
 
     it('lists, activity, help requests and the dashboard carry no contacts or review text', async () => {
-      for (const url of ['/api/work', '/api/calendar-plans', `/api/calendar-plans/${plan._id}`, '/api/dashboard', `/api/work/${step._id}/activity`, `/api/work/${step._id}/help-requests`, '/api/published', `/api/work/${step._id}/submissions`]) {
+      for (const url of ['/api/work', '/api/calendar-plans', `/api/calendar-plans/${plan._id}`, '/api/dashboard/v2', `/api/work/${step._id}/activity`, `/api/work/${step._id}/help-requests`, '/api/published', `/api/work/${step._id}/submissions`]) {
         const res = await request(app).get(url).set(as('viewer'));
         if (res.status >= 400) continue; // a route the viewer cannot open carries nothing either
         const body = JSON.stringify(res.body);

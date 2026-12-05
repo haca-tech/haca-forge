@@ -3,7 +3,6 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './context/AuthContext';
-import { GlobalFilterProvider } from './context/GlobalFilterContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { RoleBoundary } from './components/RoleBoundary';
 import { Layout } from './components/Layout';
@@ -39,9 +38,6 @@ const ProfileReportLegacyRedirect: React.FC = () => {
   return <Navigate to={`/team/${encodeURIComponent(id)}/report`} replace />;
 };
 
-const TeamDashboardPage = React.lazy(() =>
-  import('./pages/dashboard/TeamDashboardPage').then((m) => ({ default: m.TeamDashboardPage }))
-);
 const DashboardPage = React.lazy(() =>
   import('./pages/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage }))
 );
@@ -179,7 +175,6 @@ export const App: React.FC = () => {
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
         <AuthProvider>
-          <GlobalFilterProvider>
             <ErrorBoundary>
               <React.Suspense fallback={<DataLoader variant="page" label="Loading" />}>
               <Routes>
@@ -202,17 +197,8 @@ export const App: React.FC = () => {
                     </ProtectedRoute>
                   }
                 />
-                {/* The old dashboard until D4: same guard, no menu link. */}
-                <Route
-                  path="/dashboard/legacy"
-                  element={
-                    <ProtectedRoute>
-                      <Layout>
-                        <TeamDashboardPage />
-                      </Layout>
-                    </ProtectedRoute>
-                  }
-                />
+                {/* D4: the old dashboard was removed; its address goes to the current one. */}
+                <Route path="/dashboard/legacy" element={<Navigate to="/dashboard" replace />} />
 
                 {/* Screen 3: My Work (Phase 3) */}
                 <Route
@@ -659,7 +645,6 @@ export const App: React.FC = () => {
               </Routes>
             </React.Suspense>
           </ErrorBoundary>
-        </GlobalFilterProvider>
       </AuthProvider>
       {/* Toasts and confirm / prompt dialogs (replaces the browser's alert, confirm and prompt). */}
       <UiFeedbackHost />

@@ -32,7 +32,7 @@ import { ReportWorkPanel } from '../reports/ReportWorkPanel';
  * (this viewer's items, routed by calendar), the In progress board, Coming up and Just completed.
  * A work opens the same work panel as Reports (?work=). Refreshes every 60 s, on window focus and
  * on a new notification, keeping the previous data on screen. Names only; nothing per person.
- * The old dashboard is at /dashboard/legacy until D4.
+ * The old dashboard was removed in D4; /dashboard/legacy redirects here.
  */
 
 // ── API shapes (GET /api/dashboard/v2) ───────────────────────────────────────

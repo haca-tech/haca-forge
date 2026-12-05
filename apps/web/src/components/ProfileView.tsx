@@ -177,15 +177,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               workload: workloadRes.status === 'fulfilled' ? workloadRes.value.data?.people?.[0] || null : null,
             });
           }
-        } else if (roleAccess(profile.role).isReadOnly) {
-          // Executive summary
-          const dashRes = await apiFetch<any>('/api/dashboard').catch(() => null);
-          if (isMounted && dashRes) {
-            setRoleMetrics({
-              summaryAvailable: true,
-              throughput: dashRes.throughput || null,
-            });
-          }
         }
       } catch {
         // Fallback silently if metrics fail
