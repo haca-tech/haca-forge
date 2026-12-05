@@ -74,7 +74,7 @@ export const ProjectKpiPage: React.FC = () => {
   return (
     <div className="min-h-screen p-4 sm:p-6 md:p-8 text-ui-text">
       <div className="max-w-6xl mx-auto space-y-5" data-testid="project-kpi-page">
-        <Link to="/reports?report=projects" className="text-[13px] text-ui-muted inline-flex items-center gap-1 min-h-[44px]">
+        <Link to="/reports/legacy?report=projects" className="text-[13px] text-ui-muted inline-flex items-center gap-1 min-h-[44px]">
           <ArrowLeft className="w-3.5 h-3.5" /> Reports
         </Link>
         <div>

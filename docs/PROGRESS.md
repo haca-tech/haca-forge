@@ -4655,3 +4655,45 @@ One report engine for every report (Reports page, calendar filter, profile repor
 
 ### Gate
 One run on the pushed commit: shared build, typecheck and web build pass; web **686/686** (84 files); API **2196/2196** (138 files). Date tests (`npm run test:dates`, 6 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **139/139** each. Clock moved 60 days ahead (`CLOCK_SHIFT_DAYS=60`): date tests 139/139 under both time zones; web and API suites also pass with the clock moved.
+
+---
+
+## Reports page R2: the new page on the reports engine (2026-12-05)
+
+`/reports` is now the new page on `GET /api/reports/v2` (`apps/web/src/pages/reports/ReportsOverviewPage.tsx`). The old page stays at `/reports/legacy` (same guard, no menu link) until R6; `/reports/print` and `/reports/projects/:id` are unchanged, and the Project KPI page links back to `/reports/legacy?report=projects`. No work detail panel (R3), no profile changes (R4), no PDF/CSV (R5). The engine, its definitions and the old report API are unchanged.
+
+### Findings (Step 1)
+- Route `/reports` (`App.tsx`): ProtectedRoute > Layout > `RoleBoundary permission="report.view"`; menu entries in `Layout.tsx` (two sidebars, two mobile lists). Executive has no `report.view`, so the page shows Not Found. `ReportPrintPage` imports from the old `ReportsPage.tsx`, which therefore stays where it is.
+- `/api/reports/v2` and `/works/:id`: `router.use(authenticate)` (`v2.routes.js:12`) then `reportAccess`.
+- Person filter: `/api/people` needs `user.manage`, `people.assign` or `people.view`, which the Viewer lacks, so the v2 response now carries a names-only `people` list.
+
+### What changed
+- **Page:** every filter in the URL (default Weekly, this week IST, All calendars, Everyone). Period toggle, ‹ › on the API's `prevKey`/`nextKey`, the API label, a "This week/month/year" reset, a Calendar select, and a searchable Person picker. Four cards with the API values as given; the one derived number is "% of approved". Trend (Recharts: planned area, completed and on-time lines, the bucket label in the tooltip). Status donut with legend and counts; a slice or legend line filters the table. "Why delays happened" chips (hidden when the total is 0); a chip filters the table. By calendar (only for All calendars); a row sets the Calendar filter. Works table: Post, Type, Calendar, Publish date, Current or stuck step and owner, Status (shared status colours), Delay, Root cause. Search by topic (300 ms after typing stops), status, sort (publish date either way, or most delayed), server pages of 50; rows do nothing yet. States: skeletons, "No works in this period", error with retry. Below 768px: cards two across (one column under 360px), charts at full width, tables as stacked cards, 44px controls, no sideways scroll.
+- **API** (`v2.service.js` only): table parameters `status`, `delay` (the delay-chip groups over the same steps, respecting the person), `q` (topic, at most 100 characters) and `sort` (`publish` | `publish_desc` | `delay`). They narrow `works` only; the summary, donut, chips, trend and by-calendar stay whole. Bad values → 400 `INVALID_PARAMS`. `people: [{id, name}]`: owners of live steps on the period's works for the calendar (own-scope access: only the viewer).
+- **Indexes:** `ContentPiece{calendar:1, postingDate:1}` and `{postingDate:1, rowStatus:1}`.
+- Menu description of Reports updated.
+
+### Tests
+- Web `ReportsOverviewPage.test.tsx` (18), mocked API:
+  - filters update the URL and the API query; ‹ › use `prevKey`/`nextKey`; the reset; a reload restores every filter;
+  - the cards show the API values exactly (figures that deliberately do not add up);
+  - the donut slice and legend, a delay chip, and a By-calendar row filter;
+  - table columns, search, status, sort and pagination;
+  - loading, empty and error-with-retry states; names only;
+  - 360px: cards, no table, 44px controls;
+  - the menu "Reports" link opens the new page.
+- Web `TeamMemberRouteBoundaries.test.tsx`: `/reports/legacy` added (Executive → Not Found; other roles get it). `/reports` loads the new page on `/api/reports/v2`; `/reports/legacy` loads the old page on its own API.
+- API `reports_v2_table.test.js` (11):
+  - the index definitions;
+  - `q` (summary untouched), `status` (total equals the donut count), `delay` (with and without a person), `sort`, pagination after the filters;
+  - `people` (names only, unchanged by the person picked, an executive sees only themself);
+  - 400s.
+  - Added to `npm run test:dates`.
+- Screenshots (local demo database with the test scenario, never production): Weekly · SM Calendar on desktop (1440px) and at 360px. At 360px, `scrollWidth` = 360 and no control is under 44px.
+
+### Gate
+One run on the pushed commit:
+- shared build, typecheck and web build pass;
+- web **707/707** (85 files);
+- API **2207/2207** (139 files);
+- date tests (`npm run test:dates`, 7 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **150/150** each.

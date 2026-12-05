@@ -87,7 +87,11 @@ const FeedbackPage = React.lazy(() =>
 const IssuesBlockersPage = React.lazy(() =>
   import('./pages/issues/IssuesBlockersPage').then((m) => ({ default: m.IssuesBlockersPage }))
 );
-const ReportsPage = React.lazy(() =>
+const ReportsOverviewPage = React.lazy(() =>
+  import('./pages/reports/ReportsOverviewPage').then((m) => ({ default: m.ReportsOverviewPage }))
+);
+// The old Reports page, kept at /reports/legacy (no menu link) until R6.
+const LegacyReportsPage = React.lazy(() =>
   import('./pages/reports/ReportsPage').then((m) => ({ default: m.ReportsPage }))
 );
 const ReportPrintPage = React.lazy(() =>
@@ -456,14 +460,26 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* Screen 14: Reports (Phase 7: live reports, print layout, Project KPI page) */}
+                {/* Screen 14: Reports (R2: the reports engine page; the Phase 7 page stays at /reports/legacy, print layout, Project KPI page) */}
                 <Route
                   path="/reports"
                   element={
                     <ProtectedRoute>
                       <Layout>
                         <RoleBoundary permission="report.view">
-                          <ReportsPage />
+                          <ReportsOverviewPage />
+                        </RoleBoundary>
+                      </Layout>
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/reports/legacy"
+                  element={
+                    <ProtectedRoute>
+                      <Layout>
+                        <RoleBoundary permission="report.view">
+                          <LegacyReportsPage />
                         </RoleBoundary>
                       </Layout>
                     </ProtectedRoute>

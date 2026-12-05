@@ -29,6 +29,8 @@ How the numbers were taken: each command was run once on this commit, one after 
 
 > **Update 3 Dec (removed from `c3208c6`):** the Admin emergency reassign (route, service, Work Detail button, round `endedAt`) and the target-calendar notice on a move request are removed (sections 3a, 3b, 3d). Started steps are locked for everyone again, with no exception. Gate on that commit: typecheck pass, web build pass, API **2026/2026** (129 files), web **658/658** (81 files).
 
+> **Update 5 Dec (Reports page R2):** section 3e (`/reports` is the new page on `/api/reports/v2`; the old page moved to `/reports/legacy`), 3i (works-table parameters, the people list, two ContentPiece indexes). Details in `docs/PROGRESS.md`.
+
 > **Update 5 Dec (reports engine R1):** sections 3a (new `GET /api/reports/v2` and `GET /api/reports/v2/works/:id`) and 3i (new: the reports engine and its definitions). The old reports are unchanged. Details and gate figures in `docs/PROGRESS.md`.
 
 > **Update 4 Dec (plan-row requests in the Review Hub):** sections 3a (new `GET /api/review-hub/requests`) and 3e (Requests section, menu badge, request and plan links, grid redirect for individual plans) updated. Details and gate figures in `docs/PROGRESS.md`.
@@ -755,52 +757,53 @@ Routes: `apps/web/src/App.tsx`. All except `/login`, `/set-password`, `/unauthor
 
 | Line | Path | Extra guard | Page |
 |---|---|---|---|
-| 176 | `/login` | — | LoginPage |
-| 177 | `/set-password` | — | SetPasswordPage |
-| 178 | `/unauthorized` | — | UnauthorizedPage |
-| 181 | `/` | — |  |
-| 184 | `/dashboard` | — | TeamDashboardPage |
-| 196 | `/my-work` | `readOnlyRedirect="/dashboard"` | MyWorkPage |
-| 209 | `/calendar` | — | CalendarPage |
-| 221 | `/published` | — | PublishedPage |
-| 233 | `/calendar/plan-grid` | `permission="calendar.view"` | PlanGridPage |
-| 247 | `/work` | — | WorkListPage |
-| 259 | `/work/:id` | — | WorkDetailPage |
-| 271 | `/work/:id/writing-studio` | — | WritingStudioPage |
-| 279 | `/work/:id/write` | — | WritingStudioPage |
-| 289 | `/work/:id/workspace` | — | MediaWorkspacePage |
-| 297 | `/work/:id/shoot` | — | MediaWorkspacePage |
-| 305 | `/work/:id/edit` | — | MediaWorkspacePage |
-| 313 | `/work/:id/design` | — | MediaWorkspacePage |
-| 321 | `/work/:id/post` | — | MediaWorkspacePage |
-| 329 | `/work/:id/review` | — | ReviewStudioPage |
-| 341 | `/feedback/review-studio` | — | ReviewStudioPage |
-| 351 | `/feedback/review` | — | ReviewStudioPage |
-| 363 | `/feedback` | — | FeedbackPage |
-| 377 | `/workload` | `permission="people.view"` | TeamWorkloadPage |
-| 391 | `/team` | `permission="people.view"` | TeamDirectoryPage |
-| 404 | `/team/:id/report` | `permission="team.profile.view"` | ProfileReportPage |
-| 414 | `/team/:id` | — | WorkerProfilePage |
-| 426 | `/team/members/:id/work` | — | Navigate |
-| 436 | `/todo` | — | Navigate |
-| 446 | `/issues` | `permission="people.view"` | IssuesBlockersPage |
-| 460 | `/reports` | `permission="report.view"` | ReportsPage |
-| 472 | `/reports/print` | `permission="report.view"` | ReportPrintPage |
-| 482 | `/reports/projects/:id` | `permission="report.view"` | ProjectKpiPage |
-| 496 | `/people` | — | Navigate |
-| 506 | `/admin/users` | — | Navigate |
-| 516 | `/admin/live` | `requiredPermission="user.manage"` | LiveStatusPage |
-| 528 | `/admin/access-requests` | `requiredPermission="user.approve"` | AccessRequestsPage |
-| 540 | `/settings/access` | `requiredPermission="settings.access.manage"` | AccessApprovalsPage |
-| 552 | `/welcome` | — | Navigate |
-| 562 | `/profile` | — | WorkerProfilePage |
-| 574 | `/settings` | — | SettingsPage |
-| 586 | `/chat` | — | ChatPage |
-| 598 | `/chat/:channelId` | — | ChatPage |
-| 612 | `/account` | — | Navigate |
-| 620 | `/my-account` | — | Navigate |
-| 630 | `/notifications` | — | NotificationsPage |
-| 642 | `*` | — | Navigate |
+| 180 | `/login` | — | LoginPage |
+| 181 | `/set-password` | — | SetPasswordPage |
+| 182 | `/unauthorized` | — | UnauthorizedPage |
+| 185 | `/` | — |  |
+| 189 | `/dashboard` | — | TeamDashboardPage |
+| 201 | `/my-work` | `readOnlyRedirect="/dashboard"` | MyWorkPage |
+| 214 | `/calendar` | — | CalendarPage |
+| 226 | `/published` | — | PublishedPage |
+| 238 | `/calendar/plan-grid` | `permission="calendar.view"` | PlanGridPage |
+| 252 | `/work` | — | WorkListPage |
+| 264 | `/work/:id` | — | WorkDetailPage |
+| 276 | `/work/:id/writing-studio` | — | WritingStudioPage |
+| 284 | `/work/:id/write` | — | WritingStudioPage |
+| 294 | `/work/:id/workspace` | — | MediaWorkspacePage |
+| 302 | `/work/:id/shoot` | — | MediaWorkspacePage |
+| 310 | `/work/:id/edit` | — | MediaWorkspacePage |
+| 318 | `/work/:id/design` | — | MediaWorkspacePage |
+| 326 | `/work/:id/post` | — | MediaWorkspacePage |
+| 334 | `/work/:id/review` | — | ReviewStudioPage |
+| 346 | `/feedback/review-studio` | — | ReviewStudioPage |
+| 356 | `/feedback/review` | — | ReviewStudioPage |
+| 368 | `/feedback` | — | FeedbackPage |
+| 382 | `/workload` | `permission="people.view"` | TeamWorkloadPage |
+| 396 | `/team` | `permission="people.view"` | TeamDirectoryPage |
+| 409 | `/team/:id/report` | `permission="team.profile.view"` | ProfileReportPage |
+| 419 | `/team/:id` | — | WorkerProfilePage |
+| 431 | `/team/members/:id/work` | — | Navigate |
+| 441 | `/todo` | — | Navigate |
+| 451 | `/issues` | `permission="people.view"` | IssuesBlockersPage |
+| 465 | `/reports` | `permission="report.view"` | ReportsOverviewPage (R2: the reports engine page) |
+| 477 | `/reports/legacy` | `permission="report.view"` | ReportsPage (the old Phase 7 page, no menu link, until R6; Project KPI page links back here) |
+| 489 | `/reports/print` | `permission="report.view"` | ReportPrintPage |
+| 499 | `/reports/projects/:id` | `permission="report.view"` | ProjectKpiPage |
+| 513 | `/people` | — | Navigate |
+| 523 | `/admin/users` | — | Navigate |
+| 533 | `/admin/live` | `requiredPermission="user.manage"` | LiveStatusPage |
+| 545 | `/admin/access-requests` | `requiredPermission="user.approve"` | AccessRequestsPage |
+| 557 | `/settings/access` | `requiredPermission="settings.access.manage"` | AccessApprovalsPage |
+| 569 | `/welcome` | — | Navigate |
+| 579 | `/profile` | — | WorkerProfilePage |
+| 591 | `/settings` | — | SettingsPage |
+| 603 | `/chat` | — | ChatPage |
+| 615 | `/chat/:channelId` | — | ChatPage |
+| 629 | `/account` | — | Navigate |
+| 637 | `/my-account` | — | Navigate |
+| 647 | `/notifications` | — | NotificationsPage |
+| 658 | `*` | — | Navigate |
 
 Navigation (`apps/web/src/components/Layout.tsx:220–506`) picks one of three menus:
 
@@ -1103,7 +1106,9 @@ Invariants (asserted in the tests for every period, calendar and person): approv
 
 **API** (`apps/api/src/modules/reports/v2.service.js`): `GET /api/reports/v2?period=week|month|year&date=YYYY-MM-DD&calendar=<key|all>&person=<id|all>&page=&limit=` (defaults: month, today IST, all, all, 1, 50; limit at most 200; anything else 400 `INVALID_PARAMS` with `details.field`) → `{ period, filters, summary, statusBreakdown, byCalendar, trend, delayReasons, works: { items, total, page, limit } }`. `GET /api/reports/v2/works/:id` → `{ work, steps[] (owner, due, unlocked, started, submitted, latest submitted, approved / posted, days late / overdue, approval wait with approver, delay reason, upstream, causedBy, blocker, pause), stuckAt, rootCause, plan }`. Loading: one query per collection for the period (pieces, steps, versions, plans, reviewer names; `evaluateSteps` and `markAwaitingReview` reused), one reviewer lookup per calendar that has a step waiting. Access (`v2.access.js#reportAccess`, on the unguarded allow-list): report.view roles any calendar and person; own-scope roles only `person=<self>` and works where they own a step (else 404). Names only, never email or phone. Delay reasons: report.view roles see all; an own-scope viewer sees only their own steps' reasons (others are dropped before the engine runs, so no text built from them reaches the response).
 
-**Indexes:** the period queries use `ContentPiece.postingDate`, `WorkItem{contentPieceId,stageOrder}`, `Submission{workItemId,version}`, `Blocker{workItemId,status}`, `ActivityEvent{entityType,entityId,timestamp}`. Proposed (not added): `ContentPiece{calendar:1, postingDate:1}` for one-calendar year queries, and `ContentPiece{postingDate:1, rowStatus:1}`.
+**Indexes:** the period queries use `ContentPiece.postingDate`, `WorkItem{contentPieceId,stageOrder}`, `Submission{workItemId,version}`, `Blocker{workItemId,status}`, `ActivityEvent{entityType,entityId,timestamp}`. Added in R2: `ContentPiece{calendar:1, postingDate:1}` (one-calendar periods) and `ContentPiece{postingDate:1, rowStatus:1}`.
+
+**Reports page (R2, `apps/web/src/pages/reports/ReportsOverviewPage.tsx`, route `/reports`):** every filter in the URL (`period` default week, `date` default today IST, `calendar`, `person`, and for the table `status`, `delay`, `q`, `sort`, `page`); ‹ › use the API's `prevKey`/`nextKey`, the label is the API's. Cards, trend (planned area, completed and on-time lines), status donut (a slice or legend line filters the table), "Why delays happened" chips (`delayReasons.byCategory`, hidden when the total is 0; a chip filters the table), By calendar (only for All calendars; a row sets the calendar) and the works table (server search, status, sort, 50 per page; rows do nothing until R3). Figures are shown as the API gives them; the one derived number is "% of approved" (completed ÷ approved). Below 768px the tables become stacked cards. The API adds to `GET /api/reports/v2`: `status` (a status bucket), `delay` (a delay-summary group, the same steps the chips count, respecting the person), `q` (topic, at most 100 characters), `sort` (`publish` | `publish_desc` | `delay`); they narrow only `works` (and `works.total`), never the summary, donut, chips, trend or by-calendar. `people`: `[{id, name}]`, owners of live steps on the period's works for the calendar (own-scope access: only the viewer), names only. Bad values → 400 `INVALID_PARAMS` with `details.field`.
 
 ---
 

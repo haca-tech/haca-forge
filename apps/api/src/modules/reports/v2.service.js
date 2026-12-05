@@ -1,12 +1,22 @@
 import mongoose from 'mongoose';
 import {
   CALENDAR_KEYS,
+  DELAY_REASONS,
+  DELAY_SUMMARY_CAUSED,
+  DELAY_SUMMARY_NONE,
+  DELAY_SUMMARY_WAITING,
   PLANNED_ROW_STATUSES,
+  REPORT_STATUS_BUCKETS,
+  delayGroupOf,
+  groupStepsByRow,
   addDaysKey,
   isDayKey,
   isReportPeriodType,
   keyToStoredDate,
+  liveSteps,
   periodRange,
+  rootCause,
+  rowsInReport,
   summarize,
   todayKey,
   workTimeline,
@@ -32,6 +42,9 @@ import { reviewersFor } from '../../lib/accessResolver.js';
 const DAY = 86400000;
 export const DEFAULT_LIMIT = 50;
 export const MAX_LIMIT = 200;
+export const WORK_SORTS = ['publish', 'publish_desc', 'delay'];
+export const DELAY_GROUPS = [...DELAY_REASONS, DELAY_SUMMARY_WAITING, DELAY_SUMMARY_CAUSED, DELAY_SUMMARY_NONE];
+const MAX_SEARCH = 100;
 
 const idOf = (v) => String(v?._id || v || '');
 const badRequest = (field, message) => Object.assign(new Error(message), { statusCode: 400, code: 'INVALID_PARAMS', details: { field } });
@@ -44,7 +57,11 @@ const positiveInt = (raw, field, fallback, max = Infinity) => {
   return n;
 };
 
-/** The query, checked: period week|month|year, date YYYY-MM-DD (default today, IST), calendar, person, page, limit. */
+/**
+ * The query, checked: period week|month|year, date YYYY-MM-DD (default today, IST), calendar, person,
+ * page, limit; and for the works table only (R2): status (a status bucket), delay (a delay-summary
+ * group), q (topic search) and sort (publish | publish_desc | delay).
+ */
 export function parseV2Query(query = {}, now = new Date()) {
   const period = query.period === undefined || query.period === '' ? 'month' : query.period;
   if (!isReportPeriodType(period)) throw badRequest('period', 'period must be week, month or year.');
@@ -56,7 +73,15 @@ export function parseV2Query(query = {}, now = new Date()) {
   if (person !== 'all' && !mongoose.isValidObjectId(person)) throw badRequest('person', 'person must be all or a person id.');
   const page = positiveInt(query.page, 'page', 1);
   const limit = positiveInt(query.limit, 'limit', DEFAULT_LIMIT, MAX_LIMIT);
-  return { period, date, calendar, person, page, limit };
+  const status = query.status === undefined || query.status === '' ? 'all' : String(query.status);
+  if (status !== 'all' && !REPORT_STATUS_BUCKETS.includes(status)) throw badRequest('status', `status must be all or one of ${REPORT_STATUS_BUCKETS.join(', ')}.`);
+  const delay = query.delay === undefined || query.delay === '' ? 'all' : String(query.delay);
+  if (delay !== 'all' && !DELAY_GROUPS.includes(delay)) throw badRequest('delay', 'delay must be all or one of the delay reason groups.');
+  const search = query.q === undefined ? '' : String(query.q).trim();
+  if (search.length > MAX_SEARCH) throw badRequest('q', `q must be at most ${MAX_SEARCH} characters.`);
+  const sort = query.sort === undefined || query.sort === '' ? 'publish' : String(query.sort);
+  if (!WORK_SORTS.includes(sort)) throw badRequest('sort', `sort must be one of ${WORK_SORTS.join(', ')}.`);
+  return { period, date, calendar, person, page, limit, status, delay, q: search, sort };
 }
 
 const STEP_FIELDS =
@@ -187,17 +212,66 @@ export async function reportV2(rawQuery, access, { now = new Date() } = {}) {
   const input = await loadEngineInput(pieces, { now, access });
   const result = summarize(input.rows, input.steps, { period, calendar: q.calendar, person: q.person, now }, input.plans);
   const personName = q.person !== 'all' ? (await Person.findById(q.person).select('name').lean())?.name || null : null;
+  const works = tableWorks(result.works, input, { ...q, now });
   const start = (q.page - 1) * q.limit;
   return {
     period,
-    filters: { period: q.period, date: q.date, calendar: q.calendar, person: q.person, personName },
+    filters: { period: q.period, date: q.date, calendar: q.calendar, person: q.person, personName, status: q.status, delay: q.delay, q: q.q, sort: q.sort },
+    people: peopleOf(input, period, q.calendar, access),
     summary: result.summary,
     statusBreakdown: result.statusBreakdown,
     byCalendar: result.byCalendar,
     trend: result.trend,
     delayReasons: result.delayReasons,
-    works: { items: result.works.slice(start, start + q.limit), total: result.works.length, page: q.page, limit: q.limit },
+    works: { items: works.slice(start, start + q.limit), total: works.length, page: q.page, limit: q.limit },
   };
+}
+
+/**
+ * The Person filter's choices (names only): owners of live steps on the period's works for the
+ * calendar, whatever person is picked (own-scope access: only the viewer). Never contact details,
+ * never figures per person.
+ */
+function peopleOf(input, period, calendar, access) {
+  const stepsByRow = groupStepsByRow(input.steps);
+  const names = new Map();
+  for (const row of rowsInReport(input.rows, stepsByRow, { period, calendar, person: 'all' })) {
+    for (const s of liveSteps(stepsByRow.get(row.id) || [])) {
+      if (access?.mode === 'self' && s.ownerId !== access.self) continue;
+      if (s.ownerId && !names.has(s.ownerId)) names.set(s.ownerId, s.ownerName || 'Unnamed');
+    }
+  }
+  return [...names.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+const delayOf = (w) => Math.max(w.daysLate || 0, w.daysOverdue || 0);
+
+/**
+ * The works table (R2): the engine's works narrowed by status bucket, delay group (the same groups
+ * as the delay chips, counted over the same steps: every live step, or only the person's own) and a
+ * topic search, then sorted. The summary, donut, chips and charts are never narrowed by these.
+ */
+function tableWorks(works, input, { status, delay, q, sort, person, now }) {
+  let list = works;
+  if (status !== 'all') list = list.filter((w) => w.bucket === status);
+  if (q) {
+    const needle = q.toLowerCase();
+    list = list.filter((w) => String(w.topic || '').toLowerCase().includes(needle));
+  }
+  if (delay !== 'all') {
+    const stepsByRow = groupStepsByRow(input.steps);
+    const rowById = new Map(input.rows.map((r) => [r.id, r]));
+    list = list.filter((w) => {
+      const steps = stepsByRow.get(w.id) || [];
+      const row = rowById.get(w.id);
+      const plan = row?.planId ? input.plans.get(row.planId) || null : null;
+      const chain = rootCause(steps, plan, now);
+      return liveSteps(steps).some((s) => (person === 'all' || String(s.ownerId || '') === person) && delayGroupOf(s, chain, now) === delay);
+    });
+  }
+  if (sort === 'publish_desc') list = [...list].reverse();
+  else if (sort === 'delay') list = [...list].sort((a, b) => delayOf(b) - delayOf(a) || String(a.publishDate || '').localeCompare(String(b.publishDate || '')) || a.topic.localeCompare(b.topic));
+  return list;
 }
 
 /** GET /api/reports/v2/works/:contentPieceId */

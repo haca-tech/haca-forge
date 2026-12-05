@@ -459,7 +459,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             id: 'reports',
             label: 'Reports',
             path: '/reports',
-            description: 'Live reports: overdue, production, quality, projects',
+            description: 'Planned, completed, pending and why delays happened',
             icon: BarChart3,
             show: true,
             activeMatcher: (p: string) => p.startsWith('/reports'),
