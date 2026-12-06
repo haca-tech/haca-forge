@@ -237,16 +237,19 @@ describe('Review Hub "Plan approvals" count: plan-approver calendars', () => {
 });
 
 describe('Review Hub requests: notification links', () => {
-  it('approver notices open the request in the Review Hub (individual and monthly plans)', async () => {
+  it('approver notices open review mode on the row (H3): individual plan view, monthly plan grid', async () => {
     const notes = await Notification.find({ recipient: P.cm._id, type: 'row_edit_requested' }).lean();
     const links = notes.map((n) => n.link).sort();
-    expect(links).toEqual([`/feedback?request=row-${rows.salesIndDel._id}`, `/feedback?request=row-${rows.salesMonDel._id}`].sort());
+    expect(links).toEqual([
+      `/calendar?tab=plans&planId=${plans.salesInd._id}&review=${rows.salesIndDel._id}`,
+      `/calendar/plan-grid?calendar=sales&month=2033-03&plan=${plans.salesMon._id}&review=${rows.salesMonDel._id}`,
+    ].sort());
     // Every link opens a request that the list holds.
     const ids = idsOf(await list('cm'));
-    for (const l of links) expect(ids).toContain(l.split('request=')[1]);
+    for (const l of links) expect(ids).toContain(`row-${l.split('review=')[1]}`);
   });
 
-  it('a move request notice opens the request too', async () => {
+  it('a move request notice opens review mode on the move', async () => {
     const plan = await CalendarPlan.create({
       code: `HRQ-mv2-${salt}`, title: 'HRQ mv2', kind: 'individual', calendar: 'sales', periodStart: dayFromToday(0), periodEnd: dayFromToday(30),
       createdById: P.sm._id, submittedAt: new Date(Date.now() - 86400000), approvedAt: new Date(),
@@ -256,7 +259,7 @@ describe('Review Hub requests: notification links', () => {
     const res = await request(app).patch(`/api/calendar-plans/${plan._id}/calendar`).set(as('sm')).send({ calendar: 'other', reason: 'It belongs to the Other calendar' });
     expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
     const n = await Notification.findOne({ recipient: P.cm._id, 'metadata.kind': 'move', 'metadata.planId': plan._id }).lean();
-    expect(n?.link).toBe(`/feedback?request=move-${plan._id}`);
+    expect(n?.link).toBe(`/calendar?tab=plans&planId=${plan._id}&review=move`);
     await CalendarPlan.updateOne({ _id: plan._id }, { $set: { pendingMove: null } });
   });
 });

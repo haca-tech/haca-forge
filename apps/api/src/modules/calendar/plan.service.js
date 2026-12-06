@@ -46,6 +46,7 @@ import { ownerProblem } from '../workItems/ownerRule.js';
 import * as access from '../../lib/accessResolver.js';
 import { hasPermission, isSuperuser, plannerRoles } from '../../lib/roleAccess.js';
 import { assertPlanEditor, requireReason, storeRowEditRequest, requestPlanMove, requested } from './editRequest.service.js';
+import { planReviewLink } from './reviewLink.js';
 
 /** A form's step plan with every deadline as its IST day (00:00 UTC), whatever the sender's time zone. */
 function plannedStepsAsIstDays(stagePlan) {
@@ -1030,7 +1031,8 @@ export async function submitRow(planId, rowId, user) {
       type: 'plan_submitted',
       title: 'Deliverable Row Resubmitted for Review',
       message: `"${piece.topic}" in ${plan.title} (${plan.code}) was resubmitted by ${user.name || 'SM Manager'}.`,
-      link: `/calendar?tab=plans&planId=${plan._id}`,
+      // H3: review mode on this row.
+      link: planReviewLink(plan, String(piece._id)),
       metadata: { planId: plan._id, code: plan.code, rowId: piece._id },
     });
   }
@@ -1184,7 +1186,9 @@ export async function submitPlan(id, user) {
   plan.rejectionConcern = '';
   await plan.save();
 
-  // One combined notification to the lead of the plan's calendar (Phase 13)
+  // One combined notification to the lead of the plan's calendar (Phase 13), opening review mode
+  // on the plan's first waiting row (H3).
+  const firstWaiting = await ContentPiece.findOne({ planId: plan._id, rowStatus: 'submitted' }).sort({ postingDate: 1, createdAt: 1 }).select('_id').lean();
   const creativeHeads = await decidersFor(calendarOf(plan), { plans: true });
   for (const ch of creativeHeads) {
     await createNotification({
@@ -1192,7 +1196,7 @@ export async function submitPlan(id, user) {
       type: 'plan_submitted',
       title: 'Calendar Plan Submitted for Review',
       message: `${plan.title} (${plan.code}) submitted by ${user.name || 'SM Manager'}.`,
-      link: `/feedback?tab=plans&planId=${plan._id}`,
+      link: firstWaiting ? planReviewLink(plan, String(firstWaiting._id)) : `/feedback?tab=plans&planId=${plan._id}`,
       metadata: { planId: plan._id, code: plan.code },
     });
   }

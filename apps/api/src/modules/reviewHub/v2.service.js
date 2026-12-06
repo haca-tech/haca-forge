@@ -26,6 +26,7 @@ import { calendarOf, calendarQueryFor } from '../workItems/deciders.js';
 import * as access from '../../lib/accessResolver.js';
 import { hasPermission, isOwnScope, isReadOnly, isSuperuser } from '../../lib/roleAccess.js';
 import { planApproverCalendars } from './service.js';
+import { planReviewLink } from '../calendar/reviewLink.js';
 
 /**
  * Review Hub v2 (H1, API only): ONE item shape for everything the hub shows, and the lists and
@@ -307,10 +308,7 @@ const STEP_FIELDS = 'title stageKey workType calendar ownerId status priority re
 
 /** Monthly plan: the plan grid in review mode; individual: the Plans tab plan view. */
 export function planLink(plan, review) {
-  const cal = plan.calendar || 'sm';
-  if (plan.kind === 'individual') return `/calendar?tab=plans&planId=${idOf(plan)}&review=${review}`;
-  const month = (istDateKey(plan.periodStart) || '').slice(0, 7);
-  return `/calendar/plan-grid?calendar=${cal}&month=${month}&plan=${idOf(plan)}&review=${review}`;
+  return planReviewLink(plan, review);
 }
 
 const planRef = (plan) => ({ id: idOf(plan), code: plan.code || '', title: plan.title || '', kind: kindName(plan.kind) });
