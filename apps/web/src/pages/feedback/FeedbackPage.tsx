@@ -63,7 +63,7 @@ interface HubData {
   tabs: Array<{ key: string; label: string; count: number }>;
   items: HubItem[];
 }
-interface TimelineEvent {
+export interface TimelineEvent {
   kind: string;
   at: string;
   by?: string;
@@ -141,7 +141,7 @@ function itemWhen(item: HubItem, tab: string): string {
 }
 
 /** One timeline line: what happened, who, and the text when this viewer may read it. */
-function describe(e: TimelineEvent): { icon: React.ComponentType<{ className?: string }>; title: string; body?: string; extra?: React.ReactNode } {
+export function describe(e: TimelineEvent): { icon: React.ComponentType<{ className?: string }>; title: string; body?: string; extra?: React.ReactNode } {
   const by = e.by ? ` by ${e.by}` : '';
   switch (e.kind) {
     case 'submitted':

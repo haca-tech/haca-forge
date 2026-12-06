@@ -5127,3 +5127,30 @@ One run on the final code (HEAD `4314ee5` plus this change, the working tree unc
 - API **2245/2245** (142 files);
 - date tests (`npm run test:dates`, 11 files, now with the H1 test) under `TZ=UTC` and `TZ=Asia/Kolkata`: **219/219** each;
 - `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **101/101** each.
+
+## Review Hub H2: the new page (2026-12-06)
+Phase 2 of 4 of the Review Hub redesign. `/feedback` is rebuilt on `GET /api/review-hub/v2` and `/v2/counts` (H1). The old page moved to `/feedback/legacy` (same guard, no menu link) and stays until H4; its code is unchanged apart from two exports (`TimelineEvent`, `describe`) that the new page reuses.
+
+**API commit `57ee331` (its own commit, approved before the page was built).** Four fields added to every `/v2` item, nothing renamed or removed: `stepId` on every step-based kind (`work_review`, `pause`, `flag`, `sent_back`, `history`), `version` and `submittedAt` (the step's latest version, ISO) and `rowCount` on plan-row items (`plan_rows`, and the SM Manager's `my_request` of type `plan_rows`); `null` where a kind has no such value. The latest versions of paused and flagged steps are now loaded as well. Tests: 4 new in `h1_review_hub_v2.test.js` ("H2 fields", each field per kind; the file has 29).
+
+**The page** (`apps/web/src/pages/feedback/ReviewHubPage.tsx`):
+- Header "Review Hub" with one line per role (approver "Things waiting for your decision", read-only "What is waiting across the team", SM Manager "Your requests and what came back to you", Executive "Your work in review"); "Open Review Studio" only for roles that decide work.
+- One toolbar row: TO DO and TO FOLLOW pill groups with counts, search and a calendar select; tab, search, calendar and page in the URL. No Requests box.
+- One card per item: kind icon, short title (2 lines, full title on hover), chips (step, type, calendar, Urgent), one status line, reason or comment. Overdue appears once, in the status line.
+- Primary button per kind: "Review →" (work review), "Review in calendar →" (calendar items), Approve / Reject inline for pauses (reject needs a message), Classify inline for flags, "Open" (sent back, history), Start rework / Resubmit for the Executive's own steps. ▸ History opens the timeline inline.
+- Calendar approvals grouped by plan (code, title, calendar, requester; one line per item with reason and age; one "Review in calendar →"). Sent back split into "Not started" and "Rework in progress".
+- Read-only roles: no action buttons. Loading skeletons, empty states, error with Retry. After any action the list and the counts reload.
+- Old links: old `?tab=` values map to the new tabs, `?request=` opens Calendar approvals, `?step=` opens that card.
+- 360 px: pills scroll sideways, cards full width, 44 px targets, no sideways page scroll.
+
+**Tests:** new `apps/web/src/pages/feedback/__tests__/ReviewHubV2.test.tsx` (20): each role's header, tabs and buttons; no Requests box; status lines; order kept as served; search and calendar filters in the URL across tabs; old links; pause approve and reject (message required); flag classify; Start rework and Resubmit; plan groups and their link; sent back sections; links per kind; history paging; inline timeline; loading, empty and error with Retry; refetch of list and counts after an action; 360 px classes.
+
+**Screenshots** (local demo DB `marketing_portal_r2demo`, `EMAIL_DRIVER=console`, scheduler off, API :8091, web :5199; DB dropped after): desktop 1440 and 360 px for Creative Manager, Growth Manager, SM Manager, Executive and Marketing Head, plus the Creative Manager's Calendar approvals. No sideways scroll at either width, no control under 44 px, no Requests box, no buttons for the Marketing Head.
+
+### Gate
+One run on the final code (HEAD `57ee331` plus this change, the working tree unchanged from start to end of the run; this entry's figures are the only edit after it):
+- shared build, typecheck and web build pass;
+- web **816/816** (92 files);
+- API **2249/2249** (142 files);
+- date tests (`npm run test:dates`, 11 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **223/223** each;
+- `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **105/105** each.
