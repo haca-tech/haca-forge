@@ -16,6 +16,7 @@ import { MediaThread } from './MediaThread';
 import { toast } from '../../../lib/uiFeedback';
 
 import { DataLoader } from '../../../components/DataLoader';
+import { REWORK_CAUSE_MISSING, ReworkCauseSelect, type ReworkCauseValue } from '../../../components/ReworkCauseSelect';
 interface ShootReviewViewProps {
   stageItemId: string;
   workItemTitle: string;
@@ -63,6 +64,8 @@ export const ShootReviewView: React.FC<ShootReviewViewProps> = ({
 
   const [sendBackModalOpen, setSendBackModalOpen] = useState(false);
   const [sendBackNote, setSendBackNote] = useState<string>('');
+  // Sending the step back is one "Request changes": the reviewer names its cause (rework tracking).
+  const [sendBackCause, setSendBackCause] = useState<ReworkCauseValue>('');
   // Modal keyboard behaviour: focus in on open, Escape closes, Tab stays inside, focus returns.
   const reshootDialogRef = useRef<HTMLDivElement>(null);
   const approveStepDialogRef = useRef<HTMLDivElement>(null);
@@ -181,12 +184,17 @@ export const ShootReviewView: React.FC<ShootReviewViewProps> = ({
   };
 
   const handleFinishSendBack = async () => {
+    if (!sendBackCause) {
+      toast.error(REWORK_CAUSE_MISSING);
+      return;
+    }
     try {
       setIsSubmittingReview(true);
       await apiFetch(`/api/work/${stageItemId}/shoot-review`, {
         method: 'POST',
         body: JSON.stringify({
           note: sendBackNote.trim() || `${reshootCount} clip(s) flagged for reshoot`,
+          rootCause: sendBackCause,
         }),
       });
       setSendBackModalOpen(false);
@@ -649,6 +657,8 @@ export const ShootReviewView: React.FC<ShootReviewViewProps> = ({
               There are <strong className="text-rose-800">{reshootCount} clip(s)</strong> flagged for reshoot. The step status will return to Changes requested (Feedback) and the shooter will be notified.
             </p>
 
+            <ReworkCauseSelect id="sr-send-back-cause" value={sendBackCause} onChange={setSendBackCause} />
+
             <div>
               <label htmlFor="sr-field-3" className="block text-xs font-semibold text-ui-text mb-1">
                 Overall Note to Shooter
@@ -673,7 +683,7 @@ export const ShootReviewView: React.FC<ShootReviewViewProps> = ({
               </button>
               <button
                 type="button"
-                disabled={isSubmittingReview}
+                disabled={isSubmittingReview || !sendBackCause}
                 onClick={handleFinishSendBack}
                 className="min-h-[44px] px-6 rounded-full bg-ui-ink hover:bg-black text-white text-xs font-bold transition-all shadow-md active:scale-95"
               >

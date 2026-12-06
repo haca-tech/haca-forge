@@ -320,11 +320,11 @@ describe('Reports page: figures', () => {
 });
 
 describe('Reports page: works table', () => {
-  it('columns: post, type, calendar, publish date, current step and owner, status, delay, root cause', async () => {
+  it('columns: post, type, calendar, publish date, current step and owner, status, delay, reworks, root cause', async () => {
     open();
     await ready();
     const table = screen.getByTestId('works-table');
-    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Post', 'Type', 'Calendar', 'Publish date', 'Current or stuck step', 'Status', 'Delay', 'Root cause']);
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Post', 'Type', 'Calendar', 'Publish date', 'Current or stuck step', 'Status', 'Delay', 'Reworks', 'Root cause']);
     const [first, second] = within(table).getAllByTestId('work-row');
     const cells = within(first).getAllByRole('cell').map((c) => c.textContent);
     expect(cells[0]).toBe('Reel 1');
@@ -335,8 +335,9 @@ describe('Reports page: works table', () => {
     expect(cells[5]).toBe('Overdue');
     expect(within(first).getByText('Overdue')).toHaveClass('status-chip', 'status-blocked');
     expect(cells[6]).toBe('4 days overdue');
-    expect(cells[7]).toBe('Script approved 3 days late (Asha): Technical issue');
-    expect(within(second).getAllByRole('cell').map((c) => c.textContent).slice(4)).toEqual([expect.stringMatching(/^Done 3 Dec/), 'Completed late', '1 day late', '—']);
+    expect(cells[7]).toBe('0');
+    expect(cells[8]).toBe('Script approved 3 days late (Asha): Technical issue');
+    expect(within(second).getAllByRole('cell').map((c) => c.textContent).slice(4)).toEqual([expect.stringMatching(/^Done 3 Dec/), 'Completed late', '1 day late', '0', '—']);
     // A row opens the work detail panel (R3): focusable, with hover and focus styles.
     expect(first).toHaveAttribute('tabindex', '0');
     expect(first).toHaveAttribute('aria-label', 'Open details: Reel 1');
@@ -352,9 +353,9 @@ describe('Reports page: works table', () => {
     const table = screen.getByTestId('works-table');
     // Without a minimum width the global overflow-wrap:anywhere let the table squeeze the column
     // to a few letters ("Pytho / n Webin / ar").
-    expect(within(table).getAllByRole('columnheader')[0].className).toMatch(/min-w-\[200px\]/);
+    expect(within(table).getAllByRole('columnheader')[0].className).toMatch(/min-w-\[180px\]/);
     const [first, second] = within(table).getAllByTestId('work-row');
-    expect(within(first).getAllByRole('cell')[0].className).toMatch(/min-w-\[200px\]/);
+    expect(within(first).getAllByRole('cell')[0].className).toMatch(/min-w-\[180px\]/);
     const topic = within(second).getByTestId('work-topic');
     expect(topic).toHaveTextContent(LONG);
     expect(topic).toHaveAttribute('title', LONG);

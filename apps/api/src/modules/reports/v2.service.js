@@ -10,8 +10,6 @@ import {
   REPORT_STATUS_BUCKETS,
   delayGroupOf,
   groupStepsByRow,
-  isFirstPassApproval,
-  isFirstPassCandidate,
   addDaysKey,
   isDayKey,
   isReportPeriodType,
@@ -24,12 +22,17 @@ import {
   summarize,
   todayKey,
   workTimeline,
+  reworkDetails,
+  reworkCoachingNote,
+  isFirstPassStep,
+  isReviewedStep,
 } from '@mmp/shared';
 import { ContentPiece } from '../calendar/contentPiece.model.js';
 import { CalendarPlan } from '../calendar/plan.model.js';
 import { WorkItem } from '../workItems/model.js';
 import { Submission } from '../submissions/model.js';
 import { Person } from '../people/model.js';
+import { ActivityEvent } from '../activity/model.js';
 import { markAwaitingReview } from '../workItems/reviewState.js';
 import { evaluateSteps } from '../workItems/timeLabels.js';
 import { reviewersFor } from '../../lib/accessResolver.js';
@@ -47,7 +50,9 @@ import { oneRatingPerStep } from '../submissions/ratingsPerStep.js';
 const DAY = 86400000;
 export const DEFAULT_LIMIT = 50;
 export const MAX_LIMIT = 200;
-export const WORK_SORTS = ['publish', 'publish_desc', 'delay'];
+export const WORK_SORTS = ['publish', 'publish_desc', 'delay', 'reworks'];
+/** The works table's rework filter: every work, or only works with a rework in the period. */
+export const REWORK_FILTERS = ['all', 'has'];
 export const DELAY_GROUPS = [...DELAY_REASONS, DELAY_SUMMARY_WAITING, DELAY_SUMMARY_CAUSED, DELAY_SUMMARY_NONE];
 const MAX_SEARCH = 100;
 
@@ -86,7 +91,9 @@ export function parseV2Query(query = {}, now = new Date()) {
   if (search.length > MAX_SEARCH) throw badRequest('q', `q must be at most ${MAX_SEARCH} characters.`);
   const sort = query.sort === undefined || query.sort === '' ? 'publish' : String(query.sort);
   if (!WORK_SORTS.includes(sort)) throw badRequest('sort', `sort must be one of ${WORK_SORTS.join(', ')}.`);
-  return { period, date, calendar, person, page, limit, status, delay, q: search, sort };
+  const rework = query.rework === undefined || query.rework === '' ? 'all' : String(query.rework);
+  if (!REWORK_FILTERS.includes(rework)) throw badRequest('rework', 'rework must be all or has.');
+  return { period, date, calendar, person, page, limit, status, delay, q: search, sort, rework };
 }
 
 const STEP_FIELDS =
@@ -110,7 +117,9 @@ export async function loadEngineInput(pieces, { now = new Date(), access = { mod
     markAwaitingReview(steps),
     evaluateSteps(steps, { now, withElapsed: false }),
     stepIds.length
-      ? Submission.find({ workItemId: { $in: stepIds }, version: { $gt: 0 } }).select('workItemId version status submittedAt reviewedAt reviewedById').lean()
+      ? Submission.find({ workItemId: { $in: stepIds }, version: { $gt: 0 } })
+          .select('workItemId version status submittedAt submittedById reviewedAt reviewedById updatedAt changeRequest')
+          .lean()
       : [],
     planIds.length ? CalendarPlan.find({ _id: { $in: planIds } }).select('submittedAt approvedAt').lean() : [],
   ]);
@@ -123,10 +132,47 @@ export async function loadEngineInput(pieces, { now = new Date(), access = { mod
     if (!latest.has(key) || v.version > latest.get(key).version) latest.set(key, v);
     if (v.status === 'approved' && (!approving.has(key) || v.version > approving.get(key).version)) approving.set(key, v);
   }
-  const reviewerIds = [...new Set([...approving.values()].map((v) => idOf(v.reviewedById)).filter((id) => mongoose.isValidObjectId(id)))];
+  // Rework: every version sent back ("Request changes"). The cause, note and owner at that moment
+  // are saved on the version (changeRequest); decisions saved before that read them from their
+  // activity event (one query for all of them), the owner from who handed the version in.
+  const sentBack = versions.filter((v) => v.status === 'changes_requested');
+  const older = sentBack.filter((v) => !v.changeRequest);
+  const olderEvents = new Map(
+    older.length
+      ? (
+          await ActivityEvent.find({ action: 'submission.revision_requested', entityId: { $in: older.map((v) => v._id) } })
+            .select('entityId metadata')
+            .lean()
+        ).map((e) => [idOf(e.entityId), e.metadata || {}])
+      : []
+  );
+  const ownerAtDecision = (v) => idOf(v.changeRequest?.ownerId) || idOf(v.submittedById) || null;
+  const reviewerIds = [
+    ...new Set(
+      [...[...approving.values()].map((v) => idOf(v.reviewedById)), ...sentBack.flatMap((v) => [idOf(v.reviewedById), ownerAtDecision(v)])].filter((id) =>
+        mongoose.isValidObjectId(id)
+      )
+    ),
+  ];
   const reviewerNames = new Map(
     reviewerIds.length ? (await Person.find({ _id: { $in: reviewerIds } }).select('name').lean()).map((p) => [idOf(p), p.name || '']) : []
   );
+  const roundsByStep = new Map();
+  for (const v of sentBack) {
+    const key = idOf(v.workItemId);
+    const old = olderEvents.get(idOf(v)) || {};
+    const ownerId = ownerAtDecision(v);
+    if (!roundsByStep.has(key)) roundsByStep.set(key, []);
+    roundsByStep.get(key).push({
+      version: v.version,
+      decidedAt: v.reviewedAt || v.updatedAt || null,
+      reviewerName: v.reviewedById ? reviewerNames.get(idOf(v.reviewedById)) || null : null,
+      rootCause: v.changeRequest ? v.changeRequest.rootCause || null : old.rootCause || null,
+      comment: v.changeRequest ? v.changeRequest.comment || null : old.comment || null,
+      ownerId,
+      ownerName: ownerId ? reviewerNames.get(ownerId) || null : null,
+    });
+  }
 
   // Who can decide a step waiting for approval: the reviewers of its calendar (one lookup per calendar).
   const pieceById = new Map(pieces.map((p) => [idOf(p), p]));
@@ -190,6 +236,7 @@ export async function loadEngineInput(pieces, { now = new Date(), access = { mod
       approvedByName: approver ? reviewerNames.get(idOf(approver.reviewedById)) || null : null,
       approverIds: waiting.map((p) => p.id),
       approverNames: waiting.map((p) => p.name),
+      reworkRounds: roundsByStep.get(id) || [],
     };
   });
 
@@ -210,17 +257,56 @@ function periodPieceQuery(period, calendar) {
   return query;
 }
 
+/**
+ * Works published outside the period with a rework decided in it (reworks count by the IST day of
+ * the decision): their pieces join the input, so the rework figures see them; the works table,
+ * cards and charts never do (they keep the works published in the period).
+ */
+async function piecesWithReworkIn(period, calendar, loadedIds) {
+  const from = new Date(keyToStoredDate(period.start).getTime() - DAY);
+  const to = new Date(keyToStoredDate(addDaysKey(period.end, 1)).getTime() + DAY);
+  const decided = await Submission.find({
+    status: 'changes_requested',
+    $or: [{ reviewedAt: { $gte: from, $lt: to } }, { reviewedAt: null, updatedAt: { $gte: from, $lt: to } }],
+  })
+    .select('workItemId')
+    .lean();
+  if (!decided.length) return [];
+  const pieceIds = (await WorkItem.find({ _id: { $in: [...new Set(decided.map((d) => idOf(d.workItemId)))] } }).select('contentPieceId').lean())
+    .map((w) => idOf(w.contentPieceId))
+    .filter((id) => mongoose.isValidObjectId(id) && !loadedIds.has(id));
+  if (!pieceIds.length) return [];
+  const query = { _id: { $in: [...new Set(pieceIds)] }, rowStatus: { $in: [...PLANNED_ROW_STATUSES] } };
+  if (calendar !== 'all') {
+    query.$or = calendar === 'sm' ? [{ calendar: 'sm' }, { calendar: null }, { calendar: { $exists: false } }] : [{ calendar }];
+  }
+  return ContentPiece.find(query).select(PIECE_FIELDS).lean();
+}
+
+/**
+ * Rework rounds as a viewer may read them. The cause shows to report viewers; the reviewer's note
+ * is review text: the round's owner and review.read_all only. Own-scope (self) viewers read cause
+ * and note on their own rounds only.
+ */
+export function scrubRound(round, access) {
+  const own = Boolean(access?.self) && round.ownerId === access.self;
+  if (access?.mode === 'self' && !own) return { ...round, cause: null, causeGroup: null, causeGroupLabel: null, comment: null };
+  if (!own && !access?.reviewText) return { ...round, comment: null };
+  return round;
+}
+
 /** The report for checked filters: everything but the works page; `works` is the whole table list. */
 async function buildReport(q, access, now) {
   const period = periodRange(q.period, q.date);
-  const pieces = await ContentPiece.find(periodPieceQuery(period, q.calendar)).select(PIECE_FIELDS).lean();
+  const inPeriod = await ContentPiece.find(periodPieceQuery(period, q.calendar)).select(PIECE_FIELDS).lean();
+  const pieces = [...inPeriod, ...(await piecesWithReworkIn(period, q.calendar, new Set(inPeriod.map((p) => idOf(p)))))];
   const input = await loadEngineInput(pieces, { now, access });
   const result = summarize(input.rows, input.steps, { period, calendar: q.calendar, person: q.person, now }, input.plans);
   const personName = q.person !== 'all' ? (await Person.findById(q.person).select('name').lean())?.name || null : null;
   const works = tableWorks(result.works, input, { ...q, now });
   const base = {
     period,
-    filters: { period: q.period, date: q.date, calendar: q.calendar, person: q.person, personName, status: q.status, delay: q.delay, q: q.q, sort: q.sort },
+    filters: { period: q.period, date: q.date, calendar: q.calendar, person: q.person, personName, status: q.status, delay: q.delay, q: q.q, sort: q.sort, rework: q.rework },
     people: peopleOf(input, period, q.calendar, access),
     summary: result.summary,
     statusBreakdown: result.statusBreakdown,
@@ -229,7 +315,17 @@ async function buildReport(q, access, now) {
     delayReasons: result.delayReasons,
   };
   // One person only, never for everyone (no per-person comparisons).
-  const extra = q.person !== 'all' ? { quality: await qualityOf(input, period, q.calendar, q.person) } : {};
+  const extra = {};
+  if (q.person !== 'all') {
+    const filters = { period, calendar: q.calendar, person: q.person, now };
+    extra.quality = await qualityOf(input, period, q.calendar, q.person);
+    extra.reworkDetails = reworkDetails(input.rows, input.steps, filters).map((r) => scrubRound(r, access));
+    // The needs-coaching note: leaders (team.profile.view) looking at someone else; never the
+    // person themselves, never "all"; computed on the fly, never stored or sent anywhere.
+    if (access?.mode === 'full' && access.coaching && q.person !== access.self) {
+      extra.coaching = reworkCoachingNote(input.rows, input.steps, filters);
+    }
+  }
   return { base, extra, works, input, period };
 }
 
@@ -252,7 +348,9 @@ export const needsExplaining = (w) => w.bucket === 'completed_late' || w.bucket 
 export async function exportV2(rawQuery, access, { now = new Date(), maxWorks = REPORT_EXPORT_MAX_WORKS } = {}) {
   const { page: _page, limit: _limit, format: _format, ...rest } = rawQuery || {};
   const q = parseV2Query(rest, now);
-  const { base, extra, works, input } = await buildReport(q, access, now);
+  const { base, extra: withCoaching, works, input } = await buildReport(q, access, now);
+  // The needs-coaching note is never in a file (CSV, PDF): it is shown on screen only.
+  const { coaching: _coaching, ...extra } = withCoaching;
   if (works.length > maxWorks) {
     const err = new Error(`This report has ${works.length} works; an export holds at most ${maxWorks}. Narrow the filters (a shorter period, one calendar or a status) and try again.`);
     err.statusCode = 400;
@@ -266,7 +364,8 @@ export async function exportV2(rawQuery, access, { now = new Date(), maxWorks = 
     const row = rowById.get(w.id);
     const plan = row?.planId ? input.plans.get(row.planId) || null : null;
     const detail = workTimeline(row, stepsByRow.get(w.id) || [], plan, now);
-    return { workId: w.id, steps: detail.steps, stuckAt: detail.stuckAt, rootCause: detail.rootCause, plan: plan ? { submittedAt: plan.submittedAt || null, approvedAt: plan.approvedAt || null } : null };
+    const steps = detail.steps.map((st) => ({ ...st, reworkRounds: st.reworkRounds.map((r) => scrubRound(r, access)) }));
+    return { workId: w.id, steps, totalReworks: detail.totalReworks, stuckAt: detail.stuckAt, rootCause: detail.rootCause, plan: plan ? { submittedAt: plan.submittedAt || null, approvedAt: plan.approvedAt || null } : null };
   };
   // The root cause in full (category, note, who) for every work, for the CSV.
   const causes = new Map(
@@ -301,8 +400,10 @@ async function qualityOf(input, period, calendar, person) {
   const scores = [...ratings.values()].map((r) => r.score);
   const avg = ratingAverage(scores);
   const distribution = avg.average === null ? null : [1, 2, 3, 4, 5].map((score) => ({ score, count: scores.filter((n) => n === score).length }));
-  const candidates = own.filter((s) => isFirstPassCandidate(s));
-  const firstPass = candidates.filter((s) => isFirstPassApproval(s, { changesRequested: input.facts?.get(idOf(s))?.changesRequested })).length;
+  // First pass: the rework engine's rule (reports.ts): approved on the first submitted version.
+  const engineOwn = input.steps.filter((s) => included.has(s.rowId) && !s.isSkipped && s.ownerId === person);
+  const candidates = engineOwn.filter(isReviewedStep);
+  const firstPass = candidates.filter(isFirstPassStep).length;
   return {
     ratingsCount: avg.count,
     averageRating: avg.average,
@@ -337,9 +438,10 @@ const delayOf = (w) => Math.max(w.daysLate || 0, w.daysOverdue || 0);
  * as the delay chips, counted over the same steps: every live step, or only the person's own) and a
  * topic search, then sorted. The summary, donut, chips and charts are never narrowed by these.
  */
-function tableWorks(works, input, { status, delay, q, sort, person, now }) {
+function tableWorks(works, input, { status, delay, q, sort, person, now, rework = 'all' }) {
   let list = works;
   if (status !== 'all') list = list.filter((w) => w.bucket === status);
+  if (rework === 'has') list = list.filter((w) => w.reworks > 0);
   if (q) {
     const needle = q.toLowerCase();
     list = list.filter((w) => String(w.topic || '').toLowerCase().includes(needle));
@@ -356,6 +458,7 @@ function tableWorks(works, input, { status, delay, q, sort, person, now }) {
     });
   }
   if (sort === 'publish_desc') list = [...list].reverse();
+  else if (sort === 'reworks') list = [...list].sort((a, b) => b.reworks - a.reworks || String(a.publishDate || '').localeCompare(String(b.publishDate || '')) || a.topic.localeCompare(b.topic));
   else if (sort === 'delay') list = [...list].sort((a, b) => delayOf(b) - delayOf(a) || String(a.publishDate || '').localeCompare(String(b.publishDate || '')) || a.topic.localeCompare(b.topic));
   return list;
 }
@@ -370,5 +473,6 @@ export async function workDetailV2(id, access, { now = new Date() } = {}) {
   const row = input.rows[0];
   const plan = row.planId ? input.plans.get(row.planId) || null : null;
   const detail = workTimeline(row, input.steps, plan, now);
-  return { ...detail, plan: plan ? { submittedAt: plan.submittedAt || null, approvedAt: plan.approvedAt || null } : null };
+  const steps = detail.steps.map((st) => ({ ...st, reworkRounds: st.reworkRounds.map((r) => scrubRound(r, access)) }));
+  return { ...detail, steps, plan: plan ? { submittedAt: plan.submittedAt || null, approvedAt: plan.approvedAt || null } : null };
 }

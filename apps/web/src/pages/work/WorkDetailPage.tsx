@@ -17,8 +17,6 @@ import {
   normalizePriority,
   BLOCKER_REASONS,
   RATING_TAGS,
-  CANONICAL_REVISION_ROOT_CAUSES,
-  type CanonicalRevisionRootCause,
   getAvailableActions,
   calculateIndividualWorkMeasures,
   type WorkType,
@@ -62,6 +60,7 @@ import { EditLiveLinkDialog, canEditLiveLink } from '../../components/EditLiveLi
 import { PausePanel, type PauseInfo } from '../../components/pause/PauseControls';
 import { PipelineStepper, type PipelineStageItem } from '../../components/PipelineStepper';
 import { AssetLinks } from '../../components/AssetLinks';
+import { REWORK_CAUSE_MISSING, ReworkCauseSelect, type ReworkCauseValue } from '../../components/ReworkCauseSelect';
 import { resolveStepBlocker } from '../../lib/blockers';
 import { FromPlanCard, type FromPlan } from './FromPlanCard';
 import { AskForHelpDialog, HelpRequestsCard, useHelpRequests } from '../../components/help/HelpRequests';
@@ -247,7 +246,8 @@ export const WorkDetailPage: React.FC = () => {
   // Revision / Rework Modal
   const [showRevisionModal, setShowRevisionModal] = useState(false);
   const [revisionNotes, setRevisionNotes] = useState('');
-  const [revisionRootCause, setRevisionRootCause] = useState<CanonicalRevisionRootCause>(CANONICAL_REVISION_ROOT_CAUSES[0]);
+  // No cause is chosen for the reviewer: they pick one every time (rework tracking).
+  const [revisionRootCause, setRevisionRootCause] = useState<ReworkCauseValue>('');
 
   // Delete Confirm Modal
   const [showDeleteConfirmModal, setShowDeleteConfirmModal] = useState(false);
@@ -511,6 +511,10 @@ export const WorkDetailPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       const subId = item.latestSubmission?._id || item.latestSubmission?.id;
+      if (subId && !revisionRootCause) {
+        toast.error(REWORK_CAUSE_MISSING);
+        return;
+      }
       if (subId) {
         await apiFetch(`/api/submissions/${subId}/request-revision`, {
           method: 'POST',
@@ -1955,21 +1959,7 @@ export const WorkDetailPage: React.FC = () => {
             </div>
 
             <form onSubmit={handleRevisionSubmit} className="space-y-4">
-              <div>
-                <label htmlFor="wd-field-2" className="block text-[13px] font-medium text-ui-muted mb-1.5">Root Cause *</label>
-                <select
-                  id="wd-field-2"
-                  value={revisionRootCause}
-                  onChange={(e) => setRevisionRootCause(e.target.value as CanonicalRevisionRootCause)}
-                  className="ui-select w-full"
-                >
-                  {CANONICAL_REVISION_ROOT_CAUSES.map((cause) => (
-                    <option key={cause} value={cause}>
-                      {cause}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ReworkCauseSelect id="wd-field-2" value={revisionRootCause} onChange={setRevisionRootCause} />
 
               <div>
                 <label htmlFor="wd-field-3" className="block text-[13px] font-medium text-ui-muted mb-1.5">Feedback & Revisions Needed *</label>
@@ -1994,7 +1984,7 @@ export const WorkDetailPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSubmitting || !revisionNotes.trim()}
+                  disabled={isSubmitting || !revisionNotes.trim() || (Boolean(item?.latestSubmission) && !revisionRootCause)}
                   className="ui-btn ui-btn-primary h-11"
                 >
                   {isSubmitting ? 'Requesting...' : 'Request Rework'}

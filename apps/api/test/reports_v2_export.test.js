@@ -211,7 +211,7 @@ describe(`Reports export API (TZ=${process.env.TZ || 'unset'})`, () => {
       const text = res.body.toString('utf8').slice(1);
       expect(text.endsWith('\r\n')).toBe(true);
       const rows = parseCsv(text);
-      expect(rows[0]).toEqual(['Topic', 'Type', 'Calendar', 'Publish date', 'Status', 'Completed date', 'Days late/overdue', 'Stuck at step', 'Step owner', 'Root cause', 'Delay reason category', 'Delay reason note', 'Caused by']);
+      expect(rows[0]).toEqual(['Topic', 'Type', 'Calendar', 'Publish date', 'Status', 'Completed date', 'Days late/overdue', 'Stuck at step', 'Step owner', 'Root cause', 'Delay reason category', 'Delay reason note', 'Caused by', 'Reworks']);
       const x = (await get('admin', `/api/reports/v2/export?${month()}`)).body.data;
       expect(rows).toHaveLength(x.works.total + 1);
       expect(rows.slice(1).map((r) => r[0])).toEqual(x.works.items.map((w) => (w.topic.startsWith('=') ? `'${w.topic}` : w.topic)));

@@ -1,4 +1,4 @@
-import { normalizeRole, isApprover } from '@mmp/shared';
+import { normalizeRole, isApprover, isCanonicalRevisionRootCause } from '@mmp/shared';
 import { assertDecidesOn, calendarOf } from '../workItems/deciders.js';
 import { Submission, Rating } from './model.js';
 import { MediaItem } from '../media/model.js';
@@ -180,12 +180,35 @@ export async function assertDecisionAllowed({ user, workItem, submissionId = nul
 /** Test hooks (no-op in the app): `beforeClaim` runs after a decision's checks, before its claim. */
 export const reviewDecisionHooks = { beforeClaim: null };
 
-export async function claimSubmission(submission, toStatus, user) {
+/**
+ * Rework tracking: every "Request changes" names its cause, one of the canonical causes.
+ * Checked before any write; 400 ROOT_CAUSE_REQUIRED otherwise.
+ */
+export function assertRootCause(rootCause) {
+  if (!isCanonicalRevisionRootCause(rootCause)) {
+    throw decisionError(400, 'ROOT_CAUSE_REQUIRED', 'Choose the cause of this change request.');
+  }
+  return rootCause;
+}
+
+/**
+ * Claim the version for a decision. `changeRequest` ({ rootCause, comment, ownerId }) is saved on
+ * the version in the same atomic update when changes are requested: the one place a cause lives.
+ */
+export async function claimSubmission(submission, toStatus, user, { changeRequest = null } = {}) {
   if (reviewDecisionHooks.beforeClaim) await reviewDecisionHooks.beforeClaim({ submissionId: String(submission._id), toStatus, user });
   const userId = (user._id || user.id || user.userId)?.toString();
+  const set = { status: toStatus, reviewedById: userId, reviewedAt: new Date() };
+  if (toStatus === 'changes_requested' && changeRequest) {
+    set.changeRequest = {
+      rootCause: changeRequest.rootCause || null,
+      comment: String(changeRequest.comment || '').trim(),
+      ownerId: changeRequest.ownerId || null,
+    };
+  }
   const claimed = await Submission.findOneAndUpdate(
     { _id: submission._id, status: 'submitted' },
-    { $set: { status: toStatus, reviewedById: userId, reviewedAt: new Date() } },
+    { $set: set },
     { new: true }
   );
   if (!claimed) {
@@ -204,7 +227,7 @@ export async function claimSubmission(submission, toStatus, user) {
 export async function releaseSubmission(original) {
   await Submission.updateOne(
     { _id: original._id },
-    { $set: { status: 'submitted', reviewedById: original.reviewedById ?? null, reviewedAt: original.reviewedAt ?? null } }
+    { $set: { status: 'submitted', reviewedById: original.reviewedById ?? null, reviewedAt: original.reviewedAt ?? null, changeRequest: original.changeRequest ?? null } }
   );
 }
 

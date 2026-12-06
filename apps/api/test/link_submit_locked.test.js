@@ -557,7 +557,7 @@ describe('Locked workspaces: link submission, direct Shoot approval, Post link, 
       await Submission.create({ workItemId: c._id, contentPieceId: c.contentPieceId, stageKey: 'Shoot', version: 1, kind: 'video', status: 'submitted', submittedById: people.shooter._id, submittedAt: new Date(), files: [{ url: DRIVE('clip') }] });
       await MediaItem.create({ stageItemId: c._id, uploadedBy: people.shooter._id, kind: 'video', url: DRIVE('clip'), title: 'Lnk reshoot clip', take: 1, order: 0, version: 1, status: 'reshoot_needed' });
       const before = await notesTo('shooter', 'revision_requested');
-      const res = await as('head').post(`/api/work/${c._id}/shoot-review`, { note: 'Reshoot the opening' });
+      const res = await as('head').post(`/api/work/${c._id}/shoot-review`, { note: 'Reshoot the opening', rootCause: 'Technical error' });
       expect(res.status).toBe(200);
       expect(await read(c)).toEqual(expected);
       expect(await notesTo('shooter', 'revision_requested')).toBe(before + 1);

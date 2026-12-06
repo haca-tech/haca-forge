@@ -2,6 +2,7 @@ import React from 'react';
 import { ShieldAlert, Star } from 'lucide-react';
 import { COLLECTING_BASELINE } from '@mmp/shared';
 import { ReportView, type ReportQuality } from '../reports/reportKit';
+import { ReworkCoaching, ReworkDetails } from '../reports/reworkKit';
 
 /**
  * Profile "Report" tab (R4): the same report as /reports with the Person filter fixed to this
@@ -83,6 +84,12 @@ export const ProfileReportTab: React.FC<{ personId: string; canDownload?: boolea
     <ReportView
       fixedPerson={personId}
       extra={(data) => <QualityBlock quality={data.quality} />}
+      reworkExtra={(data) => (
+        <>
+          <ReworkCoaching note={data.coaching} />
+          <ReworkDetails details={data.reworkDetails} />
+        </>
+      )}
       downloads={canDownload ? { printPath: `/team/${encodeURIComponent(personId)}/report` } : undefined}
     />
   </div>

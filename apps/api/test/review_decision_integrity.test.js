@@ -57,8 +57,9 @@ const makeClip = (w, status = 'approved', extra = {}) =>
   MediaItem.create({ stageItemId: w._id, uploadedBy: P.owner._id, kind: 'video', url: 'https://drive.google.com/file/d/c.mp4', title: `${TITLE} clip`, take: 1, order: 0, version: 1, status, ...extra });
 
 const approve = (s, who = 'head', body = { score: 4 }) => call('post', `/api/submissions/${s._id}/approve`, who, body);
-const revise = (s, who = 'head') => call('post', `/api/submissions/${s._id}/request-revision`, who, { comment: 'Please change this' });
-const shoot = (w, who = 'head', body = { score: 4 }) => call('post', `/api/work/${w._id}/shoot-review`, who, body);
+// Rework tracking: every Request changes names its cause.
+const revise = (s, who = 'head') => call('post', `/api/submissions/${s._id}/request-revision`, who, { comment: 'Please change this', rootCause: 'Technical error' });
+const shoot = (w, who = 'head', body = { score: 4 }) => call('post', `/api/work/${w._id}/shoot-review`, who, { rootCause: 'Technical error', ...body });
 const feedback = (w, who = 'head', roundStatus = 'Revision Required') => call('post', `/api/feedback/work-item/${w._id}`, who, { text: 'A review note', roundStatus });
 // Review Studio / Work Detail: request changes on the step's latest version.
 const reviseLatest = async (w, who = 'head') => revise(await Submission.findOne({ workItemId: w._id }).sort({ version: -1 }), who);

@@ -29,6 +29,7 @@ import {
   clipReviewApplies,
   assertReworkStarted,
   isAwaitingDecision,
+  assertRootCause,
 } from './reviewDecision.js';
 import {
   STAGE_PRIMARY_OUTPUT_KIND,
@@ -869,11 +870,15 @@ export async function requestRevision(submissionId, { comment, rootCause }, user
     err.code = 'REVISION_FEEDBACK_REQUIRED';
     throw err;
   }
+  // Rework tracking: every "Request changes" names its cause (400 ROOT_CAUSE_REQUIRED).
+  assertRootCause(rootCause);
 
   const now = new Date();
 
-  // 1. Claim the submission: only one decision can win
-  const decided = await claimSubmission(submission, 'changes_requested', user);
+  // 1. Claim the submission: only one decision can win. Its cause is saved on it in the same update.
+  const decided = await claimSubmission(submission, 'changes_requested', user, {
+    changeRequest: { rootCause, comment: trimmedComment, ownerId: ownerId || null },
+  });
 
   let commentRecord = null;
   try {

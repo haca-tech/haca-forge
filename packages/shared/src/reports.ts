@@ -42,9 +42,27 @@
  * Person       a work is included when the person owns a live step in it; step figures (overdue
  *              steps, late steps, delay reasons) count only that person's steps. Their own
  *              figures, never compared with anyone else.
+ * Rework       1 rework = 1 "Request changes" decision on a step version (a Submission sent back,
+ *              status changes_requested). Each step counts separately; skipped steps never count;
+ *              clip reshoot flags (MediaItem reshoot_needed) are never counted (a Shoot step sent
+ *              back is one decision, one rework). Counted in the period by the IST day of the
+ *              decision, on any work of the calendar (not only the works published in the period);
+ *              attributed to the step's owner at the moment of the decision (with the Person filter,
+ *              only that person's). A work's "reworks" in the table: its reworks decided in the
+ *              period; the summary adds the ones on works published outside the period
+ *              (onOtherWorks), so totalReworks = Σ works' reworks + onOtherWorks.
+ * First pass   a finished review step (not skipped, not Post) approved on its first submitted
+ *              version: no version of it was ever sent back. Over the report's works (the person's
+ *              own steps with the Person filter); the profile quality block uses the same figure.
+ * Rework cause the cause chosen on the decision, in groups: worker side (Technical error, Brand
+ *              guideline deviation), not worker side (Brief unclear, Creative direction unclear,
+ *              Scope change, Approval delay), Other, and Not recorded (older decisions saved
+ *              without a cause; never worker side). Display only: no ranking, no penalties, no
+ *              effect on ratings, workload or anything else.
  */
 import {
   CALENDAR_KEYS,
+  CANONICAL_REVISION_ROOT_CAUSES,
   DELAY_REASONS,
   getCalendarDefinition,
   isFinishedStepStatus,
@@ -240,6 +258,21 @@ export interface ReportStepInput {
   /** While waiting: who can decide (review.decide on the step's calendar). */
   approverIds?: string[] | null;
   approverNames?: string[] | null;
+  /** Rework: every "Request changes" decision on this step's versions (any order). */
+  reworkRounds?: ReworkRoundInput[] | null;
+}
+
+/** One "Request changes" decision on a version of a step, as the API loads it. */
+export interface ReworkRoundInput {
+  version: number;
+  decidedAt: DateLike;
+  reviewerName?: string | null;
+  /** The cause chosen on the decision; null on older decisions saved without one. */
+  rootCause?: string | null;
+  comment?: string | null;
+  /** The step's owner at the moment of the decision. */
+  ownerId?: string | null;
+  ownerName?: string | null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -574,6 +607,8 @@ export interface ReportWork {
   stuck: boolean;
   current: StuckAt | null;
   rootCause: string | null;
+  /** Reworks decided in the period (the person's own with the Person filter); in a work's detail, all of them. */
+  reworks: number;
 }
 
 export interface ReportCounts {
@@ -590,6 +625,7 @@ export interface ReportSummary extends ReportCounts {
   pendingBreakdown: { overdue: number; waitingApproval: number; inProgress: number; notStarted: number };
   lateOverdueNow: { completedLate: number; overdueWorks: number; overdueSteps: number; stepsHandedInLate: number };
   stuck: number;
+  rework: ReworkSummary;
 }
 
 export interface ReportResult {
@@ -669,6 +705,7 @@ export function workOf(row: ReportRowInput, steps: ReportStepInput[], plan: Repo
     stuck: pending && isStuck(row, steps, now),
     current: pending ? stuckAt(steps, now) : null,
     rootCause: chain.root ? chain.root.text : null,
+    reworks: live.reduce((n, s) => n + (s.reworkRounds || []).length, 0),
   };
 }
 
@@ -705,7 +742,9 @@ export function summarize(
     pendingBreakdown: { overdue: 0, waitingApproval: 0, inProgress: 0, notStarted: 0 },
     lateOverdueNow: { completedLate: 0, overdueWorks: 0, overdueSteps: 0, stepsHandedInLate: 0 },
     stuck: 0,
+    rework: reworkSummary(rows, steps, filters),
   };
+  const reworksOfRow = reworksByRow(rows, steps, filters);
   const breakdown = new Map<ReportStatusBucket, number>(REPORT_STATUS_BUCKETS.map((b) => [b, 0]));
   const calendars = filters.calendar && filters.calendar !== "all" ? [filters.calendar] : [...CALENDAR_KEYS];
   const byCalendar = new Map<string, ReportCounts>(calendars.map((c) => [c, emptyCounts()]));
@@ -716,7 +755,7 @@ export function summarize(
   for (const row of included) {
     const rowSteps = stepsByRow.get(row.id) || [];
     const plan = row.planId && plans ? plans.get(String(row.planId)) || null : null;
-    const work = workOf(row, rowSteps, plan, now);
+    const work = { ...workOf(row, rowSteps, plan, now), reworks: reworksOfRow.get(row.id) || 0 };
     works.push(work);
     const bucket = work.bucket;
     addTo(summary, bucket);
@@ -762,6 +801,251 @@ export function summarize(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Rework (display only: no ranking, no penalties, no effect on anything else)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const REWORK_NOT_RECORDED = "Not recorded";
+/**
+ * Every cause a rework can show: the seven canonical causes (CANONICAL_REVISION_ROOT_CAUSES, in
+ * that order; written out because this module loads before index.ts finishes), then "Not recorded".
+ */
+export const REWORK_CAUSES = [
+  "Brief unclear",
+  "Creative direction unclear",
+  "Technical error",
+  "Brand guideline deviation",
+  "Scope change",
+  "Approval delay",
+  "Other",
+  "Not recorded",
+] as const;
+export type ReworkCause = (typeof REWORK_CAUSES)[number];
+
+export const REWORK_CAUSE_GROUPS = ["worker_side", "not_worker_side", "other", "not_recorded"] as const;
+export type ReworkCauseGroup = (typeof REWORK_CAUSE_GROUPS)[number];
+export const REWORK_CAUSE_GROUP_LABELS: Record<ReworkCauseGroup, string> = {
+  worker_side: "Worker side",
+  not_worker_side: "Not worker side",
+  other: "Other",
+  not_recorded: "Not recorded",
+};
+const REWORK_GROUP_OF: Record<ReworkCause, ReworkCauseGroup> = {
+  "Technical error": "worker_side",
+  "Brand guideline deviation": "worker_side",
+  "Brief unclear": "not_worker_side",
+  "Creative direction unclear": "not_worker_side",
+  "Scope change": "not_worker_side",
+  "Approval delay": "not_worker_side",
+  Other: "other",
+  [REWORK_NOT_RECORDED]: "not_recorded",
+};
+/** Older values that saved records may hold, read as their canonical cause. */
+const LEGACY_REWORK_CAUSE: Record<string, ReworkCause> = {
+  "Brief ambiguity": "Brief unclear",
+  "Script change": "Scope change",
+  "Visual defect": "Technical error",
+  "Audio issue": "Technical error",
+  "TL approval delay": "Approval delay",
+};
+/** The cause a rework shows: a canonical cause (older values mapped), else "Not recorded". */
+export function reworkCauseOf(rootCause: unknown): ReworkCause {
+  const v = typeof rootCause === "string" ? rootCause.trim() : "";
+  if ((CANONICAL_REVISION_ROOT_CAUSES as readonly string[]).includes(v)) return v as ReworkCause;
+  return LEGACY_REWORK_CAUSE[v] || REWORK_NOT_RECORDED;
+}
+export const reworkCauseGroupOf = (cause: unknown): ReworkCauseGroup => REWORK_GROUP_OF[reworkCauseOf(cause)];
+export const isWorkerSideCause = (cause: unknown) => reworkCauseGroupOf(cause) === "worker_side";
+
+export interface ReworkRound {
+  /** IST day of the decision. */
+  date: string | null;
+  version: number;
+  reviewerName: string | null;
+  cause: ReworkCause;
+  causeGroup: ReworkCauseGroup;
+  causeGroupLabel: string;
+  comment: string | null;
+  ownerId: string | null;
+  ownerName: string | null;
+}
+
+/** A step's reworks, oldest first. The owner at decision time, else the step's owner. */
+export function stepReworkRounds(s: ReportStepInput): ReworkRound[] {
+  return [...(s?.reworkRounds || [])]
+    .filter(Boolean)
+    .sort((a, b) => (Number(a.version) || 0) - (Number(b.version) || 0))
+    .map((r) => {
+      const cause = reworkCauseOf(r.rootCause);
+      const group = REWORK_GROUP_OF[cause];
+      return {
+        date: dateKeyOf(r.decidedAt),
+        version: Number(r.version) || 0,
+        reviewerName: r.reviewerName || null,
+        cause,
+        causeGroup: group,
+        causeGroupLabel: REWORK_CAUSE_GROUP_LABELS[group],
+        comment: r.comment ? String(r.comment) : null,
+        ownerId: r.ownerId ? String(r.ownerId) : s.ownerId ? String(s.ownerId) : null,
+        ownerName: r.ownerId ? r.ownerName || null : s.ownerName || null,
+      };
+    });
+}
+
+export interface ReworkSummary {
+  /** "Request changes" decisions in the period (the person's own with the Person filter). */
+  totalReworks: number;
+  /** Steps with at least one of those reworks. */
+  stepsSentBack: number;
+  /** Of totalReworks: the ones on works published outside the period (not in the works table). */
+  onOtherWorks: number;
+  /** Finished review steps on the report's works (the person's own): the first-pass base. */
+  reviewedSteps: number;
+  /** Of reviewedSteps: approved on their first submitted version. */
+  firstPassSteps: number;
+  firstPassRate: number | null;
+  byCause: Array<{ cause: ReworkCause; group: ReworkCauseGroup; count: number }>;
+  byCauseGroup: Array<{ group: ReworkCauseGroup; label: string; count: number }>;
+}
+
+/** A finished review step: counted for first pass (Post never is). */
+export const isReviewedStep = (s: ReportStepInput) => Boolean(s) && !s.isSkipped && !isPost(s) && isDone(s);
+/** Approved on its first submitted version: no version was ever sent back. */
+export const isFirstPassStep = (s: ReportStepInput) => isReviewedStep(s) && (s.reworkRounds || []).length === 0;
+
+/** The rows whose reworks count: planned rows of the calendar, whatever their publish date. */
+function reworkRows(rows: ReportRowInput[], filters: ReportFiltersInput): ReportRowInput[] {
+  const calendar = filters.calendar && filters.calendar !== "all" ? filters.calendar : null;
+  return (rows || []).filter((row) => row && isPlannedRow(row) && (!calendar || calendarOfRow(row) === calendar));
+}
+
+/** The reworks counted in a report: decided in the period (IST), the person's own with the filter. */
+export function reworksInPeriod(rows: ReportRowInput[], steps: ReportStepInput[], filters: ReportFiltersInput): Array<{ rowId: string; step: ReportStepInput; round: ReworkRound }> {
+  const person = filters.person && filters.person !== "all" ? String(filters.person) : null;
+  const stepsByRow = groupStepsByRow(steps);
+  const out: Array<{ rowId: string; step: ReportStepInput; round: ReworkRound }> = [];
+  for (const row of reworkRows(rows, filters)) {
+    for (const s of liveSteps(stepsByRow.get(row.id) || [])) {
+      for (const round of stepReworkRounds(s)) {
+        if (!round.date || round.date < filters.period.start || round.date > filters.period.end) continue;
+        if (person && round.ownerId !== person) continue;
+        out.push({ rowId: row.id, step: s, round });
+      }
+    }
+  }
+  return out;
+}
+
+/** Reworks decided in the period, per work. */
+export function reworksByRow(rows: ReportRowInput[], steps: ReportStepInput[], filters: ReportFiltersInput): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const r of reworksInPeriod(rows, steps, filters)) map.set(r.rowId, (map.get(r.rowId) || 0) + 1);
+  return map;
+}
+
+/** The steps counted for first pass: finished review steps on the report's works (the person's own). */
+export function reviewedStepsInReport(rows: ReportRowInput[], steps: ReportStepInput[], filters: ReportFiltersInput): ReportStepInput[] {
+  const person = filters.person && filters.person !== "all" ? String(filters.person) : null;
+  const stepsByRow = groupStepsByRow(steps);
+  const out: ReportStepInput[] = [];
+  for (const row of rowsInReport(rows, stepsByRow, filters)) {
+    for (const s of liveSteps(stepsByRow.get(row.id) || [])) {
+      if (person && String(s.ownerId || "") !== person) continue;
+      if (isReviewedStep(s)) out.push(s);
+    }
+  }
+  return out;
+}
+
+/** The rework card: totals, causes and first pass. Invariants: Σ byCause = Σ byCauseGroup = totalReworks. */
+export function reworkSummary(rows: ReportRowInput[], steps: ReportStepInput[], filters: ReportFiltersInput): ReworkSummary {
+  const counted = reworksInPeriod(rows, steps, filters);
+  const inTable = new Set(rowsInReport(rows, groupStepsByRow(steps), filters).map((r) => r.id));
+  const byCause = new Map<ReworkCause, number>(REWORK_CAUSES.map((c) => [c, 0]));
+  const byGroup = new Map<ReworkCauseGroup, number>(REWORK_CAUSE_GROUPS.map((g) => [g, 0]));
+  for (const { round } of counted) {
+    byCause.set(round.cause, (byCause.get(round.cause) || 0) + 1);
+    byGroup.set(round.causeGroup, (byGroup.get(round.causeGroup) || 0) + 1);
+  }
+  const reviewed = reviewedStepsInReport(rows, steps, filters);
+  const firstPass = reviewed.filter(isFirstPassStep).length;
+  return {
+    totalReworks: counted.length,
+    stepsSentBack: new Set(counted.map((c) => c.step.id)).size,
+    onOtherWorks: counted.filter((c) => !inTable.has(c.rowId)).length,
+    reviewedSteps: reviewed.length,
+    firstPassSteps: firstPass,
+    firstPassRate: reviewed.length ? Math.round((firstPass / reviewed.length) * 100) : null,
+    byCause: REWORK_CAUSES.map((cause) => ({ cause, group: REWORK_GROUP_OF[cause], count: byCause.get(cause) || 0 })),
+    byCauseGroup: REWORK_CAUSE_GROUPS.map((group) => ({ group, label: REWORK_CAUSE_GROUP_LABELS[group], count: byGroup.get(group) || 0 })),
+  };
+}
+
+export interface ReworkDetail extends ReworkRound {
+  workId: string;
+  topic: string;
+  publishDate: string | null;
+  stepId: string;
+  stageKey: string;
+}
+
+/** One person's reworks in the period, newest first (the profile's "View details"). */
+export function reworkDetails(rows: ReportRowInput[], steps: ReportStepInput[], filters: ReportFiltersInput): ReworkDetail[] {
+  const rowById = new Map((rows || []).map((r) => [r.id, r]));
+  return reworksInPeriod(rows, steps, filters)
+    .map(({ rowId, step, round }) => ({
+      ...round,
+      workId: rowId,
+      topic: rowById.get(rowId)?.topic || "",
+      publishDate: dateKeyOf(rowById.get(rowId)?.postingDate),
+      stepId: step.id,
+      stageKey: step.stageKey,
+    }))
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || a.topic.localeCompare(b.topic) || a.stepId.localeCompare(b.stepId) || b.version - a.version);
+}
+
+export const REWORK_COACHING_MIN_STEPS = 4;
+export const REWORK_COACHING_FIRST_PASS_BELOW = 50;
+
+export interface ReworkCoachingNote {
+  text: string;
+  /** N: reviewed steps with a worker-side rework by this person. */
+  workerSideSteps: number;
+  /** M: the person's reviewed steps. */
+  reviewedSteps: number;
+  byCause: Array<{ cause: ReworkCause; count: number }>;
+}
+
+/**
+ * The needs-coaching note, for one person (never "all"): at least 4 reviewed steps, and fewer than
+ * half of them passed without a worker-side rework (worker-side causes only; every other cause and
+ * "Not recorded" never count). The API shows it to leaders only, never to the person; nothing is
+ * stored or sent.
+ */
+export function reworkCoachingNote(rows: ReportRowInput[], steps: ReportStepInput[], filters: ReportFiltersInput): ReworkCoachingNote | null {
+  const person = filters.person && filters.person !== "all" ? String(filters.person) : null;
+  if (!person) return null;
+  const reviewed = reviewedStepsInReport(rows, steps, filters);
+  if (reviewed.length < REWORK_COACHING_MIN_STEPS) return null;
+  const counts = new Map<ReworkCause, number>();
+  let workerSideSteps = 0;
+  for (const s of reviewed) {
+    const own = stepReworkRounds(s).filter((r) => r.ownerId === person && r.causeGroup === "worker_side");
+    if (own.length) workerSideSteps += 1;
+    for (const r of own) counts.set(r.cause, (counts.get(r.cause) || 0) + 1);
+  }
+  const passRate = ((reviewed.length - workerSideSteps) / reviewed.length) * 100;
+  if (!(passRate < REWORK_COACHING_FIRST_PASS_BELOW)) return null;
+  const byCause = REWORK_CAUSES.filter((c) => (counts.get(c) || 0) > 0).map((cause) => ({ cause, count: counts.get(cause) || 0 }));
+  const parts = byCause.map((c) => `${c.cause} ×${c.count}`).join(", ");
+  return {
+    text: `Worth a coaching conversation: ${workerSideSteps} of ${reviewed.length} steps needed rework for worker-side reasons (${parts}).`,
+    workerSideSteps,
+    reviewedSteps: reviewed.length,
+    byCause,
+  };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // Work detail
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -791,6 +1075,9 @@ export interface ReportTimelineStep {
   causedBy: string | null;
   blocker: { reason: string | null; since: string | null } | null;
   pause: { reason: string | null; since: string | null } | null;
+  /** Rework: each "Request changes" decision on this step, oldest first (skipped steps: none). */
+  reworks: number;
+  reworkRounds: ReworkRound[];
 }
 
 export interface ReportWorkDetail {
@@ -798,6 +1085,8 @@ export interface ReportWorkDetail {
   steps: ReportTimelineStep[];
   stuckAt: StuckAt | null;
   rootCause: RootCause | null;
+  /** Every rework on the work's live steps, whenever decided. */
+  totalReworks: number;
 }
 
 /** The full step timeline of one work (skipped steps listed, never counted). */
@@ -838,6 +1127,8 @@ export function workTimeline(row: ReportRowInput, steps: ReportStepInput[], plan
       causedBy: chain.causedBy[s.id] ? `Caused by ${chain.causedBy[s.id].text}` : null,
       blocker: s.blockedSince || s.status === "Blocked" ? { reason: s.blockerReason || null, since: dateKeyOf(s.blockedSince) } : null,
       pause: s.pauseState === "paused" ? { reason: s.pauseReason || null, since: dateKeyOf(s.pausedSince) } : null,
+      reworks: s.isSkipped ? 0 : (s.reworkRounds || []).length,
+      reworkRounds: s.isSkipped ? [] : stepReworkRounds(s),
     };
   });
   return {
@@ -845,6 +1136,7 @@ export function workTimeline(row: ReportRowInput, steps: ReportStepInput[], plan
     steps: list,
     stuckAt: stuckAt(steps, now),
     rootCause: chain.root,
+    totalReworks: list.reduce((n, st) => n + st.reworks, 0),
   };
 }
 

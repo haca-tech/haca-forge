@@ -289,6 +289,7 @@ describe('INDIVIDUAL TRACKING AND TIMING SUITE', () => {
         .set('Authorization', `Bearer ${headToken}`)
         .send({
           comment: 'Please punch up the pacing on the hook',
+          rootCause: 'Technical error',
         });
 
       expect(revRes.status).toBe(200);

@@ -90,7 +90,7 @@ describe('Phase E3: fixed rules', () => {
   describe('2. No ranking or comparison anywhere', () => {
     it('no aggregate endpoint ranks people or sets one person\'s score beside another\'s', async () => {
       // D4: the old /api/dashboard routes are gone; Dashboard v2, every list behind it and the caller's own day are walked instead.
-      const urls = ['/api/dashboard/v2', ...['due_today', 'overdue_now', 'waiting_approval', 'blocked_or_paused', 'posting_today'].map((k) => `/api/dashboard/v2/list?key=${k}`), '/api/dashboard/v2/me', '/api/reports/v2', '/api/workload', '/api/team', `/api/team/${P.worker._id}/kpis`, '/api/review-hub'];
+      const urls = ['/api/dashboard/v2', ...['due_today', 'overdue_now', 'waiting_approval', 'blocked_or_paused', 'posting_today'].map((k) => `/api/dashboard/v2/list?key=${k}`), '/api/dashboard/v2/me', '/api/reports/v2', '/api/reports/v2?sort=reworks', '/api/reports/v2?rework=has', `/api/reports/v2?person=${P.worker._id}`, '/api/workload', '/api/team', `/api/team/${P.worker._id}/kpis`, '/api/review-hub'];
       const BAD_KEY = /^(rank|ranking|rankings|leaderboard|percentile|position|topPerformers?|bottomPerformers?|vsTeam|teamAverage|comparedTo)$/i;
       const badKeys = [];
       const walk = (v, where) => {
