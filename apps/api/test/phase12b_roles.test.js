@@ -231,7 +231,7 @@ describe('Phase 12b: the role model (8 roles with the Viewer)', () => {
     it('they see review text (revision notes and rating feedback) but cannot decide', async () => {
       const w = await step('editor');
       const v = await version(w);
-      expect((await as('creativeLead').post(`/api/submissions/${v._id}/request-revision`, { comment: 'Trim the intro please' })).status).toBe(200);
+      expect((await as('creativeLead').post(`/api/submissions/${v._id}/request-revision`, { comment: 'Trim the intro please', rootCause: 'Technical error' })).status).toBe(200);
       for (const who of ['creativeHead', 'productionHead']) {
         const res = await as(who).get(`/api/work/${w._id}`);
         expect(res.body.data.latestFeedback.text).toBe('Trim the intro please');
@@ -256,7 +256,7 @@ describe('Phase 12b: the role model (8 roles with the Viewer)', () => {
         const a = await as(lead).post(`/api/submissions/${ownV._id}/approve`, { score: 5 });
         expect(a.status).toBe(403);
         expect(a.body.error.code).toBe('FORBIDDEN_SELF_APPROVAL');
-        const r = await as(lead).post(`/api/submissions/${ownV._id}/request-revision`, { comment: 'self' });
+        const r = await as(lead).post(`/api/submissions/${ownV._id}/request-revision`, { comment: 'self', rootCause: 'Technical error' });
         expect(r.status).toBe(403);
         const other = await step('editor', cal);
         const otherV = await version(other);

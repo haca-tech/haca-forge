@@ -99,7 +99,7 @@ describe('Forced interleaving: the request that read first and wrote last loses'
     reviewDecisionHooks.beforeClaim = p.hook;
     const first = request(app).post(`/api/submissions/${sub._id}/approve`).set(as('cl')).send({ score: 4, feedback: 'Clean work.', tags: [] }).then((r) => r);
     await p.paused; // cl has passed every check and is about to claim
-    const second = await request(app).post(`/api/submissions/${sub._id}/request-revision`).set(as('cl2')).send({ comment: 'Tighten the cut.' });
+    const second = await request(app).post(`/api/submissions/${sub._id}/request-revision`).set(as('cl2')).send({ comment: 'Tighten the cut.', rootCause: 'Technical error' });
     expect(second.status).toBe(200);
     p.release();
     const res = await first;

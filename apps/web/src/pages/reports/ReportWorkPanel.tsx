@@ -6,6 +6,7 @@ import { apiFetch } from '../../lib/api';
 import { useAccess } from '../../lib/access';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import { statusClass, statusTone, type StatusTone } from '../../lib/statusTone';
+import { StepRework } from './reworkKit';
 
 /**
  * Work detail panel (R3): where a work is stuck, why, who, and the root cause, from
@@ -174,6 +175,7 @@ export function TimelineStep({ step, last }: { step: ReportTimelineStep; last: b
                 {step.pause.reason ? `: ${step.pause.reason}` : ''}
               </p>
             )}
+            <StepRework reworks={step.reworks || 0} rounds={step.reworkRounds || []} />
           </>
         )}
       </div>
@@ -264,6 +266,9 @@ export const ReportWorkPanel: React.FC<{ workId: string; onClose: () => void }> 
 
         <p className="text-[15px] font-semibold text-ui-ink break-words" data-testid="panel-statusline">
           {statusLine(data)}
+        </p>
+        <p className="text-sm text-ui-text" data-testid="panel-total-reworks">
+          Total reworks <span className="font-semibold text-ui-ink">{data.totalReworks ?? 0}</span>
         </p>
 
         {root && (

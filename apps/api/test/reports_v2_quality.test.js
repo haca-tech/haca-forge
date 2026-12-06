@@ -8,7 +8,7 @@ import jwt from 'jsonwebtoken';
 import { app } from '../src/server.js';
 import { env } from '../src/config/env.js';
 import { WorkItem } from '../src/modules/workItems/model.js';
-import { Rating } from '../src/modules/submissions/model.js';
+import { Rating, Submission } from '../src/modules/submissions/model.js';
 import { seedReportScenario, D, key } from './helpers/reportScenario.js';
 
 const tokenFor = (u) => jwt.sign({ userId: String(u._id), role: u.role }, env.JWT_SECRET, { expiresIn: '1h' });
@@ -42,7 +42,8 @@ describe(`Reports API: person-only quality block (TZ=${process.env.TZ || 'unset'
     const res = await get('admin', month());
     expect(res.status).toBe(200);
     expect(res.body.data).not.toHaveProperty('quality');
-    expect(JSON.stringify(res.body.data)).not.toMatch(/firstPassRate|averageRating/);
+    // The rework card's first pass for everyone is one team figure, never one per person.
+    expect(JSON.stringify(res.body.data)).not.toMatch(/averageRating|firstPassCount|reworkDetails|coaching/);
   });
 
   it('one person, fewer than 3 ratings: count only, no average and no distribution; first pass over finished review steps', async () => {
@@ -56,7 +57,15 @@ describe(`Reports API: person-only quality block (TZ=${process.env.TZ || 'unset'
 
   it('3 or more ratings: the average and the distribution; changes requested breaks first pass', async () => {
     await rate('R11-late-plan.Script', 3);
-    await WorkItem.collection.updateOne({ _id: S.steps['R10-other-content.Content']._id }, { $set: { revisions: 1 } });
+    // Rework release: first pass is the rework engine's rule, one source: a version sent back.
+    // Version 1 was sent back, version 2 approved (the legacy revisions counter alone no longer decides).
+    const step = S.steps['R10-other-content.Content'];
+    await Submission.collection.updateOne({ workItemId: step._id, version: 1 }, { $set: { version: 2 } });
+    await Submission.collection.insertOne({
+      workItemId: step._id, contentPieceId: step.contentPieceId, stageKey: 'Content', version: 1, kind: 'link', status: 'changes_requested',
+      submittedById: step.ownerId, submittedAt: new Date(), reviewedById: S.P.lead._id, reviewedAt: new Date(), versionToken: `rq-${step._id}`,
+      changeRequest: { rootCause: 'Technical error', comment: 'Fix the typo', ownerId: step.ownerId },
+    });
     const q = (await get('admin', month(`&person=${S.P.writer._id}`))).body.data.quality;
     expect(q.ratingsCount).toBe(3);
     expect(q.averageRating).toBe(4);

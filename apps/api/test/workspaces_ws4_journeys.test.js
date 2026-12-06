@@ -461,6 +461,7 @@ describe('Workspaces WS4: End-to-End Journeys Suite (Journeys A through G)', () 
         .set('Authorization', `Bearer ${headToken}`)
         .send({
           comment: 'Please adjust lower third timing at second 4.',
+          rootCause: 'Technical error',
         });
 
       expect(revRes.status).toBe(200);

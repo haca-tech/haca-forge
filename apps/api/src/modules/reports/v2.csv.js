@@ -19,6 +19,7 @@ export const CSV_COLUMNS = [
   'Delay reason category',
   'Delay reason note',
   'Caused by',
+  'Reworks',
 ];
 
 export const BOM = '\uFEFF';
@@ -68,6 +69,7 @@ export function reportCsv(data) {
         cause?.delayReason?.category || '',
         cause?.delayReason?.note || '',
         causedByText(cause),
+        String(w.reworks || 0),
       ]
         .map(csvCell)
         .join(','),

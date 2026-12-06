@@ -366,3 +366,59 @@ describe("one person's downloads need team.profile.report", () => {
     expect(await screen.findByTestId('print-not-available')).toHaveTextContent('Not available');
   });
 });
+
+// Rework tracking: the Reworks column, the rework section, and one person's rework list.
+const REWORK = {
+  totalReworks: 3, stepsSentBack: 2, onOtherWorks: 1, reviewedSteps: 4, firstPassSteps: 2, firstPassRate: 50,
+  byCause: [
+    { cause: 'Brief unclear', group: 'not_worker_side', count: 1 }, { cause: 'Creative direction unclear', group: 'not_worker_side', count: 0 },
+    { cause: 'Technical error', group: 'worker_side', count: 2 }, { cause: 'Brand guideline deviation', group: 'worker_side', count: 0 },
+    { cause: 'Scope change', group: 'not_worker_side', count: 0 }, { cause: 'Approval delay', group: 'not_worker_side', count: 0 },
+    { cause: 'Other', group: 'other', count: 0 }, { cause: 'Not recorded', group: 'not_recorded', count: 0 },
+  ],
+  byCauseGroup: [
+    { group: 'worker_side', label: 'Worker side', count: 2 }, { group: 'not_worker_side', label: 'Not worker side', count: 1 },
+    { group: 'other', label: 'Other', count: 0 }, { group: 'not_recorded', label: 'Not recorded', count: 0 },
+  ],
+};
+describe('Print view: rework', () => {
+  it('the Reworks column and the rework section', async () => {
+    respond = async () => {
+      const base = exported({ summary: { ...exported().summary, rework: REWORK } });
+      base.works.items[0] = { ...base.works.items[0], reworks: 2 } as never;
+      return { data: base };
+    };
+    openPrint('/reports/print?period=week&date=2026-12-02&calendar=sm&autoprint=0');
+    await screen.findByTestId('report-print-view');
+    const table = screen.getByTestId('print-works-table');
+    expect(within(table).getAllByRole('columnheader').map((h) => h.textContent)).toContain('Reworks');
+    expect(within(table).getAllByTestId('print-work-reworks')[0]).toHaveTextContent('2');
+    const section = screen.getByTestId('print-rework');
+    expect(within(section).getByTestId('rework-total')).toHaveTextContent('3');
+    expect(within(section).getByTestId('rework-firstpass')).toHaveTextContent('50% (2 of 4 reviewed steps)');
+    expect(within(section).getByTestId('rework-group-worker_side')).toHaveTextContent('Worker side2');
+    expect(within(section).getByTestId('rework-other-works')).toHaveTextContent('1 on works published in another period');
+    // Everyone: no per-person list.
+    expect(screen.queryByTestId('print-rework-details')).toBeNull();
+  });
+
+  it('one person: each rework in the period, with work, cause and group', async () => {
+    respond = async () => ({
+      data: exported({
+        filters: { ...exported().filters, person: 'p-asha', personName: 'Asha Pillai' },
+        summary: { ...exported().summary, rework: REWORK },
+        reworkDetails: [
+          { workId: 'w1', topic: 'Reel 1', publishDate: '2026-12-02', stepId: 's1', stageKey: 'Script', date: '2026-12-01', version: 1, reviewerName: 'Leela', cause: 'Technical error', causeGroup: 'worker_side', causeGroupLabel: 'Worker side', comment: 'Typo', ownerId: 'p-asha', ownerName: 'Asha' },
+        ],
+      }),
+    });
+    openPrint('/team/p-asha/report?period=week&date=2026-12-02&calendar=sm&autoprint=0');
+    await screen.findByTestId('report-print-view');
+    const list = screen.getByTestId('print-rework-details');
+    expect(within(list).getByTestId('rework-round-work')).toHaveTextContent('Reel 1 · Script');
+    expect(within(list).getByTestId('rework-round-cause')).toHaveTextContent('Technical error');
+    expect(within(list).getByTestId('rework-group-chip')).toHaveTextContent('Worker side');
+    expect(list).toHaveTextContent('Sent back by Leela');
+    expect(screen.queryByTestId('rework-coaching')).toBeNull();
+  });
+});

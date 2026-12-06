@@ -7,6 +7,7 @@ import {
   STAGE_KEYS,
   RATING_TAGS,
   COMMENT_ANCHOR_TYPES,
+  REVISION_ROOT_CAUSES,
 } from '@mmp/shared';
 
 // ==========================================
@@ -117,6 +118,20 @@ const submissionSchema = new mongoose.Schema(
     },
     reviewedAt: {
       type: Date,
+      default: null,
+    },
+    // Rework tracking: the one record of a "Request changes" decision on this version, saved in the
+    // same atomic claim: its cause (required since the rework release), the reviewer's note and who
+    // owned the step at that moment. Older decisions have none (reports show "Not recorded").
+    changeRequest: {
+      type: new mongoose.Schema(
+        {
+          rootCause: { type: String, enum: [...REVISION_ROOT_CAUSES, null], default: null },
+          comment: { type: String, default: '' },
+          ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'Person', default: null },
+        },
+        { _id: false }
+      ),
       default: null,
     },
     versionToken: {

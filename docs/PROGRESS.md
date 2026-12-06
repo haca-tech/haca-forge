@@ -5212,3 +5212,42 @@ One run on the final code (HEAD `5388890`, both H4 commits; working tree clean f
 - **H2** (`57ee331`, `2d5670d`): the new `/feedback` page: TO DO / TO FOLLOW pills, one card per item with its one action, inline pause and flag decisions, plan requests in Calendar approvals; the old page parked at `/feedback/legacy`.
 - **H3** (`5729460`, `ecf4922`): plan review mode in the grid and the Plans tab, `GET /api/calendar-plans/:id/review`, approver notices open it.
 - **H4**: menu badge from `/v2/counts` with live refresh, notice links per kind, Review Studio in the hub's order, toolbar on one line from 1280 px, the old hub page and its two list routes removed.
+## Rework tracking (2026-12-06)
+Leaders can see how many reworks each step, work and person had in a week, month or year, with causes, to coach fairly. Display only: no ranking, no per-person comparison, no penalties, no effect on ratings, workload or anything else. Definitions in `packages/shared/src/reports.ts` (one place); full rules in `docs/CURRENT_STATE.md` section 3i (Rework).
+
+**Before (Step 1 findings).**
+- **Where causes were stored:** only in the activity log, as the `submission.revision_requested` event's `metadata.rootCause` (`submissions/service.js` `requestRevision`). The cause was optional (`submissionReviewRevisionSchema`), and the web pre-picked "Brief unclear". It was not stored on the Submission or its comment.
+- **Shoot send-backs** (`media/service.js` `finishShootStepReview`) had no cause at all.
+- **Revision counts:** `WorkItem.revisions` also counts reviewer moves on `/transition` that create no Submission; first pass mixed three signals.
+- **Past decisions without a cause:** production was not checked (off limits). The local dev database had 1 send-back, and it had a cause; the test database had 1, with no event.
+
+**Now.**
+- **Required cause:** every "Request changes" (`POST /api/submissions/:id/request-revision`, and `POST /api/work/:id/shoot-review` when clips are flagged) needs one of the 7 canonical causes; without one it answers 400 `ROOT_CAUSE_REQUIRED` before any write. The retired Feedback route still answers 410.
+- **Stored decision:** `{ rootCause, comment, ownerId }` is saved on the version as `Submission.changeRequest`, in the same atomic claim (restored if the decision is undone). Round-4 classification is unchanged.
+- **Cause select:** the select in Review Studio, Work Detail and the Shoot review starts empty and is grouped (Worker side, Not worker side, Other); Send stays off until a cause is chosen.
+- **Engine:** reworks per step (rounds: date, version, reviewer, cause, cause group, comment), per work and in `summary.rework` (`totalReworks`, `stepsSentBack`, `onOtherWorks`, first pass, `byCause`, `byCauseGroup`).
+  - Counted by the IST day of the decision, attributed to the owner at decision time.
+  - Older decisions read their cause from the activity event (old values mapped), else show "Not recorded".
+  - Clip reshoot flags are never counted.
+  - The profile quality block's first pass now uses the same rule: approved on the first version.
+- **API:** `works[].reworks`, `rework=has`, `sort=reworks`; with one person, `reworkDetails` (and the needs-coaching note for `team.profile.view` viewers on someone else: 4+ reviewed steps and under 50% first pass on worker-side causes; never the person, never `all`, never exported, nothing stored or sent); on a work, `reworkRounds` and `totalReworks`; a Reworks CSV column.
+- **Privacy:** causes are shown to report viewers. Reviewer notes go only to the round's owner and `review.read_all`. Own-scope viewers see only their own rounds.
+- **UI:**
+  - The rework card on /reports and the profile Report tab.
+  - A sortable Reworks column and a "Has rework" filter.
+  - The work panel shows "Total reworks N" and, per step, "Rework N rounds" (expandable).
+  - The profile shows "View details" and the coaching note.
+  - The print view has a Reworks column and a rework section.
+  - The works table fits at 1440 px with the new column.
+- **Tests:**
+  - `apps/api/test/rework_tracking.test.js` (24; in the date run and the 60-day clock run): 400 on every route, the stored cause, counts (reassigned step, IST edges, Not recorded, skipped, reshoots), invariants for week, month and year × calendar × person, privacy, the coaching note, the CSV and no ranking.
+  - `apps/web/src/__tests__/ReworkTracking.test.tsx` (13).
+  - The print-view and no-ranking walks were extended.
+  - Existing callers now send a cause.
+
+One run on the final code (HEAD `7c7cfac`; working tree clean from start to end of the run; this entry is the only edit after it):
+- shared build, typecheck and web build pass;
+- web **857/857** (96 files);
+- API **2290/2290** (145 files);
+- date tests (`npm run test:dates`, 12 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **247/247** each;
+- `reports_engine_shared`, `dashboard_v2`, `h1_review_hub_v2` and `rework_tracking` under `CLOCK_SHIFT_DAYS=60` (both TZ): **129/129** each.

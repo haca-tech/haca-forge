@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Star, CheckCircle, AlertTriangle, MessageSquare } from 'lucide-react';
-import { CANONICAL_REVISION_ROOT_CAUSES, type CanonicalRevisionRootCause } from '@mmp/shared';
+import { type CanonicalRevisionRootCause } from '@mmp/shared';
+import { REWORK_CAUSE_MISSING, ReworkCauseSelect, type ReworkCauseValue } from '../../../components/ReworkCauseSelect';
 
 export const QUALITY_TAGS = [
   'Sharp Hook',
@@ -45,7 +46,8 @@ export const DecisionBar: React.FC<DecisionBarProps> = ({
   const [feedback, setFeedback] = useState('');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [shareToTeamChat, setShareToTeamChat] = useState<boolean>(false);
-  const [rootCause, setRootCause] = useState<RootCause>(CANONICAL_REVISION_ROOT_CAUSES[0]);
+  // No cause is chosen for the reviewer: they pick one every time (rework tracking).
+  const [rootCause, setRootCause] = useState<ReworkCauseValue>('');
   const [activeMode, setActiveMode] = useState<'idle' | 'approve' | 'revision'>('idle');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -120,6 +122,10 @@ export const DecisionBar: React.FC<DecisionBarProps> = ({
   const handleRevisionSubmit = async () => {
     if (!hasComments && !feedback.trim()) {
       setErrorMsg('At least one anchored comment or a written revision note is required.');
+      return;
+    }
+    if (!rootCause) {
+      setErrorMsg(REWORK_CAUSE_MISSING);
       return;
     }
     setErrorMsg(null);
@@ -256,21 +262,7 @@ export const DecisionBar: React.FC<DecisionBarProps> = ({
 
           {activeMode === 'revision' && (
             <div className="space-y-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <label htmlFor="decision-root-cause" className="text-xs text-ui-text font-medium">Root Cause (Required):</label>
-                <select
-                  id="decision-root-cause"
-                  value={rootCause}
-                  onChange={(e) => setRootCause(e.target.value as RootCause)}
-                  className="ui-select"
-                >
-                  {CANONICAL_REVISION_ROOT_CAUSES.map((rc) => (
-                    <option key={rc} value={rc}>
-                      {rc}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              <ReworkCauseSelect id="decision-root-cause" value={rootCause} onChange={setRootCause} />
 
               <div>
                 <textarea
@@ -297,7 +289,7 @@ export const DecisionBar: React.FC<DecisionBarProps> = ({
                 </span>
                 <button
                   type="button"
-                  disabled={isSubmitting || (!hasComments && !feedback.trim())}
+                  disabled={isSubmitting || !rootCause || (!hasComments && !feedback.trim())}
                   onClick={handleRevisionSubmit}
                   className="ui-btn ui-btn-primary h-11 gap-1.5"
                 >

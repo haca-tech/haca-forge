@@ -79,16 +79,18 @@ describe('Review Studio Components & Decision Rules', () => {
       const submitRevBtn = screen.getByRole('button', { name: /send revision request/i });
       expect(submitRevBtn).toBeDisabled();
 
-      // Typing a note enables it
+      // Typing a note and choosing a cause enables it (no cause is chosen for the reviewer)
       const textarea = screen.getByPlaceholderText(/describe required changes/i);
       fireEvent.change(textarea, { target: { value: 'Fix the color grading in the intro' } });
+      expect(submitRevBtn).toBeDisabled();
+      fireEvent.change(screen.getByLabelText(/^cause/i), { target: { value: 'Technical error' } });
 
       expect(submitRevBtn).not.toBeDisabled();
       fireEvent.click(submitRevBtn);
 
       expect(onRequestRevision).toHaveBeenCalledWith({
         note: 'Fix the color grading in the intro',
-        rootCause: 'Brief unclear',
+        rootCause: 'Technical error',
       });
     });
 
@@ -110,8 +112,10 @@ describe('Review Studio Components & Decision Rules', () => {
       const openRevBtn = screen.getByRole('button', { name: /request revision/i });
       fireEvent.click(openRevBtn);
 
-      // Submit Revision should already be enabled because hasComments is true
+      // With anchored comments only the cause is still needed
       const submitRevBtn = screen.getByRole('button', { name: /send revision request/i });
+      expect(submitRevBtn).toBeDisabled();
+      fireEvent.change(screen.getByLabelText(/^cause/i), { target: { value: 'Brief unclear' } });
       expect(submitRevBtn).not.toBeDisabled();
 
       fireEvent.click(submitRevBtn);

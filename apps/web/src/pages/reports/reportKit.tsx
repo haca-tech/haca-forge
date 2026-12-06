@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Area, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { ChevronLeft, ChevronRight, Download, Printer, Search, X } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronsUpDown, Download, Printer, Search, X } from 'lucide-react';
 import {
   CALENDAR_LIST,
   REPORT_STATUS_BUCKETS,
@@ -21,6 +21,8 @@ import { statusClass } from '../../lib/statusTone';
 import { useMediaQuery } from '../calendar/plan-grid/useMediaQuery';
 import { CHART_AXIS, CHART_COLORS } from './chartTheme';
 import { BUCKET_TONE, ReportWorkPanel } from './ReportWorkPanel';
+import { ReworkCard } from './reworkKit';
+import type { ReworkCoachingNote, ReworkDetail } from '@mmp/shared';
 
 export { BUCKET_TONE };
 
@@ -41,12 +43,13 @@ const SORTS = [
   { id: 'publish', label: 'Publish date (earliest first)' },
   { id: 'publish_desc', label: 'Publish date (latest first)' },
   { id: 'delay', label: 'Most days late or overdue' },
+  { id: 'reworks', label: 'Most reworks first' },
 ] as const;
 export const PAGE_SIZE = 50;
 
 export interface ReportV2Data {
   period: ReportPeriod;
-  filters: { period: PeriodType; date: string; calendar: string; person: string; personName: string | null; status: string; delay: string; q: string; sort: string };
+  filters: { period: PeriodType; date: string; calendar: string; person: string; personName: string | null; status: string; delay: string; q: string; sort: string; rework?: string };
   people: { id: string; name: string }[];
   summary: ReportResult['summary'];
   statusBreakdown: ReportResult['statusBreakdown'];
@@ -56,6 +59,10 @@ export interface ReportV2Data {
   works: { items: ReportWork[]; total: number; page: number; limit: number };
   /** One person only (R4). */
   quality?: ReportQuality | null;
+  /** One person only: their reworks in the period (the profile's "View details"). */
+  reworkDetails?: ReworkDetail[];
+  /** Leaders only, someone else's report: the needs-coaching note (null when it does not apply). */
+  coaching?: ReworkCoachingNote | null;
 }
 
 export interface ReportV2Filters {
@@ -67,6 +74,8 @@ export interface ReportV2Filters {
   delay: string;
   q: string;
   sort: string;
+  /** 'has': only works with a rework in the period. */
+  rework: string;
   page: number;
 }
 
@@ -87,6 +96,7 @@ export function readReportV2Filters(params: URLSearchParams, now: Date = new Dat
     delay: params.get('delay') || 'all',
     q: params.get('q') || '',
     sort: SORTS.some((s) => s.id === sort) ? (sort as string) : 'publish',
+    rework: params.get('rework') === 'has' ? 'has' : 'all',
     page: Number.isInteger(page) && page > 0 ? page : 1,
   };
 }
@@ -100,6 +110,7 @@ export function reportExportQuery(f: ReportV2Filters, { withPerson = true }: { w
   if (f.delay !== 'all') q.set('delay', f.delay);
   if (f.q) q.set('q', f.q);
   if (f.sort !== 'publish') q.set('sort', f.sort);
+  if (f.rework === 'has') q.set('rework', 'has');
   return q.toString();
 }
 
@@ -111,6 +122,7 @@ export function reportV2Query(f: ReportV2Filters): string {
   if (f.delay !== 'all') q.set('delay', f.delay);
   if (f.q) q.set('q', f.q);
   if (f.sort !== 'publish') q.set('sort', f.sort);
+  if (f.rework === 'has') q.set('rework', 'has');
   return q.toString();
 }
 
@@ -481,7 +493,7 @@ export function WorksTable({ ctx }: { ctx: ReportKitCtx }) {
               {data.works.total} {data.works.total === 1 ? 'work' : 'works'}
             </span>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2">
             <label className="relative min-w-0">
               <span className="sr-only">Search by topic</span>
               <Search className="w-4 h-4 text-ui-muted absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -506,6 +518,13 @@ export function WorksTable({ ctx }: { ctx: ReportKitCtx }) {
                     {s_.label}
                   </option>
                 ))}
+              </select>
+            </label>
+            <label className="min-w-0">
+              <span className="sr-only">Rework</span>
+              <select className="ui-select h-11 w-full" value={filters.rework} onChange={(e) => update({ rework: e.target.value })} data-testid="works-rework">
+                <option value="all">With or without rework</option>
+                <option value="has">Has rework</option>
               </select>
             </label>
           </div>
@@ -544,6 +563,11 @@ export function WorksTable({ ctx }: { ctx: ReportKitCtx }) {
                     {w.calendarName} · {w.contentType} · {w.publishDate ? formatShortDate(w.publishDate) : 'No date'}
                   </span>
                   <span className="block text-xs text-ui-text mt-1 break-words">{currentText(w)}</span>
+                  {w.reworks > 0 && (
+                    <span className="block text-xs text-ui-text mt-1" data-testid="work-card-reworks">
+                      Reworks: <span className="font-semibold text-ui-ink">{w.reworks}</span>
+                    </span>
+                  )}
                   {(delayText(w) !== '—' || w.rootCause) && (
                     <span className="block text-xs mt-1 break-words">
                       {delayText(w) !== '—' && <span className="font-semibold text-ui-ink">{delayText(w)}</span>}
@@ -560,13 +584,25 @@ export function WorksTable({ ctx }: { ctx: ReportKitCtx }) {
               <table className="ui-table w-full text-sm" data-testid="works-table">
                 <thead>
                   <tr className="text-left text-xs text-ui-muted">
-                    <th className="py-2 pr-3 font-medium min-w-[200px]">Post</th>
+                    <th className="py-2 pr-3 font-medium min-w-[180px]">Post</th>
                     <th className="py-2 px-3 font-medium">Type</th>
                     <th className="py-2 px-3 font-medium">Calendar</th>
-                    <th className="py-2 px-3 font-medium">Publish date</th>
+                    <th className="py-2 px-3 font-medium whitespace-nowrap">Publish date</th>
                     <th className="py-2 px-3 font-medium">Current or stuck step</th>
                     <th className="py-2 px-3 font-medium">Status</th>
                     <th className="py-2 px-3 font-medium">Delay</th>
+                    <th className="py-2 px-2 font-medium whitespace-nowrap" aria-sort={filters.sort === 'reworks' ? 'descending' : 'none'}>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 font-medium hover:text-ui-ink min-h-[32px]"
+                        onClick={() => update({ sort: filters.sort === 'reworks' ? 'publish' : 'reworks' })}
+                        title={filters.sort === 'reworks' ? 'Sorted by most reworks: click for publish date' : 'Sort by most reworks'}
+                        data-testid="works-sort-reworks"
+                      >
+                        Reworks
+                        {filters.sort === 'reworks' ? <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronsUpDown className="w-3.5 h-3.5" aria-hidden="true" />}
+                      </button>
+                    </th>
                     <th className="py-2 pl-3 font-medium">Root cause</th>
                   </tr>
                 </thead>
@@ -584,7 +620,7 @@ export function WorksTable({ ctx }: { ctx: ReportKitCtx }) {
                       {/* A real minimum width: the global overflow-wrap:anywhere would otherwise let the
                           table squeeze this column to a few letters. Long titles (a pasted link)
                           stop at 3 lines; the full title is on hover and in the row label. */}
-                      <td className="py-2 pr-3 font-semibold text-ui-ink min-w-[200px] w-[240px] max-w-[280px]">
+                      <td className="py-2 pr-3 font-semibold text-ui-ink min-w-[180px] w-[180px] max-w-[280px]">
                         <span className="line-clamp-3 break-words" title={w.topic} data-testid="work-topic">
                           {w.topic}
                         </span>
@@ -597,15 +633,18 @@ export function WorksTable({ ctx }: { ctx: ReportKitCtx }) {
                         </span>
                       </td>
                       <td className="py-2 px-3 whitespace-nowrap">{w.publishDate ? formatShortDate(w.publishDate) : '—'}</td>
-                      <td className="py-2 px-3 min-w-[180px]">
+                      <td className="py-2 px-3 min-w-[150px]">
                         {currentText(w)}
                         {w.stuck && <span className="ml-1.5 status-chip status-blocked text-[11px] font-semibold">Stuck</span>}
                       </td>
                       <td className="py-2 px-3 whitespace-nowrap">
                         <span className={`status-chip ${statusClass(BUCKET_TONE[w.bucket])} text-xs font-medium`}>{w.bucketLabel}</span>
                       </td>
-                      <td className="py-2 px-3 whitespace-nowrap font-semibold text-ui-ink">{delayText(w)}</td>
-                      <td className="py-2 pl-3 min-w-[200px] text-ui-muted">{w.rootCause || '—'}</td>
+                      <td className="py-2 px-3 min-w-[84px] font-semibold text-ui-ink">{delayText(w)}</td>
+                      <td className="py-2 px-2 whitespace-nowrap tabular-nums" data-testid="work-reworks">
+                        {w.reworks > 0 ? <span className="font-semibold text-ui-ink">{w.reworks}</span> : <span className="text-ui-muted">0</span>}
+                      </td>
+                      <td className="py-2 pl-3 min-w-[160px] text-ui-muted">{w.rootCause || '—'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -652,6 +691,8 @@ export interface ReportViewProps {
   header?: (controls: { reload: () => void; loading: boolean }) => React.ReactNode;
   /** Rendered after the summary cards (the profile's quality block). */
   extra?: (data: ReportV2Data) => React.ReactNode;
+  /** Rendered inside the rework card (the profile's "View details" and coaching note). */
+  reworkExtra?: (data: ReportV2Data) => React.ReactNode;
   /** R5: "Download PDF" (the print view at this path, in a new tab) and "Export CSV". */
   downloads?: { printPath: string };
 }
@@ -709,7 +750,7 @@ const ReportDownloads: React.FC<{ printPath: string; filters: ReportV2Filters; d
  * chips, by calendar, the works table and the work panel. /reports uses it as is; the profile
  * Report tab fixes the person to that profile, so both show the same numbers.
  */
-export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: renderHeader, extra, downloads }) => {
+export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: renderHeader, extra, reworkExtra, downloads }) => {
   const [params, setParams] = useSearchParams();
   const filters = fixedPerson ? { ...readReportV2Filters(params), person: fixedPerson } : readReportV2Filters(params);
   const query = reportV2Query(filters);
@@ -774,7 +815,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: ren
   /** Sets URL params ('' or a default removes them). Any change but a page turn goes back to page 1. */
   const update = (changes: Partial<Record<keyof ReportV2Filters, string>>) => {
     const next = new URLSearchParams(params);
-    const defaults: Record<string, string> = { calendar: 'all', person: 'all', status: 'all', delay: 'all', q: '', sort: 'publish', page: '1' };
+    const defaults: Record<string, string> = { calendar: 'all', person: 'all', status: 'all', delay: 'all', q: '', sort: 'publish', rework: 'all', page: '1' };
     for (const [k, v] of Object.entries(changes)) {
       if (v === undefined || v === '' || defaults[k] === v) next.delete(k);
       else next.set(k, v);
@@ -918,6 +959,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: ren
         )}
         <SummaryCards data={data} />
         {extra ? extra(data) : null}
+        <ReworkCard rework={data.summary.rework}>{reworkExtra ? reworkExtra(data) : null}</ReworkCard>
 
         {empty ? (
           <div className="glass-card p-8 text-center" data-testid="report-empty">

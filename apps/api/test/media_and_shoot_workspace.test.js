@@ -645,7 +645,7 @@ describe('Media & Shoot Workspace Backend Engine', () => {
       const res = await request(app)
         .post(`/api/work/${shootStage._id}/shoot-review`)
         .set('Authorization', `Bearer ${creativeHeadToken}`)
-        .send({ note: 'Clip 2 needs reshoot before approval' })
+        .send({ note: 'Clip 2 needs reshoot before approval', rootCause: 'Technical error' })
         .expect(200);
 
       expect(res.body.data.outcome).toBe('changes_requested');

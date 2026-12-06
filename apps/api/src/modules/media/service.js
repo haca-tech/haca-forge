@@ -912,6 +912,7 @@ export async function finishShootStepReview(stageItemId, reviewData, user) {
     claimSubmission,
     releaseSubmission,
     getRequiredClips,
+    assertRootCause,
   } = await import('../submissions/reviewDecision.js');
 
   const workItem = await WorkItem.findById(stageItemId);
@@ -941,13 +942,18 @@ export async function finishShootStepReview(stageItemId, reviewData, user) {
   // every other revision path. The rework round starts when the owner clicks Start rework.
   if (flaggedClips.length > 0) {
     const submission = await assertDecisionAllowed({ user, workItem, decision: 'revision' });
-    await claimSubmission(submission, 'changes_requested', user);
-
-    const fromStatus = workItem.status;
+    // Sending the step back is one "Request changes" decision: it names its cause. The clip
+    // reshoot flags themselves are never counted as reworks.
+    const rootCause = assertRootCause(reviewData.rootCause);
     const comment =
       reviewData.note ||
       reviewData.feedback ||
       `${flaggedClips.length} clip(s) flagged for reshoot`;
+    await claimSubmission(submission, 'changes_requested', user, {
+      changeRequest: { rootCause, comment, ownerId: workItem.ownerId?._id || workItem.ownerId || null },
+    });
+
+    const fromStatus = workItem.status;
     try {
       applyChangesRequested(workItem);
       await workItem.save();
@@ -967,7 +973,7 @@ export async function finishShootStepReview(stageItemId, reviewData, user) {
         action: 'work_item.status_changed',
         fromStatus,
         toStatus: workItem.status,
-        metadata: { title: workItem.title, revisions: workItem.revisions, comment },
+        metadata: { title: workItem.title, revisions: workItem.revisions, comment, rootCause },
       })
     );
     if (workItem.ownerId) {

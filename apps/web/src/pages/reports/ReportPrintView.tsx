@@ -21,6 +21,7 @@ import {
   type ReportV2Data,
 } from './reportKit';
 import { QualityBlock, COACHING_NOTE } from '../team/ProfileReportTab';
+import { ReworkCard, ReworkRoundsList } from './reworkKit';
 
 /**
  * The report's print view (R5), for the browser's Save as PDF on A4 portrait: GET
@@ -194,6 +195,18 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
         </Section>
       )}
 
+      {data.summary.rework && (
+        <Section title="Rework" testId="print-rework">
+          <ReworkCard rework={data.summary.rework} />
+          {/* One person's report: each rework in the period (the profile's "View details"). */}
+          {data.reworkDetails && data.reworkDetails.length > 0 && (
+            <div className="mt-3" data-testid="print-rework-details">
+              <ReworkRoundsList rounds={data.reworkDetails} withWork testId="print-rework-rounds" />
+            </div>
+          )}
+        </Section>
+      )}
+
       {data.filters.calendar === 'all' && (
         <Section title="By calendar" testId="print-by-calendar">
           <table className="print-table w-full text-xs">
@@ -297,12 +310,13 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
             <colgroup>
               <col style={{ width: '17%' }} />
               <col style={{ width: '8%' }} />
-              <col style={{ width: '10%' }} />
+              <col style={{ width: '9%' }} />
               <col style={{ width: '8%' }} />
               <col style={{ width: '15%' }} />
-              <col style={{ width: '12%' }} />
+              <col style={{ width: '11%' }} />
               <col style={{ width: '9%' }} />
-              <col style={{ width: '21%' }} />
+              <col style={{ width: '6%' }} />
+              <col style={{ width: '17%' }} />
             </colgroup>
             <thead>
               <tr>
@@ -313,6 +327,7 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
                 <th>Current or stuck step</th>
                 <th>Status</th>
                 <th>Delay</th>
+                <th className="num">Reworks</th>
                 <th>Root cause</th>
               </tr>
             </thead>
@@ -328,6 +343,7 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
                     <span className={`print-chip ${statusClass(BUCKET_TONE[w.bucket])}`}>{w.bucketLabel}</span>
                   </td>
                   <td>{delayText(w)}</td>
+                  <td className="num" data-testid="print-work-reworks">{w.reworks ?? 0}</td>
                   <td>{w.rootCause || '—'}</td>
                 </tr>
               ))}

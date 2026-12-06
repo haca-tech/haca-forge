@@ -168,7 +168,7 @@ describe('Phase E2: routing scenarios', () => {
     // Both decisions are sent at the same time (final fix T6): an approval and a revision request.
     const [a, b] = await Promise.all([
       approve('cl', sub._id),
-      request(app).post(`/api/submissions/${sub._id}/request-revision`).set(as('cl2')).send({ comment: 'Tighten the cut.' }),
+      request(app).post(`/api/submissions/${sub._id}/request-revision`).set(as('cl2')).send({ comment: 'Tighten the cut.', rootCause: 'Technical error' }),
     ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
     const decided = await Submission.findById(sub._id).lean();

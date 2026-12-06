@@ -540,6 +540,7 @@ describe('Workflow V2 Role Journeys Verification Suite (Journeys A through G)', 
         .set('Authorization', `Bearer ${creativeHeadToken}`)
         .send({
           comment: 'Tone is too casual for an admissions announcement. Please refine disclosures.',
+          rootCause: 'Brief unclear',
         });
       expect(revisionRes.status).toBe(200);
 

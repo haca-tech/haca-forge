@@ -2688,7 +2688,8 @@ export type SubmissionReviewApproveInput = z.infer<typeof submissionReviewApprov
 
 export const submissionReviewRevisionSchema = z.object({
   comment: z.string().trim().min(1, "Revision comment or note is required"),
-  // New revision requests: canonical values only.
+  // New revision requests: canonical values only. Required by the service (400 ROOT_CAUSE_REQUIRED
+  // when missing), left optional here so a missing cause answers with that code.
   rootCause: z.enum(CANONICAL_REVISION_ROOT_CAUSES).optional(),
 });
 export type SubmissionReviewRevisionInput = z.infer<typeof submissionReviewRevisionSchema>;
@@ -3046,6 +3047,8 @@ export const shootStepFinishReviewSchema = z.object({
   feedback: z.string().max(2000).optional(),
   tags: z.array(z.enum(RATING_TAGS)).optional(),
   note: z.string().max(2000).optional(),
+  /** Required when clips are flagged (the step is sent back): 400 ROOT_CAUSE_REQUIRED without it. */
+  rootCause: z.enum(CANONICAL_REVISION_ROOT_CAUSES).optional(),
 });
 export type ShootStepFinishReviewInput = z.infer<typeof shootStepFinishReviewSchema>;
 

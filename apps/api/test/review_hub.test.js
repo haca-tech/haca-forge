@@ -151,7 +151,7 @@ describe('Review Hub', () => {
     it('Shoot review (a clip needs a reshoot): flags once', async () => {
       const w = await step('worker', { stageKey: 'Shoot', changes: 2 });
       await MediaItem.create({ stageItemId: w._id, url: 'https://drive.google.com/file/d/clip-a', title: 'Clip A', status: 'reshoot_needed' });
-      const r = await as('creativeLead').post(`/api/work/${w._id}/shoot-review`, { note: 'Reshoot the wide' });
+      const r = await as('creativeLead').post(`/api/work/${w._id}/shoot-review`, { note: 'Reshoot the wide', rootCause: 'Technical error' });
       expect(r.status, JSON.stringify(r.body)).toBe(200);
       expect(await RevisionFlag.countDocuments({ workItemId: w._id })).toBe(1);
       expect(await flagNotes('creativeLead', w)).toBe(1);

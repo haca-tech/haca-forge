@@ -38,7 +38,11 @@ describe('Revision root causes: only the 7 canonical values are offered', () => 
   it('Review Studio decision bar', () => {
     render(<DecisionBar hasComments commentCount={1} onApprove={vi.fn()} onRequestRevision={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /request revision/i }));
-    expect(optionValues(screen.getByLabelText(/root cause/i))).toEqual(CANONICAL);
+    // Rework tracking: nothing chosen until the reviewer picks a cause; the 7 causes, in groups.
+    const select = screen.getByLabelText(/^cause/i);
+    expect(optionValues(select)).toEqual(['', ...CANONICAL.filter((c) => ['Technical error', 'Brand guideline deviation'].includes(c)), ...CANONICAL.filter((c) => !['Technical error', 'Brand guideline deviation', 'Other'].includes(c)), 'Other']);
+    expect((select as HTMLSelectElement).value).toBe('');
+    expect(Array.from(select.querySelectorAll('optgroup')).map((g) => g.label)).toEqual(['Worker side', 'Not worker side', 'Other']);
   });
 
   it('Work Detail Request Rework', async () => {
@@ -57,7 +61,14 @@ describe('Revision root causes: only the 7 canonical values are offered', () => 
     );
     fireEvent.click((await screen.findAllByRole('button', { name: 'Request Rework' }))[0]);
     const dialog = screen.getByRole('dialog', { name: 'Request Rework' });
-    expect(optionValues(within(dialog).getByLabelText(/root cause/i))).toEqual(CANONICAL);
+    const select = within(dialog).getByLabelText(/^cause/i);
+    expect([...optionValues(select)].sort()).toEqual(['', ...CANONICAL].sort());
+    expect((select as HTMLSelectElement).value).toBe('');
+    // Send stays off until a cause is chosen.
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Fix the hook' } });
+    expect(within(dialog).getByRole('button', { name: 'Request Rework' })).toBeDisabled();
+    fireEvent.change(select, { target: { value: 'Scope change' } });
+    expect(within(dialog).getByRole('button', { name: 'Request Rework' })).not.toBeDisabled();
   });
 
   it('Issues & Blockers Classify Root Cause', async () => {
