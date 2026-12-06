@@ -419,3 +419,42 @@ describe('Links', () => {
     expect((await hub('sm', { tab: 'sent_back_to_me' })).body.data.items.find((i) => i.id === `rowstatus-${R.back._id}`).link).toBe(`/calendar/plan-grid?calendar=sm&month=${month}&plan=${PL.smMonthly._id}&review=${R.back._id}`);
   });
 });
+
+describe('H2 fields: stepId, version, submittedAt, rowCount on every kind', () => {
+  const find = async (who, tab, id) => (await hub(who, { tab })).body.data.items.find((i) => i.id === id);
+  const iso = (d) => new Date(d).toISOString();
+
+  it('work_review: the step, its latest version and when it was sent', async () => {
+    expect(await find('cm', 'work_reviews', String(S.onTime._id))).toMatchObject({ stepId: String(S.onTime._id), version: 1, submittedAt: iso(istAt(-1, 18)), rowCount: null });
+    expect(await find('cm', 'work_reviews', String(S.resubmitted._id))).toMatchObject({ stepId: String(S.resubmitted._id), version: 2, submittedAt: iso(istAt(0, 10)) });
+  });
+
+  it('sent_back (approver, worker, SM Manager) and history', async () => {
+    expect(await find('cm', 'sent_back', String(S.rework._id))).toMatchObject({ stepId: String(S.rework._id), version: 1, submittedAt: iso(istAt(-5)), rowCount: null });
+    expect(await find('exec', 'needs_my_action', String(S.sentBack._id))).toMatchObject({ stepId: String(S.sentBack._id), version: 1, submittedAt: iso(istAt(-3)) });
+    expect(await find('sm', 'my_steps_sent_back', String(S.smOwn._id))).toMatchObject({ stepId: String(S.smOwn._id), version: 1 });
+    expect(await find('cm', 'history', String(S.histNew._id))).toMatchObject({ stepId: String(S.histNew._id), version: 1, submittedAt: iso(istAt(-4)) });
+    expect(await find('exec', 'waiting', String(S.late._id))).toMatchObject({ stepId: String(S.late._id), version: 1, submittedAt: iso(istAt(-2)) });
+  });
+
+  it('pause and flag: the step behind them (their own id stays the request or flag id)', async () => {
+    const pause = (await hub('cm', { tab: 'pauses' })).body.data.items[0];
+    expect(pause).toMatchObject({ kind: 'pause', stepId: String(S.paused._id), version: null, submittedAt: null, rowCount: null });
+    expect(pause.id).not.toBe(String(S.paused._id));
+    const flag = (await hub('cm', { tab: 'flags' })).body.data.items[0];
+    expect(flag).toMatchObject({ kind: 'flag', stepId: String(S.flagged._id), version: 1, submittedAt: iso(istAt(-6)) });
+    expect(flag.id).not.toBe(String(S.flagged._id));
+  });
+
+  it('plan items: rowCount on plan rows (approver and the SM Manager\'s own), nothing step-based', async () => {
+    expect(await find('cm', 'calendar_approvals', `plan-${PL.smMonthly._id}`)).toMatchObject({ kind: 'plan_rows', rowCount: 2, stepId: null, version: null, submittedAt: null });
+    expect(await find('gm', 'calendar_approvals', `plan-${PL.adsInd._id}`)).toMatchObject({ rowCount: 1 });
+    expect(await find('sm', 'waiting_for_approver', `plan-${PL.smMonthly._id}`)).toMatchObject({ kind: 'my_request', requestType: 'plan_rows', rowCount: 2 });
+    expect(await find('sm', 'waiting_for_approver', `plan-${PL.adsInd._id}`)).toMatchObject({ rowCount: 1 });
+    for (const id of [`row-${R.edit._id}`, `row-${R.del._id}`, `move-${PL.salesInd._id}`]) {
+      expect(await find('cm', 'calendar_approvals', id), id).toMatchObject({ rowCount: null, stepId: null, version: null });
+    }
+    expect(await find('sm', 'waiting_for_approver', `move-${PL.salesInd._id}`)).toMatchObject({ rowCount: null });
+    expect(await find('sm', 'sent_back_to_me', `rowstatus-${R.back._id}`)).toMatchObject({ rowCount: null, stepId: null });
+  });
+});

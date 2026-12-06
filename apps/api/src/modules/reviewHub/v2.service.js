@@ -123,6 +123,13 @@ export function parseHubQuery(query = {}, mode = 'approver') {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const BLANK = {
+  // The step behind a step-based item (work_review, sent_back, history, pause, flag); null otherwise.
+  stepId: null,
+  // The step's latest version number and when it was sent (null when it has none).
+  version: null,
+  submittedAt: null,
+  // Plan-row items (plan_rows, my_request of type plan_rows): how many rows.
+  rowCount: null,
   title: '',
   shortTitle: '',
   calendar: 'sm',
@@ -161,6 +168,7 @@ function item(fields, now) {
   out.dueLabel = out.dueDate ? formatShortDate(`${out.dueDate}T12:00:00+05:30`, now) : '';
   out.priority = normalizePriority(out.priority);
   out.at = out.at ? new Date(out.at).toISOString() : null;
+  out.submittedAt = out.submittedAt ? new Date(out.submittedAt).toISOString() : null;
   return out;
 }
 
@@ -190,6 +198,9 @@ function stepFields(step, latest, now) {
   const due = step.deadline || step.dueDate || null;
   return {
     id: idOf(step),
+    stepId: idOf(step),
+    version: latest?.version || null,
+    submittedAt: latest?.submittedAt || null,
     title: step.title || '',
     calendar: calendarOf(step),
     step: step.stageKey || null,
@@ -370,6 +381,9 @@ export async function buildHub(user, { calendar = '', now = new Date() } = {}) {
       PauseRequest.find({ status: 'pending' }).populate('workItemId', STEP_FIELDS).populate('ownerId', 'name').lean(),
       RevisionFlag.find({ isFlagged: true, rootCause: null }).populate({ path: 'workItemId', select: STEP_FIELDS, populate: { path: 'ownerId', select: 'name' } }).lean(),
     ]);
+    // The latest version of the steps behind pauses and flags (one query).
+    const extraIds = [...pauses.map((p) => p.workItemId?._id), ...flags.map((f) => f.workItemId?._id)].filter((id) => id && !latest.has(idOf(id)));
+    for (const [k, v] of await latestVersions(extraIds)) latest.set(k, v);
     for (const p of pauses) {
       const step = p.workItemId;
       if (!step || step.isSkipped) continue;
@@ -378,7 +392,7 @@ export async function buildHub(user, { calendar = '', now = new Date() } = {}) {
       if (idOf(p.ownerId) === me || idOf(step.ownerId) === me) continue;
       const waitingDays = daysSince(now, p.requestedAt);
       lists.pauses.push(item({
-        ...stepFields({ ...step, ownerId: p.ownerId }, null, now),
+        ...stepFields({ ...step, ownerId: p.ownerId }, latest.get(idOf(step)), now),
         kind: 'pause',
         id: idOf(p),
         reason: `Pause requested: ${PAUSE_REASON_LABELS[p.reason] || 'Other'}${p.pauseUntil ? ` (until ${formatShortDate(`${dateKeyOf(p.pauseUntil) || p.pauseUntil}T12:00:00+05:30`, now)})` : ''}`,
@@ -396,7 +410,7 @@ export async function buildHub(user, { calendar = '', now = new Date() } = {}) {
       if (!reviewCals.includes(cal) || !inCal(cal) || idOf(step.ownerId) === me) continue;
       const waitingDays = daysSince(now, f.flaggedAt);
       lists.flags.push(item({
-        ...stepFields(step, null, now),
+        ...stepFields(step, latest.get(idOf(step)), now),
         kind: 'flag',
         id: idOf(f),
         reason: `Reached round 4 (${f.revisionsCount || 0} change requests). Classify the root cause.`,
@@ -458,6 +472,7 @@ export async function buildHub(user, { calendar = '', now = new Date() } = {}) {
         out.push(item({
           kind: 'plan_rows',
           id: `plan-${idOf(plan)}`,
+          rowCount: n,
           title: plan.title || plan.code || 'Plan',
           calendar: plan.calendar || 'sm',
           requester: nameOf(plan.createdById),
@@ -637,6 +652,7 @@ export async function buildHub(user, { calendar = '', now = new Date() } = {}) {
         lists.waiting_for_approver.push(item({
           kind: 'my_request',
           id: `plan-${idOf(plan)}`,
+          rowCount: n,
           title: plan.title || plan.code || 'Plan',
           calendar: plan.calendar || 'sm',
           reason: `${n} ${n === 1 ? 'row' : 'rows'} submitted for plan approval`,
