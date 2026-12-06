@@ -5200,7 +5200,12 @@ Phase 4 of 4 of the Review Hub redesign. No new dependencies; no decision, engin
 **Screenshots** (local demo DB `marketing_portal_r2demo`, `EMAIL_DRIVER=console`, scheduler off; DB dropped after): sidebar badge expanded and collapsed; toolbar at 1280 px (one line), 1440 px and 360 px.
 
 ### Gate
-GATE_PLACEHOLDER
+One run on the final code (HEAD `5388890`, both H4 commits; working tree clean from start to end of the run; this entry's figures are the only edit after it):
+- shared build, typecheck and web build pass;
+- web **842/842** (95 files);
+- API **2266/2266** (144 files);
+- date tests (`npm run test:dates`, 11 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **223/223** each;
+- `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **105/105** each.
 
 ## Review Hub redesign H1–H4: summary (2026-12-06)
 - **H1** (`8d303e5`): two live bugs (one shared step label; a step waiting for review is never overdue) and the hub API `GET /api/review-hub/v2` and `/v2/counts` (one item shape, lists and counts from the same code).
