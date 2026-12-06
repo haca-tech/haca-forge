@@ -46,7 +46,7 @@ import { ownerProblem } from '../workItems/ownerRule.js';
 import * as access from '../../lib/accessResolver.js';
 import { hasPermission, isSuperuser, plannerRoles } from '../../lib/roleAccess.js';
 import { assertPlanEditor, requireReason, storeRowEditRequest, requestPlanMove, requested } from './editRequest.service.js';
-import { planReviewLink } from './reviewLink.js';
+import { planOwnerLink, planReviewLink } from './reviewLink.js';
 
 /** A form's step plan with every deadline as its IST day (00:00 UTC), whatever the sender's time zone. */
 function plannedStepsAsIstDays(stagePlan) {
@@ -1196,7 +1196,7 @@ export async function submitPlan(id, user) {
       type: 'plan_submitted',
       title: 'Calendar Plan Submitted for Review',
       message: `${plan.title} (${plan.code}) submitted by ${user.name || 'SM Manager'}.`,
-      link: firstWaiting ? planReviewLink(plan, String(firstWaiting._id)) : `/feedback?tab=plans&planId=${plan._id}`,
+      link: planReviewLink(plan, firstWaiting ? String(firstWaiting._id) : undefined),
       metadata: { planId: plan._id, code: plan.code },
     });
   }
@@ -1712,7 +1712,8 @@ export async function reviewPlan(id, reviewData, user) {
       type: sendsBack ? 'plan_changes_requested' : 'plan_approved',
       title: notifTitle,
       message: notifMsg,
-      link: `/calendar?tab=plans&planId=${plan._id}`,
+      // H4: the SM Manager opens the sent-back row in the grid (monthly) or the plan (individual).
+      link: planOwnerLink(plan, sendsBack && changesRequestedRows.length === 1 ? String(changesRequestedRows[0]._id) : undefined),
       metadata: { planId: plan._id, action, rowIds: (sendsBack ? changesRequestedRows : rowsToApprove).map((r) => r._id) },
     });
   }

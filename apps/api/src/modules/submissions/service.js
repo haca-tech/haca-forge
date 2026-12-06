@@ -48,6 +48,7 @@ import {
   canDecide,
 } from '@mmp/shared';
 import { istDayDiff } from '@mmp/shared';
+import { compareTodo, reviewOrderFields } from '../reviewHub/order.js';
 
 /**
  * Checks if user has access to a content piece (owner or team contributor)
@@ -390,7 +391,7 @@ export async function saveSubmittedVersion({ workItem, user, fields, toStatus = 
         type: 'submission_ready',
         title: 'Deliverable Review Requested',
         message: `${workItem.title} (${workItem.stageKey || 'Stage'} v${nextVersion}) submitted for review.`,
-        link: `/feedback?tab=stages&workItemId=${workItem._id}&version=${nextVersion}`,
+        link: `/feedback/review-studio?submissionId=${newSubmission._id}`,
         metadata: { workItemId: workItem._id, submissionId: newSubmission._id, version: nextVersion },
       });
     }
@@ -971,7 +972,7 @@ export async function requestRevision(submissionId, { comment, rootCause }, user
         type: 'revision_requested',
         title: 'Revision Requested on Stage Deliverable',
         message: `Creative Manager requested a revision on ${workItem.title}. Note: ${trimmedComment || 'Please review comments and resubmit.'}`,
-        link: `/my-work?id=${workItem._id}`,
+        link: `/work/${workItem._id}`,
         metadata: { workItemId: workItem._id, submissionId: submission._id, comment: trimmedComment },
       })
     );
@@ -1094,11 +1095,11 @@ export async function getReviewQueue(user) {
   // Read-only. A version is listed only while it is the latest real version on a step
   // awaiting review. Older versions and finished steps stay in the database, unlisted.
   const submitted = await Submission.find({ status: 'submitted', version: { $gt: 0 } })
-    .sort({ submittedAt: 1 }) // FIFO oldest first
+    .sort({ submittedAt: 1 }) // read order; the list is sorted below with the hub's order
     .populate('submittedById', 'name email role jobRole')
     .populate({
       path: 'workItemId',
-      select: 'title stageKey status priority deadline ownerId blockerReason blockerNote decisionAt approvedAt changesRequestedAt calendar',
+      select: 'title stageKey status priority deadline dueDate ownerId blockerReason blockerNote decisionAt approvedAt changesRequestedAt calendar',
       populate: [
         { path: 'ownerId', select: 'name email role jobRole' },
       ],
@@ -1126,6 +1127,11 @@ export async function getReviewQueue(user) {
   );
 
   const now = Date.now();
+
+  // H4: the Review Hub's Work reviews order (overdue or Urgent first, then longest waiting, then
+  // due soonest), from the one shared sort.
+  const orderOf = new Map(submissions.map((sub) => [sub, reviewOrderFields(sub.workItemId, sub.submittedAt, new Date(now))]));
+  submissions.sort((a, b) => compareTodo(orderOf.get(a), orderOf.get(b)));
 
   return submissions.map((sub) => {
     // Whole IST calendar days since the version was sent (submitted today: 0).

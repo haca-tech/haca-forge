@@ -366,7 +366,7 @@ export async function checkAndCreateRevisionFlag(workItem, actor = null) {
       type: 'revision.flagged',
       title: `Revision Flag Triggered: ${workItem.title}`,
       message: `"${workItem.title}" reached round ${round} (${changeRequests} change requests). Root cause classification required.`,
-      link: `/feedback?tab=flagged&step=${workItem._id}`,
+      link: `/feedback?tab=flags&step=${workItem._id}`,
       metadata: { workItemId: workItem._id, revisionsCount: changeRequests, round, cycle },
     });
   }

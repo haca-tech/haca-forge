@@ -27,6 +27,7 @@ import * as access from '../../lib/accessResolver.js';
 import { hasPermission, isOwnScope, isReadOnly, isSuperuser } from '../../lib/roleAccess.js';
 import { planApproverCalendars } from './service.js';
 import { planReviewLink } from '../calendar/reviewLink.js';
+import { compareTodo } from './order.js';
 
 /**
  * Review Hub v2 (H1, API only): ONE item shape for everything the hub shows, and the lists and
@@ -267,13 +268,8 @@ function historyItem(step, latest, now) {
   }, now);
 }
 
-/** Overdue or Urgent first, then longest waiting, then due soonest; oldest first after that. */
-export function compareTodo(a, b) {
-  const hot = (x) => (x.overdue || x.priority === 'Urgent' ? 0 : 1);
-  const due = (x) => x.dueDate || '9999-12-31';
-  const time = (x) => (x.at ? new Date(x.at).getTime() : Infinity);
-  return hot(a) - hot(b) || b.waitingDays - a.waitingDays || due(a).localeCompare(due(b)) || time(a) - time(b) || String(a.id).localeCompare(String(b.id));
-}
+// The one review order (also used by the Review Studio queue).
+export { compareTodo };
 
 /** Plan groups ordered by their most urgent item; inside a group, the same rule. */
 export function orderByPlanGroups(items) {

@@ -223,7 +223,7 @@ describe('Phase E3: fixed rules', () => {
       const s = await step('worker');
       const group = await Channel.create({ type: 'group', name: 'rule group' });
       await ChannelMember.create(['worker', 'lead', 'sm', 'worker2'].map((k) => ({ channelId: group._id, userId: P[k]._id, role: 'member' })));
-      const urls = ['/api/my-work', `/api/work/${s._id}`, `/api/work/${s._id}/help-requests`, '/api/chat/channels', `/api/chat/channels/${group._id}`, `/api/team/${P.lead._id}`, `/api/team/${P.worker._id}`, '/api/review-hub', '/api/published', '/api/notifications', '/api/auth/me'];
+      const urls = ['/api/my-work', `/api/work/${s._id}`, `/api/work/${s._id}/help-requests`, '/api/chat/channels', `/api/chat/channels/${group._id}`, `/api/team/${P.lead._id}`, `/api/team/${P.worker._id}`, '/api/review-hub/v2', '/api/published', '/api/notifications', '/api/auth/me'];
       const others = ['lead', 'sm', 'worker2', 'admin', 'head'];
       const leaks = [];
       for (const url of urls) {

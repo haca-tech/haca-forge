@@ -436,7 +436,7 @@ async function runRevisionPatternFlagRule(rule, user) {
         title: `[Escalation] Unclassified Revision Flag > 48h`,
         message: `Revision flag on "${flag.workItemId?.title || 'Deliverable'}" has remained unclassified for >48h. Supervisory root-cause classification required.`,
         type: 'alert',
-        link: `/feedback`,
+        link: `/feedback?tab=flags`,
         metadata: {
           flagId: flag._id,
           type: 'unclassified_flag_escalation',

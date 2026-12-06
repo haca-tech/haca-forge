@@ -140,11 +140,7 @@ describe('B1: one shared step label', () => {
     expect(submissionStatusLabel('approved')).toBe('Approved');
   });
 
-  it('the old hub list and the step panel: waiting v1 and a resubmission say "Waiting for approval"', async () => {
-    const res = await get('cm', '/api/review-hub', { tab: 'waiting', q: TAG });
-    const byTitle = new Map(res.body.data.items.map((i) => [i.title.replace(`${TAG} `, ''), i]));
-    expect(byTitle.get('resubmitted').statusLabel).toBe('Waiting for approval');
-    expect([...byTitle.values()].every((i) => i.statusLabel === 'Waiting for approval')).toBe(true);
+  it('the step panel: waiting v1 and a resubmission say "Waiting for approval" (H4: the old list is gone)', async () => {
     for (const [key, label] of [['onTime', 'Waiting for approval'], ['resubmitted', 'Waiting for approval'], ['sentBack', 'Changes requested'], ['rework', 'Rework in progress']]) {
       const t = await get('cm', `/api/review-hub/steps/${S[key]._id}/timeline`);
       expect(t.body.data.step.statusLabel, key).toBe(label);
