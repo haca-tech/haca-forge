@@ -3,7 +3,8 @@ import { PlayCircle, Send } from 'lucide-react';
 import { apiFetch } from '../../../lib/api';
 import { StepSubmitDialog } from '../../../components/StepSubmitDialog';
 import { submitButtonLabel } from '../../../lib/stepLinks';
-import { timeAgo } from '../FeedbackPage';
+import { stepStatusLabel } from '@mmp/shared';
+import { timeAgo } from '../timeline';
 
 /**
  * Review Studio in "my review" mode: the step owner reads and replies; decisions stay with the
@@ -94,7 +95,7 @@ export function revisionRequestComments(
   return { ids, byEvent };
 }
 
-/** "Waiting for review" | "Changes requested" | "Approved ★4" | "Rework in progress", with a tone. */
+/** The shared step label ("Waiting for approval", "Changes requested", "Rework in progress", "Approved ★4"), with a tone. */
 export function ownerStatus(t: OwnerTimeline | null): { label: string; tone: string; since: string } {
   if (!t) return { label: '', tone: 'status-not-started', since: '' };
   const { step, events } = t;
@@ -104,14 +105,14 @@ export function ownerStatus(t: OwnerTimeline | null): { label: string; tone: str
   }
   if (step.reviewState === 'changes_requested') {
     const sent = lastOf(events, ['changes_requested']);
-    return { label: 'Changes requested', tone: 'status-changes', since: sent ? `sent back ${timeAgo(sent.at)}` : '' };
+    return { label: stepStatusLabel({ status: 'Feedback', latestSubmissionStatus: 'changes_requested' }), tone: 'status-changes', since: sent ? `sent back ${timeAgo(sent.at)}` : '' };
   }
   if (step.reviewState === 'rework_in_progress') {
     const started = lastOf(events, ['rework_started']);
-    return { label: 'Rework in progress', tone: 'status-in-progress', since: started ? `started ${timeAgo(started.at)}` : '' };
+    return { label: stepStatusLabel({ status: 'In Progress', latestSubmissionStatus: 'changes_requested' }), tone: 'status-in-progress', since: started ? `started ${timeAgo(started.at)}` : '' };
   }
   const submitted = lastOf(events, ['submitted']);
-  return { label: 'Waiting for review', tone: 'status-waiting', since: submitted ? `waiting ${timeAgo(submitted.at).replace(' ago', '')}` : '' };
+  return { label: stepStatusLabel({ status: 'Feedback', latestSubmissionStatus: 'submitted' }), tone: 'status-waiting', since: submitted ? `waiting ${timeAgo(submitted.at).replace(' ago', '')}` : '' };
 }
 
 /** Header strip: step, version selector, review status chip and the waiting time. */

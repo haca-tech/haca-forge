@@ -19,6 +19,7 @@ import { WorkItem } from '../workItems/model.js';
 import { createNotification } from '../notifications/service.js';
 import { logActivity } from '../activity/service.js';
 import { logRowHistory } from './rowHistory.js';
+import { planOwnerLink, planReviewLink } from './reviewLink.js';
 import { assertDecidesOn, calendarOf } from '../workItems/deciders.js';
 import * as access from '../../lib/accessResolver.js';
 import { editsPlans } from '../../lib/roleAccess.js';
@@ -86,10 +87,9 @@ export function pendingEditForGrid(pe) {
   };
 }
 
-/** Approver notices open the request in the Review Hub ("row-<rowId>" or "move-<planId>"). */
+/** Before H3, approver notices opened the request in the Review Hub ("row-<rowId>" or "move-<planId>"); those links still work. */
 export const reviewRequestLink = (type, id) => `/feedback?request=${type === 'move' ? 'move' : 'row'}-${id}`;
-/** Notices back to the SM Manager open the plan in the Plans tab (monthly and individual plans). */
-export const planViewLink = (plan) => `/calendar?tab=plans&planId=${plan?._id}`;
+// H4: notices back to the SM Manager use planOwnerLink (reviewLink.js): the grid row (monthly) or the plan (individual).
 
 async function approversOf(calendar) {
   return (await access.planApproversFor({ calendar: calendar || 'sm' })).people;
@@ -163,7 +163,7 @@ export async function storeRowEditRequest(row, { kind = 'edit', cells, ops = [],
     changes: nextChanges,
   });
 
-  const plan = await CalendarPlan.findById(fresh.planId).select('calendar periodStart title code').lean();
+  const plan = await CalendarPlan.findById(fresh.planId).select('calendar periodStart title code kind').lean();
   const who = user.name || 'The SM Manager';
   const what = kind === 'delete' ? 'delete the approved post' : 'change the approved post';
   for (const p of await approversOf(fresh.calendar || plan?.calendar)) {
@@ -173,7 +173,8 @@ export async function storeRowEditRequest(row, { kind = 'edit', cells, ops = [],
       type: 'row_edit_requested',
       title: resubmitted ? 'Edit request sent again' : 'Edit request on an approved post',
       message: `${who} asked to ${what} "${fresh.topic}". Reason: ${text}`,
-      link: reviewRequestLink('row', fresh._id),
+      // H3: straight into review mode on this row (the old /feedback?request= links still work).
+      link: plan ? planReviewLink(plan, String(fresh._id)) : reviewRequestLink('row', fresh._id),
       metadata: { planId: fresh.planId, contentPieceId: fresh._id, kind },
     });
   }
@@ -248,7 +249,7 @@ export async function decideRowEdit(planId, rowId, { action, comment, requestVer
         type: 'row_edit_changes_requested',
         title: 'Changes requested on your edit request',
         message: `${user.name || 'The approver'} asked for changes to your ${pe.kind === 'delete' ? 'delete' : 'edit'} request on "${row.topic}": ${text}`,
-        link: planViewLink(plan),
+        link: planOwnerLink(plan, String(row._id)),
         metadata: { planId: plan._id, contentPieceId: row._id },
       });
     }
@@ -310,7 +311,7 @@ export async function decideRowEdit(planId, rowId, { action, comment, requestVer
       type: 'row_edit_approved',
       title: pe.kind === 'delete' ? 'Delete request approved' : 'Edit request approved',
       message: `${user.name || 'The approver'} approved your ${pe.kind === 'delete' ? 'request to delete' : 'edit request on'} "${row.topic}".${pe.kind === 'delete' ? '' : ' The steps were updated.'}`,
-      link: planViewLink(plan),
+      link: planOwnerLink(plan, pe.kind === 'delete' ? undefined : String(row._id)),
       metadata: { planId: plan._id, contentPieceId: row._id },
     });
   }
@@ -432,7 +433,7 @@ export async function requestPlanMove(plan, newCalendar, reason, user) {
       type: 'row_edit_requested',
       title: 'Request to move an approved plan',
       message: `${user.name || 'The SM Manager'} asked to move "${plan.title}" (${plan.code}) to another calendar (${newCalendar}). Reason: ${text}`,
-      link: reviewRequestLink('move', plan._id),
+      link: planReviewLink(plan, 'move'),
       metadata: { planId: plan._id, kind: 'move', toCalendar: newCalendar },
     });
   }
@@ -474,7 +475,7 @@ export async function decidePlanMove(planId, { action, comment, requestVersion }
         type: 'row_edit_changes_requested',
         title: 'Changes requested on your move request',
         message: `${user.name || 'The approver'} asked for changes to moving "${plan.title}": ${text}`,
-        link: planViewLink(plan),
+        link: planOwnerLink(plan),
         metadata: { planId: plan._id, kind: 'move' },
       });
     }
@@ -496,7 +497,7 @@ export async function decidePlanMove(planId, { action, comment, requestVersion }
       type: 'row_edit_approved',
       title: 'Move request approved',
       message: `${user.name || 'The approver'} approved moving "${plan.title}" to ${pm.calendar}.`,
-      link: planViewLink(plan),
+      link: planOwnerLink({ ...plan, calendar: pm.calendar }),
       metadata: { planId: plan._id, kind: 'move' },
     });
   }

@@ -3,7 +3,7 @@ import { useDialogFocus } from '../../lib/useDialogFocus';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
-import { hasTimeLabel, formatDuration, reworkTimeMs, stepReviewState } from '@mmp/shared';
+import { hasTimeLabel, formatDuration, reworkTimeMs, stepReviewState, stepStatusLabel } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
 import { DelayReasonNote, type DelayReasonView } from '../../components/DelayReasonNote';
@@ -20,7 +20,6 @@ import {
   CANONICAL_REVISION_ROOT_CAUSES,
   type CanonicalRevisionRootCause,
   getAvailableActions,
-  getStepStatusLabel,
   calculateIndividualWorkMeasures,
   type WorkType,
   type WorkItemStatus,
@@ -753,13 +752,7 @@ export const WorkDetailPage: React.FC = () => {
               {isReworkRequested && <RotateCcw className="w-3.5 h-3.5" />}
               {!isUnderReview && !isReworkRequested && item.status === 'In Progress' && <CheckCircle2 className="w-3.5 h-3.5" />}
               {!isUnderReview && !isReworkRequested && item.status === 'Blocked' && <AlertTriangle className="w-3.5 h-3.5" />}
-              {isUnderReview
-                ? 'Waiting for approval'
-                : isChangesRequested
-                ? 'Changes requested'
-                : isReworkInProgress
-                ? 'Rework in progress'
-                : getStepStatusLabel(item.status)}
+              {stepStatusLabel({ status: item.status, latestSubmissionStatus: item.latestSubmission?.status, revisions: item.revisions || 0 })}
             </span>
 
             <TimeLabelChips labels={item.timeLabels} />

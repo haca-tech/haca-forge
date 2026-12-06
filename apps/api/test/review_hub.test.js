@@ -335,55 +335,8 @@ describe('Review Hub', () => {
     });
   });
 
-  describe('Inbox', () => {
-    it('tabs and counts per role and calendar; search and calendar filter; oldest waiting first', async () => {
-      const q = `${TAG} inbox`;
-      const smOld = await step('worker', { title: 'inbox sm old' });
-      await Submission.updateOne({ workItemId: smOld._id }, { $set: { submittedAt: ago(48) } });
-      const smNew = await step('worker', { title: 'inbox sm new' });
-      const ads = await step('other', { calendar: 'ads', title: 'inbox ads' });
-      const done = await step('worker', { title: 'inbox sm done' });
-      await Submission.updateOne({ workItemId: done._id }, { $set: { status: 'approved', reviewedAt: ago(1), reviewedById: P.creativeLead._id } });
-      await WorkItem.updateOne({ _id: done._id }, { $set: { status: 'Approved', approvedAt: ago(1) } });
-      const sent = await step('worker', { title: 'inbox sm sent back' });
-      await as('creativeLead').post(`/api/submissions/${(await latest(sent))._id}/request-revision`, { comment: 'x', rootCause: 'Brief unclear' });
-
-      const inbox = async (who, extra = {}) => (await as(who).get('/api/review-hub', { q, ...extra })).body.data;
-      const counts = (d) => Object.fromEntries(d.tabs.map((t) => [t.key, t.count]));
-      const lead = await inbox('creativeLead');
-      expect(lead.tabs.map((t) => t.key)).toEqual(['waiting', 'changes', 'pauses', 'plans', 'flagged', 'history']);
-      expect(counts(lead)).toMatchObject({ waiting: 2, changes: 1, history: 1, flagged: 0 });
-      expect(lead.items.map((i) => i.title)).toEqual([`${TAG} inbox sm old`, `${TAG} inbox sm new`]);
-      expect(lead.items[0]).toMatchObject({ calendar: 'sm', version: 1, revisionsLabel: '0 revisions', owner: { name: `${TAG} worker` } });
-      const growth = await inbox('growthLead');
-      expect(counts(growth)).toMatchObject({ waiting: 1, changes: 0, history: 0 });
-      expect(growth.items[0].title).toBe(`${TAG} inbox ads`);
-      expect(counts(await inbox('admin'))).toMatchObject({ waiting: 3, changes: 1, history: 1 });
-      expect(counts(await inbox('creativeHead'))).toMatchObject({ waiting: 3, changes: 1, history: 1 });
-      const adsOnly = await inbox('admin', { calendar: 'ads' });
-      expect(counts(adsOnly), JSON.stringify(adsOnly.items.map((i) => [i.title, i.calendar]))).toMatchObject({ waiting: 1, changes: 0 });
-      // Owner-name search: every result is that person's step.
-      const byOwner = await inbox('admin', { q: `${TAG} other` });
-      expect(byOwner.items.length).toBeGreaterThan(0);
-      expect(byOwner.items.every((i) => i.owner.name === `${TAG} other`)).toBe(true);
-      const hist = await inbox('creativeLead', { tab: 'history' });
-      expect(hist.items[0]).toMatchObject({ title: `${TAG} inbox sm done` });
-      expect(hist.items[0].decidedAt).toBeTruthy();
-      expect(ads).toBeTruthy();
-      expect(smNew).toBeTruthy();
-    });
-
-    it('workers: their own steps only, with "Needs my action", "Waiting for review", "History"', async () => {
-      const q = `${TAG} inbox`;
-      const mine = (await as('worker').get('/api/review-hub', { q })).body.data;
-      expect(mine.viewer).toBe('worker');
-      expect(mine.tabs.map((t) => t.key)).toEqual(['needs_action', 'waiting', 'history']);
-      expect(Object.fromEntries(mine.tabs.map((t) => [t.key, t.count]))).toMatchObject({ needs_action: 1, waiting: 2, history: 1 });
-      expect(mine.items.every((i) => i.owner.name === `${TAG} worker`)).toBe(true);
-      const other = (await as('other').get('/api/review-hub', { q, tab: 'waiting' })).body.data;
-      expect(other.items.map((i) => i.title)).toEqual([`${TAG} inbox ads`]);
-    });
-
+  // H4: the old inbox (GET /api/review-hub) is gone; the hub v2 tests cover its lists.
+  describe('Revisions label', () => {
     it('revision label wording', () => {
       expect(revisionsLabel(0)).toBe('0 revisions');
       expect(revisionsLabel(1)).toBe('1 revision');

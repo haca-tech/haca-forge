@@ -5,7 +5,6 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { StepSubmitDialog } from '../../../components/StepSubmitDialog';
 import { WorkDetailPage } from '../../work/WorkDetailPage';
 import { ReviewStudioPage } from '../review-studio/ReviewStudioPage';
-import { FeedbackPage } from '../FeedbackPage';
 import * as authContext from '../../../context/AuthContext';
 import * as apiModule from '../../../lib/api';
 
@@ -156,23 +155,5 @@ describe('Review Studio', () => {
     expect((await screen.findAllByText(/drive\.google\.com\/file\/d\/script/)).length).toBeGreaterThan(0);
     expect(screen.queryByTestId('in-person-warning')).not.toBeInTheDocument();
     expect(screen.queryByTestId('no-link-version')).not.toBeInTheDocument();
-  });
-});
-
-describe('Review Hub history', () => {
-  it('a version sent without a link says so', async () => {
-    signIn('creative_lead', 'creative_lead-1');
-    const timeline = {
-      step: { _id: 'w1', title: 'Open day reel – Shoot', stageKey: 'Shoot', type: 'Reel', calendar: 'sm', owner: { _id: 'o1', name: 'Shooter' }, status: 'Feedback', reviewState: 'awaiting_review', statusLabel: 'Waiting for review', version: 1, revisions: 0, revisionsLabel: '' },
-      mainAction: { kind: 'open_review_studio', href: '/feedback/review-studio?submissionId=s1' },
-      events: [{ kind: 'submitted', at: new Date().toISOString(), by: 'Shooter', version: 1, links: [], noLink: true }],
-    };
-    apiFetch.mockImplementation(async (url: string) => {
-      if (url.startsWith('/api/review-hub/steps/')) return { data: timeline };
-      if (url.startsWith('/api/review-hub')) return { data: { viewer: 'lead', tab: 'waiting', tabs: [{ key: 'waiting', label: 'Waiting', count: 1 }], items: [] } };
-      return { data: [] };
-    });
-    render(<MemoryRouter initialEntries={['/feedback?step=w1']}><FeedbackPage /></MemoryRouter>);
-    expect(await screen.findByTestId('history-no-link')).toHaveTextContent('Submitted without a link — verify in person');
   });
 });

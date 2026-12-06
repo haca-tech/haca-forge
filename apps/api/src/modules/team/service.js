@@ -131,7 +131,8 @@ export async function getTeamDirectory(query = {}, actor) {
           stageKey: currentActiveItem.stageKey || currentActiveItem.workType || 'Stage',
           status: currentActiveItem.status,
           dueDate: currentActiveItem.deadline || null,
-          isLate: currentActiveItem.deadline ? isPastDueDay(currentActiveItem.deadline, now) : false,
+          // Never late while waiting on a reviewer (the Overdue rule).
+          isLate: currentActiveItem.deadline && !currentActiveItem.awaitingReview && currentActiveItem.status !== 'Pending' ? isPastDueDay(currentActiveItem.deadline, now) : false,
         };
       }
 

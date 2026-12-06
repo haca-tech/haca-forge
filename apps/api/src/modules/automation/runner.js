@@ -8,7 +8,8 @@ import { ActivityEvent } from '../activity/model.js';
 import { sendNotificationEmail } from '../notifications/email.js';
 import { isRetiredJob, runRetiredJob } from '../jobs/retired.js';
 import { logger } from '../../lib/logger.js';
-import { hasTimeLabel, istDateKey, overdueDays, stepTimeLabels, APPROVER_ROLES, deciderRoleFor, istDayStart, todayKey } from '@mmp/shared';
+import { evaluateSteps } from '../workItems/timeLabels.js';
+import { hasTimeLabel, istDateKey, overdueDays, APPROVER_ROLES, deciderRoleFor, istDayStart, todayKey } from '@mmp/shared';
 import * as access from '../../lib/accessResolver.js';
 
 // Default reminder rules (Phase 7: the two report-email rules were retired)
@@ -204,7 +205,9 @@ async function runOverdueEscalationRule(rule, user) {
   })
     .populate('ownerId', 'name email role departmentId status')
     .lean();
-  const overdueItems = candidates.filter((item) => hasTimeLabel(stepTimeLabels(item, { now }), 'overdue'));
+  // A step waiting on a reviewer is never overdue (evaluateSteps reads its latest version).
+  const facts = await evaluateSteps(candidates, { now, withElapsed: false });
+  const overdueItems = candidates.filter((item) => hasTimeLabel(facts.get(String(item._id))?.labels, 'overdue'));
 
   let ownerNotified = 0;
   let managerNotified = 0;
@@ -433,7 +436,7 @@ async function runRevisionPatternFlagRule(rule, user) {
         title: `[Escalation] Unclassified Revision Flag > 48h`,
         message: `Revision flag on "${flag.workItemId?.title || 'Deliverable'}" has remained unclassified for >48h. Supervisory root-cause classification required.`,
         type: 'alert',
-        link: `/feedback`,
+        link: `/feedback?tab=flags`,
         metadata: {
           flagId: flag._id,
           type: 'unclassified_flag_escalation',

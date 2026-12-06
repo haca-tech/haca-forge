@@ -3,7 +3,7 @@ import { PausePanel, type PauseInfo } from '../../components/pause/PauseControls
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
-import { hasTimeLabel, normalizePriority, stepReviewState, todayKey } from '@mmp/shared';
+import { hasTimeLabel, normalizePriority, stepReviewState, stepStatusLabel, todayKey } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
 import { dueDayKey, dueDayText, stepDeadline } from '../../lib/dueDay';
@@ -449,7 +449,7 @@ export const MyWorkPage: React.FC = () => {
                     : statusTone(item.status)
                 )} px-2.5 py-0.5 text-[10px] font-extrabold`}
               >
-                {isWaitingApproval ? 'Waiting for approval' : isChangesRequested ? 'Changes requested' : isReworkInProgress ? 'Rework in progress' : item.status}
+                {stepStatusLabel({ status: item.status, latestSubmissionStatus: latestStatus, revisions: item.revisions })}
               </span>
             </div>
           </div>

@@ -1179,6 +1179,55 @@ export function stepReviewState(
   return null;
 }
 
+/** What a step looks like for its label: its saved status, its latest version and its flags. */
+export interface StepLabelInput {
+  status?: string | null;
+  /** The latest real version's status (submitted / changes_requested / approved). */
+  latestSubmissionStatus?: string | null;
+  revisions?: number | null;
+  isLocked?: boolean | null;
+  isSkipped?: boolean | null;
+  /** Set by the API (markAwaitingReview) when the latest version is waiting on a reviewer. */
+  awaitingReview?: boolean | null;
+}
+
+/**
+ * The ONE status label of a step, from the shared review state (never the raw status alone):
+ * Skipped, Locked, Waiting for approval, Changes requested (rework not started), Rework in
+ * progress, then the plain status words (Not started, In progress, Blocked, Approved, Published).
+ */
+export function stepStatusLabel(step: StepLabelInput | null | undefined): string {
+  if (!step) return "";
+  if (step.isSkipped) return "Skipped";
+  const finished = step.status === "Approved" || step.status === "Published";
+  if (step.isLocked && !finished) return "Locked";
+  const state = step.awaitingReview && (step.status === "Feedback" || step.status === "Pending")
+    ? "awaiting_review"
+    : stepReviewState(step.status, step.latestSubmissionStatus, step.revisions || 0);
+  if (state === "awaiting_review") return "Waiting for approval";
+  if (state === "changes_requested") return "Changes requested";
+  if (state === "rework_in_progress") return "Rework in progress";
+  return getStepStatusLabel(step.status || "Not Started");
+}
+
+/** A version's status in plain words (Review Studio's version list). */
+export function submissionStatusLabel(status: string | null | undefined): string {
+  switch (status) {
+    case "submitted":
+      return "Waiting for approval";
+    case "changes_requested":
+      return "Changes requested";
+    case "approved":
+      return "Approved";
+    case "superseded":
+      return "Replaced";
+    case "draft":
+      return "Draft";
+    default:
+      return status ? getStepStatusLabel(status) : "";
+  }
+}
+
 export const UPLOAD_KINDS = ["video", "image", "pdf"] as const;
 export type UploadKind = (typeof UPLOAD_KINDS)[number];
 
@@ -3401,6 +3450,11 @@ export function formatOverdue(days: number): string {
   return `Overdue by ${days} ${days === 1 ? "day" : "days"}`;
 }
 
+/** A step sent back and still in rework past its due day. */
+export function formatReworkOverdue(days: number): string {
+  return `Rework overdue ${Math.max(1, days)} ${days === 1 ? "day" : "days"}`;
+}
+
 /**
  * Non-working time inside a window: every interval (blocked, waiting, reopen pause, approved
  * pause) clipped to the window and merged first, so time that was paused for two reasons at
@@ -4234,6 +4288,8 @@ export interface TimedStep {
   intervals?: unknown[] | null;
   /** "paused" while a lead-approved pause is running. */
   pauseState?: string | null;
+  /** Latest version waiting on a reviewer (markAwaitingReview): never overdue. */
+  awaitingReview?: boolean | null;
 }
 
 export const isFinishedStepStatus = (status?: string | null) => status === "Approved" || status === "Published";
@@ -4274,7 +4330,9 @@ const dayWord = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 /**
  * The computed time labels of one step (Phase 7). A list, because a step can be both
  * "Late: earlier step" and "Done N days late", or Overdue and Blocked.
- * - Overdue: unlocked, not finished, today (IST) past the due date. A locked step is
+ * - Overdue: unlocked, not finished, today (IST) past the due date, and not waiting on a
+ *   reviewer (`reviewState` awaiting_review, or `awaitingReview`): that wait is the approver's.
+ *   Sent back and still in rework: "Rework overdue N days". A locked step is
  *   never Overdue; past its due date it is "Waiting: earlier step late".
  * - Done late / Done on time: finished, by the first submission's IST date.
  * - Late: earlier step: unlocked after its own due date (kept after it is finished).
@@ -4283,7 +4341,7 @@ const dayWord = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
  */
 export function stepTimeLabels(
   step: TimedStep,
-  opts: { now?: DateLike; blockedSince?: DateLike; firstSubmitted?: DateLike } = {}
+  opts: { now?: DateLike; blockedSince?: DateLike; firstSubmitted?: DateLike; reviewState?: StepReviewState } = {}
 ): StepTimeLabel[] {
   if (!step || step.isSkipped) return [];
   const now = opts.now ?? new Date();
@@ -4305,8 +4363,15 @@ export function stepTimeLabels(
     const past = due ? istDayDiff(now, due) : null;
     if (past !== null && past > 0) labels.push({ kind: "waiting_earlier_step_late", text: "Waiting: earlier step late" });
   } else {
+    // Waiting on a reviewer (latest version submitted): never overdue, the wait is the approver's.
+    // Sent back and still in rework past the due day: "Rework overdue N days".
+    // Without the latest version (reviewState), the saved status and revisions decide.
+    const state = step.awaitingReview ? "awaiting_review" : opts.reviewState !== undefined ? opts.reviewState : stepReviewState(step.status, null, step.revisions || 0);
     const past = due ? istDayDiff(now, due) : null;
-    if (past !== null && past > 0) labels.push({ kind: "overdue", text: formatOverdue(past), days: past });
+    if (state !== "awaiting_review" && past !== null && past > 0) {
+      const rework = state === "changes_requested" || state === "rework_in_progress";
+      labels.push({ kind: "overdue", text: rework ? formatReworkOverdue(past) : formatOverdue(past), days: past });
+    }
   }
 
   if (!step.isLocked && step.unlockedAt && due) {

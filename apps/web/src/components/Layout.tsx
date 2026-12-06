@@ -30,7 +30,7 @@ import { UserMenuDropdown } from './UserMenuDropdown';
 import { Avatar } from './Avatar';
 import { useAccess } from '../lib/access';
 import { reportPresence } from '../lib/presenceReporter';
-import { PLAN_REQUESTS_CHANGED } from '../lib/planRequests';
+import { useReviewHubBadge } from '../lib/reviewHubCounts';
 import { ROLE_LABELS } from '@mmp/shared';
 
 interface LayoutProps {
@@ -210,23 +210,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
     }
   }, [isAdmin]);
 
-  // Review Hub badge: pending edit, delete and move requests on plans (not for workers).
-  const [planRequestCount, setPlanRequestCount] = useState<number>(0);
-  const seesPlanRequests = seesReviewHub && !isTeamMember;
-  useEffect(() => {
-    if (!seesPlanRequests) return;
-    let alive = true;
-    const load = () =>
-      apiFetch<{ data: { count?: number } }>('/api/review-hub/requests')
-        .then((res) => alive && setPlanRequestCount(res.data?.count || 0))
-        .catch(() => {});
-    load();
-    window.addEventListener(PLAN_REQUESTS_CHANGED, load);
-    return () => {
-      alive = false;
-      window.removeEventListener(PLAN_REQUESTS_CHANGED, load);
-    };
-  }, [seesPlanRequests, location.pathname]);
+  // H4 Review Hub badge: the /v2/counts total this person must act on (hidden at 0 and for
+  // read-only roles). One shared query; see lib/reviewHubCounts.
+  const reviewHubBadge = useReviewHubBadge(seesReviewHub);
 
   // Landing page path and label
   const landingPath = isTeamMember ? '/my-work' : '/dashboard';
@@ -277,6 +263,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               description: 'Your steps in review and their history',
               icon: FileText,
               show: true,
+              badge: reviewHubBadge,
               activeMatcher: (p: string) => p.startsWith('/feedback'),
             },
             {
@@ -341,6 +328,16 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
           id: 'operations',
           label: 'Operations',
           items: [
+            {
+              id: 'feedback',
+              label: 'Review Hub',
+              path: '/feedback',
+              description: 'Your plans and steps sent back, and what waits for the approver',
+              icon: FileText,
+              show: seesReviewHub,
+              badge: reviewHubBadge,
+              activeMatcher: (p: string) => p.startsWith('/feedback'),
+            },
             {
               id: 'workload',
               label: 'Team Workload',
@@ -428,7 +425,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             description: 'Review threads & revision history',
             icon: FileText,
             show: seesReviewHub,
-            badge: seesPlanRequests && planRequestCount > 0 ? planRequestCount : undefined,
+            badge: reviewHubBadge,
             activeMatcher: (p: string) => p.startsWith('/feedback'),
           },
         ],
@@ -523,7 +520,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
       },
     ];
     return cats;
-  }, [user?.role, isAdmin, managesAccess, watchesPresence, isSmManager, isCreativeHead, isTeamMember, seesReviewHub, seesPeople, pendingAccessCount, seesPlanRequests, planRequestCount]);
+  }, [user?.role, isAdmin, managesAccess, watchesPresence, isSmManager, isCreativeHead, isTeamMember, seesReviewHub, seesPeople, pendingAccessCount, reviewHubBadge]);
 
   // Flatten accessible items for quick search jump
   const allSearchableItems = [
@@ -571,7 +568,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
         { id: 'my-work', icon: CheckSquare, label: 'My Work', path: '/my-work', active: location.pathname.startsWith('/my-work') || location.pathname.startsWith('/todo') },
         { id: 'calendar', icon: Calendar, label: 'Creative Calendar', path: '/calendar', active: location.pathname.startsWith('/calendar') },
         { id: 'published', icon: Megaphone, label: 'Published', path: '/published', active: location.pathname.startsWith('/published') },
-        { id: 'feedback', icon: FileText, label: 'Review Hub', path: '/feedback', active: location.pathname.startsWith('/feedback') },
+        { id: 'feedback', icon: FileText, label: 'Review Hub', path: '/feedback', active: location.pathname.startsWith('/feedback'), badge: reviewHubBadge },
         { id: 'notifications', icon: Bell, label: 'Notifications', path: '/notifications', active: location.pathname.startsWith('/notifications') },
       ];
     }
@@ -583,6 +580,8 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
         { id: 'calendar', icon: Calendar, label: 'Creative Calendar', path: '/calendar', active: location.pathname.startsWith('/calendar') },
         { id: 'published', icon: Megaphone, label: 'Published', path: '/published', active: location.pathname.startsWith('/published') },
         { id: 'work', icon: Film, label: 'Work', path: '/work', active: location.pathname === '/work' || location.pathname.startsWith('/work/') },
+        // H4: the SM Manager's to-do (sent back to them, waiting for the approver) with its badge.
+        { id: 'feedback', icon: FileText, label: 'Review Hub', path: '/feedback', active: location.pathname.startsWith('/feedback'), badge: reviewHubBadge },
         { id: 'workload', icon: Users, label: 'Team Workload', path: '/workload', active: location.pathname.startsWith('/workload') },
         { id: 'issues', icon: AlertCircle, label: 'Issues and Blockers', path: '/issues', active: location.pathname.startsWith('/issues') },
         { id: 'reports', icon: BarChart3, label: 'Reports', path: '/reports', active: location.pathname.startsWith('/reports') },
@@ -596,7 +595,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
       { id: 'calendar', icon: Calendar, label: 'Creative Calendar', path: '/calendar', active: location.pathname.startsWith('/calendar') },
       { id: 'published', icon: Megaphone, label: 'Published', path: '/published', active: location.pathname.startsWith('/published') },
       { id: 'work', icon: Film, label: 'Work', path: '/work', active: location.pathname === '/work' || location.pathname.startsWith('/work/') },
-      { id: 'feedback', icon: FileText, label: 'Review Hub', path: '/feedback', active: location.pathname.startsWith('/feedback'), badge: seesPlanRequests && planRequestCount > 0 ? planRequestCount : undefined },
+      { id: 'feedback', icon: FileText, label: 'Review Hub', path: '/feedback', active: location.pathname.startsWith('/feedback'), badge: reviewHubBadge },
       { id: 'workload', icon: Users, label: 'Team Workload', path: '/workload', active: location.pathname.startsWith('/workload') },
       { id: 'issues', icon: AlertCircle, label: 'Issues and Blockers', path: '/issues', active: location.pathname.startsWith('/issues') },
       { id: 'reports', icon: BarChart3, label: 'Reports', path: '/reports', active: location.pathname.startsWith('/reports') },
@@ -633,7 +632,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
     }
 
     return items;
-  }, [user?.role, location.pathname, isLandingActive, isTeamMember, isSmManager, isAdmin, managesAccess, watchesPresence, pendingAccessCount, seesPlanRequests, planRequestCount]);
+  }, [user?.role, location.pathname, isLandingActive, isTeamMember, isSmManager, isAdmin, managesAccess, watchesPresence, pendingAccessCount, reviewHubBadge]);
 
   // Current page name for the header (sidebar is the single source of navigation)
   const PAGE_TITLE_FALLBACKS: Array<[string, string]> = [
@@ -906,7 +905,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                           <span className="truncate">{it.label}</span>
                         </div>
                         {it.badge !== undefined && it.badge > 0 && (
-                          <span className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500 text-white">
+                          <span data-testid={`menu-badge-${it.id}`} aria-label={`${it.badge} to do`} className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500 text-white">
                             {it.badge}
                           </span>
                         )}
@@ -958,7 +957,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                         {item.label}
                       </span>
                       {item.badge !== undefined && item.badge > 0 && (
-                        <span className="absolute top-0.5 left-7 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold bg-ui-coral text-ui-ink flex items-center justify-center ring-2 ring-white">
+                        <span data-testid={`rail-badge-${item.id}`} aria-label={`${item.badge} to do`} className="absolute top-0.5 left-7 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold bg-ui-coral text-ui-ink flex items-center justify-center ring-2 ring-white">
                           {item.badge}
                         </span>
                       )}

@@ -1,7 +1,7 @@
-// Review Hub "Requests": pending edit, delete and move requests on plans (monthly and individual),
-// who sees them and who decides; deciding from the list (requestVersion, 409 on a stale version);
-// the count; the notification links (approver → the request in the Review Hub, SM Manager → the
-// plan in the Plans tab); the grid with an individual plan's id.
+// Plan requests (edit, delete and move on approved plans, monthly and individual) in the Review
+// Hub's Calendar approvals tab: deciding them (requestVersion, 409 on a stale version), the count,
+// the notification links (approver → review mode on the row, SM Manager → the plan), and the grid
+// with an individual plan's id. H4: read from /api/review-hub/v2 (the old /requests list is gone).
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import mongoose from 'mongoose';
 import request from 'supertest';
@@ -14,10 +14,6 @@ import { ContentPiece } from '../src/modules/calendar/contentPiece.model.js';
 import { Notification } from '../src/modules/notifications/model.js';
 import { ActivityEvent } from '../src/modules/activity/model.js';
 import { dayFromToday } from './helpers/dates.js';
-import { planRequests } from '../src/modules/reviewHub/service.js';
-import { WorkflowConfig } from '../src/modules/accessConfig/workflowConfig.model.js';
-import { clearAccessCache, decisionCalendars } from '../src/lib/accessResolver.js';
-import { defaultWorkflowConfig } from '@mmp/shared';
 
 const salt = `hubreq-${Date.now()}-${Math.round(Math.random() * 1e6)}`;
 const EMAIL = new RegExp(`${salt}@hubreq\\.test$`);
@@ -51,8 +47,11 @@ const pendingEdit = (minutesAgo, extra = {}) => ({
   ],
   ...extra,
 });
-const list = (who) => request(app).get('/api/review-hub/requests').set(as(who));
-const mine = (res) => (res.body.data?.items || []).filter((i) => i.plan.code.endsWith(salt));
+/** This test's requests in the hub's Calendar approvals tab (searched by the plan codes' salt). */
+const list = (who) => request(app).get('/api/review-hub/v2').query({ tab: 'calendar_approvals', q: salt }).set(as(who));
+const countOf = (res) => res.body.data.tabs.find((t) => t.key === 'calendar_approvals').count;
+const REQUEST_KINDS = new Set(['row_edit', 'row_delete', 'plan_move']);
+const mine = (res) => (res.body.data?.items || []).filter((i) => REQUEST_KINDS.has(i.kind) && i.plan.code.endsWith(salt));
 const idsOf = (res) => mine(res).map((i) => i.id).sort();
 
 beforeAll(async () => {
@@ -90,163 +89,36 @@ afterAll(async () => {
   await Person.deleteMany({ email: EMAIL });
 });
 
-describe('Review Hub requests: who sees them', () => {
-  const row = (k) => `row-${rows[k]._id}`;
-
-  it('Creative Manager: Sales, Academics and Other requests (monthly and individual), oldest first, with actions', async () => {
-    const res = await list('cm');
-    expect(res.status).toBe(200);
-    expect(idsOf(res)).toEqual([row('acadEdit'), row('otherEdit'), row('salesIndDel'), row('salesMonDel'), `move-${plans.move._id}`].sort());
-    const items = mine(res);
-    expect(items.every((i) => i.canDecide)).toBe(true);
-    expect(res.body.data.canAct).toBe(true);
-    // Oldest first: academics (50 min), other (40), move (20), then the two deletes sent just now.
-    expect(items.slice(0, 3).map((i) => i.id)).toEqual([row('acadEdit'), row('otherEdit'), `move-${plans.move._id}`]);
-    const all = res.body.data.items.map((i) => new Date(i.requestedAt || 0).getTime());
-    expect([...all].sort((a, b) => a - b)).toEqual(all);
-    expect(res.body.data.count).toBe(res.body.data.items.length);
-
-    const del = items.find((i) => i.id === row('salesIndDel'));
-    expect(del).toMatchObject({
-      type: 'delete', calendar: 'sales', calendarName: 'Sales Calendar', reason: 'Client cancelled this post', requestVersion: 1,
-      plan: { _id: String(plans.salesInd._id), code: plans.salesInd.code, title: 'HRQ salesInd', kind: 'individual' },
-      row: { _id: String(rows.salesIndDel._id), topic: 'HRQ row salesIndDel' },
-      requestedBy: { _id: String(P.sm._id), name: 'HRQ sm' },
-    });
-    expect(del.row.postingDate).toBeTruthy();
-    expect(del.requestedAt).toBeTruthy();
-    expect(items.find((i) => i.id === row('salesMonDel')).plan.kind).toBe('monthly');
-    const edit = items.find((i) => i.id === row('acadEdit'));
-    expect(edit.type).toBe('edit');
-    expect(edit.changes.map((c) => c.label)).toEqual(['Publish date', 'Design owner', 'Design deadline']);
-    const move = items.find((i) => i.type === 'move');
-    expect(move).toMatchObject({ toCalendar: 'other', row: null, reason: 'Belongs to Other' });
+describe('Review Hub requests: who sees them (Calendar approvals tab)', () => {
+  const cals = async (who) => [...new Set(mine(await list(who)).map((i) => i.calendar))].sort();
+  it('Creative Manager: Sales, Academics and Other; Growth Manager: Ads; admin: every calendar', async () => {
+    expect(await cals('cm')).toEqual(['academics_management', 'other', 'sales']);
+    expect(await cals('gm')).toEqual(['ads']);
+    expect(await cals('admin')).toEqual(['academics_management', 'ads', 'other', 'sales']);
+    expect(mine(await list('cm')).every((i) => i.canAct)).toBe(true);
   });
 
-  it('Marketing Growth Manager: only Ads', async () => {
-    const res = await list('gm');
-    expect(res.status).toBe(200);
-    expect(idsOf(res)).toEqual([row('adsEdit')]);
-    expect(mine(res)[0].canDecide).toBe(true);
-    expect(res.body.data.items.every((i) => i.calendar === 'ads')).toBe(true);
-  });
-
-  it('admin: every calendar', async () => {
-    const res = await list('admin');
-    expect(res.status).toBe(200);
-    expect(idsOf(res)).toEqual([row('acadEdit'), row('adsEdit'), row('otherEdit'), row('salesIndDel'), row('salesMonDel'), `move-${plans.move._id}`].sort());
-  });
-
-  it('SM Manager: sees the requests, never with actions (their own)', async () => {
-    const res = await list('sm');
-    expect(res.status).toBe(200);
-    expect(res.body.data.canAct).toBe(false);
-    expect(mine(res).length).toBe(6);
-    expect(res.body.data.items.every((i) => i.canDecide === false)).toBe(true);
-    // Deciding is refused too.
-    const d = await request(app).post(`/api/calendar-plans/${plans.acad._id}/rows/${rows.acadEdit._id}/edit-request/decision`).set(as('sm')).send({ action: 'approve', requestVersion: 1 });
-    expect(d.status).toBe(403);
-  });
-
-  it('read-only heads: the list without actions', async () => {
-    for (const who of ['head', 'prod']) {
-      const res = await list(who);
-      expect(res.status, who).toBe(200);
-      expect(res.body.data.canAct, who).toBe(false);
-      expect(mine(res).length, who).toBe(6);
-      expect(res.body.data.items.every((i) => i.canDecide === false), who).toBe(true);
-    }
-  });
-
-  it('a worker gets 404 with no request data', async () => {
-    const res = await list('worker');
-    expect(res.status).toBe(404);
-    expect(res.body.data).toBeUndefined();
-    expect(JSON.stringify(res.body)).not.toContain(salt);
-  });
-
-  // Service level (planRequests, apps/api/src/modules/reviewHub/service.js), not only the route.
-  it('service: an executive (worker) gets nothing: planRequests rejects with 404 NOT_FOUND', async () => {
-    const worker = (await Person.findById(P.worker._id).lean());
-    await expect(planRequests(worker)).rejects.toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
-  });
-
-  it('service: the SM Manager gets no decidable item (canAct false, every canDecide false)', async () => {
-    const sm = await Person.findById(P.sm._id).lean();
-    const out = await planRequests(sm);
-    expect(out.canAct).toBe(false);
-    expect(out.items.filter((i) => i.plan.code.endsWith(salt)).length).toBeGreaterThan(0);
-    expect(out.items.filter((i) => i.canDecide)).toEqual([]);
-    expect(out.count).toBe(out.items.length);
-  });
-
-  it('the SM Manager is refused a move decision too', async () => {
-    const d = await request(app).post(`/api/calendar-plans/${plans.move._id}/move-request/decision`).set(as('sm')).send({ action: 'approve', requestVersion: 1 });
-    expect(d.status).toBe(403);
-    expect((await CalendarPlan.findById(plans.move._id).lean()).pendingMove.status).toBe('pending');
-  });
-
-  it('an approver never sees their own request', async () => {
-    await ContentPiece.updateOne({ _id: rows.otherEdit._id }, { $set: { 'pendingEdit.requestedById': P.cm._id } });
-    try {
-      expect(idsOf(await list('cm'))).not.toContain(row('otherEdit'));
-      expect(idsOf(await list('admin'))).toContain(row('otherEdit'));
-    } finally {
-      await ContentPiece.updateOne({ _id: rows.otherEdit._id }, { $set: { 'pendingEdit.requestedById': P.sm._id } });
-    }
-  });
-});
-
-describe('Review Hub "Plan approvals" count: plan-approver calendars', () => {
-  // Ads: the Creative Manager reviews steps but does not approve plans; the Marketing Growth
-  // Manager approves plans but does not review steps. The count must follow plan approval.
-  const planCount = async (who, calendar) => {
-    const res = await request(app).get('/api/review-hub').query({ calendar }).set(as(who));
-    expect(res.status).toBe(200);
-    return res.body.data.tabs.find((t) => t.key === 'plans').count;
-  };
-  let saved;
-  beforeAll(async () => {
-    saved = await WorkflowConfig.findOne({ calendar: 'ads' }).lean();
-    const base = defaultWorkflowConfig('ads');
-    await WorkflowConfig.deleteMany({ calendar: 'ads' });
-    await WorkflowConfig.create({ ...base, reviewers: { roles: ['creative_lead'], userIds: [] }, planApprovers: { roles: ['growth_lead'], userIds: [] }, version: 1 });
-    clearAccessCache();
-  });
-  afterAll(async () => {
-    await WorkflowConfig.deleteMany({ calendar: 'ads' });
-    if (saved) await WorkflowConfig.collection.insertOne(saved);
-    clearAccessCache();
-  });
-
-  it('the setup splits reviewers and plan approvers on Ads', async () => {
-    expect(await decisionCalendars(await Person.findById(P.cm._id).lean())).toContain('ads');
-    expect(await decisionCalendars(await Person.findById(P.gm._id).lean())).not.toContain('ads');
-  });
-
-  it('counts a waiting Ads plan for its plan approver, not for a reviewer who does not approve plans', async () => {
-    expect(await planCount('gm', 'ads')).toBeGreaterThanOrEqual(1);
-    expect(await planCount('cm', 'ads')).toBe(0);
-  });
-
-  it('matches the Requests section for the same viewer', async () => {
-    const gmReq = (await list('gm')).body.data.items.filter((i) => i.calendar === 'ads');
-    expect(gmReq.map((i) => i.id)).toContain(`row-${rows.adsEdit._id}`);
-    expect((await list('cm')).body.data.items.filter((i) => i.calendar === 'ads')).toEqual([]);
+  it('read-only heads see them with no actions', async () => {
+    const items = mine(await list('head'));
+    expect(items.length).toBeGreaterThan(0);
+    expect(items.every((i) => !i.canAct)).toBe(true);
   });
 });
 
 describe('Review Hub requests: notification links', () => {
-  it('approver notices open the request in the Review Hub (individual and monthly plans)', async () => {
+  it('approver notices open review mode on the row (H3): individual plan view, monthly plan grid', async () => {
     const notes = await Notification.find({ recipient: P.cm._id, type: 'row_edit_requested' }).lean();
     const links = notes.map((n) => n.link).sort();
-    expect(links).toEqual([`/feedback?request=row-${rows.salesIndDel._id}`, `/feedback?request=row-${rows.salesMonDel._id}`].sort());
+    expect(links).toEqual([
+      `/calendar?tab=plans&planId=${plans.salesInd._id}&review=${rows.salesIndDel._id}`,
+      `/calendar/plan-grid?calendar=sales&month=2033-03&plan=${plans.salesMon._id}&review=${rows.salesMonDel._id}`,
+    ].sort());
     // Every link opens a request that the list holds.
     const ids = idsOf(await list('cm'));
-    for (const l of links) expect(ids).toContain(l.split('request=')[1]);
+    for (const l of links) expect(ids).toContain(`row-${l.split('review=')[1]}`);
   });
 
-  it('a move request notice opens the request too', async () => {
+  it('a move request notice opens review mode on the move', async () => {
     const plan = await CalendarPlan.create({
       code: `HRQ-mv2-${salt}`, title: 'HRQ mv2', kind: 'individual', calendar: 'sales', periodStart: dayFromToday(0), periodEnd: dayFromToday(30),
       createdById: P.sm._id, submittedAt: new Date(Date.now() - 86400000), approvedAt: new Date(),
@@ -256,7 +128,7 @@ describe('Review Hub requests: notification links', () => {
     const res = await request(app).patch(`/api/calendar-plans/${plan._id}/calendar`).set(as('sm')).send({ calendar: 'other', reason: 'It belongs to the Other calendar' });
     expect(res.status, JSON.stringify(res.body)).toBeLessThan(300);
     const n = await Notification.findOne({ recipient: P.cm._id, 'metadata.kind': 'move', 'metadata.planId': plan._id }).lean();
-    expect(n?.link).toBe(`/feedback?request=move-${plan._id}`);
+    expect(n?.link).toBe(`/calendar?tab=plans&planId=${plan._id}&review=move`);
     await CalendarPlan.updateOne({ _id: plan._id }, { $set: { pendingMove: null } });
   });
 });
@@ -270,37 +142,43 @@ describe('Review Hub requests: deciding from the list', () => {
   });
 
   it('request changes: comment required; the SM Manager is sent to the plan in the Plans tab; the count drops', async () => {
-    const before = (await list('cm')).body.data.count;
+    const before = countOf(await list('cm'));
     const item = mine(await list('cm')).find((i) => i.id === `row-${rows.acadEdit._id}`);
-    const url = `/api/calendar-plans/${item.plan._id}/rows/${item.row._id}/edit-request/decision`;
-    expect((await request(app).post(url).set(as('cm')).send({ action: 'request_changes', comment: '  ', requestVersion: item.requestVersion })).status).toBe(400);
-    const res = await request(app).post(url).set(as('cm')).send({ action: 'request_changes', comment: 'Keep the old date', requestVersion: item.requestVersion });
+    expect(item).toMatchObject({ kind: 'row_edit', canAct: true });
+    const requestVersion = (await ContentPiece.findById(rows.acadEdit._id).lean()).pendingEdit.version;
+    const url = `/api/calendar-plans/${item.plan.id}/rows/${rows.acadEdit._id}/edit-request/decision`;
+    expect((await request(app).post(url).set(as('cm')).send({ action: 'request_changes', comment: '  ', requestVersion })).status).toBe(400);
+    const res = await request(app).post(url).set(as('cm')).send({ action: 'request_changes', comment: 'Keep the old date', requestVersion });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const after = await list('cm');
-    expect(after.body.data.count).toBe(before - 1);
+    expect(countOf(after)).toBe(before - 1);
     expect(idsOf(after)).not.toContain(`row-${rows.acadEdit._id}`);
     const n = await Notification.findOne({ recipient: P.sm._id, type: 'row_edit_changes_requested', 'metadata.contentPieceId': rows.acadEdit._id }).lean();
     expect(n.link).toBe(`/calendar?tab=plans&planId=${plans.acad._id}`);
   });
 
   it('approve a delete request on an individual Sales plan: applied; the SM Manager is sent to the plan in the Plans tab', async () => {
-    const before = (await list('cm')).body.data.count;
+    const before = countOf(await list('cm'));
     const item = mine(await list('cm')).find((i) => i.id === `row-${rows.salesIndDel._id}`);
-    const res = await request(app).post(`/api/calendar-plans/${item.plan._id}/rows/${item.row._id}/edit-request/decision`).set(as('cm')).send({ action: 'approve', requestVersion: item.requestVersion });
+    expect(item).toMatchObject({ kind: 'row_delete', canAct: true });
+    const requestVersion = (await ContentPiece.findById(rows.salesIndDel._id).lean()).pendingEdit.version;
+    const res = await request(app).post(`/api/calendar-plans/${item.plan.id}/rows/${rows.salesIndDel._id}/edit-request/decision`).set(as('cm')).send({ action: 'approve', requestVersion });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(await ContentPiece.findById(rows.salesIndDel._id).lean()).toBeNull();
-    expect((await list('cm')).body.data.count).toBe(before - 1);
+    expect(countOf(await list('cm'))).toBe(before - 1);
     const n = await Notification.findOne({ recipient: P.sm._id, type: 'row_edit_approved', 'metadata.contentPieceId': rows.salesIndDel._id }).lean();
     expect(n.link).toBe(`/calendar?tab=plans&planId=${plans.salesInd._id}`);
   });
 
   it('move request: stale version 409, then request changes on the version shown', async () => {
-    const item = mine(await list('cm')).find((i) => i.type === 'move' && i.plan._id === String(plans.move._id));
+    const item = mine(await list('cm')).find((i) => i.kind === 'plan_move' && i.plan.id === String(plans.move._id));
+    expect(item).toBeTruthy();
+    const requestVersion = (await CalendarPlan.findById(plans.move._id).lean()).pendingMove.version;
     const url = `/api/calendar-plans/${plans.move._id}/move-request/decision`;
-    const stale = await request(app).post(url).set(as('cm')).send({ action: 'approve', requestVersion: item.requestVersion + 1 });
+    const stale = await request(app).post(url).set(as('cm')).send({ action: 'approve', requestVersion: requestVersion + 1 });
     expect(stale.status).toBe(409);
     expect(stale.body.error.code).toBe('EDIT_REQUEST_CHANGED');
-    const res = await request(app).post(url).set(as('cm')).send({ action: 'request_changes', comment: 'Stay on Sales', requestVersion: item.requestVersion });
+    const res = await request(app).post(url).set(as('cm')).send({ action: 'request_changes', comment: 'Stay on Sales', requestVersion });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(idsOf(await list('cm'))).not.toContain(`move-${plans.move._id}`);
   });

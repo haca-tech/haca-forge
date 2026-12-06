@@ -50,6 +50,20 @@ export async function assertDecidesOn(
   }
 }
 
+/**
+ * The same check as assertDecidesOn, as a result instead of a throw: null when the user decides,
+ * otherwise the code it would refuse with (FORBIDDEN_APPROVAL, SELF_DECISION or WRONG_CALENDAR).
+ */
+export async function decisionBlock(user, calendar, opts = {}) {
+  try {
+    await assertDecidesOn(user, calendar, opts);
+    return null;
+  } catch (err) {
+    if (err?.statusCode === 403 && err.code) return err.code;
+    throw err;
+  }
+}
+
 /** May this user decide (review.decide by default) on work in this calendar, not their own? */
 export async function canDecideOn(user, calendar, { ownerId, permission = 'review.decide' } = {}) {
   return access.can(user, permission, { calendar, ownerId });

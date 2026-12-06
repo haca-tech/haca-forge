@@ -1,40 +1,27 @@
 import mongoose from 'mongoose';
 import {
   CALENDAR_KEYS,
-  getCalendarDefinition,
   HELP_TOPIC_LABELS,
   PAUSE_REASON_LABELS,
-  canDecide,
-  canSeeAllReviewText,
-  decisionCalendarsFor,
-  getStepStatusLabel,
-  isApprover,
-  isReadOnlyViewer,
-  isWorker,
   normalizeRole,
   stepReviewState,
+  stepStatusLabel,
 } from '@mmp/shared';
 import { WorkItem } from '../workItems/model.js';
 import { Submission, Rating } from '../submissions/model.js';
 import { RevisionFlag, FeedbackEntry } from '../feedback/model.js';
 import { ActivityEvent } from '../activity/model.js';
 import { PauseRequest } from '../workItems/pauseRequest.model.js';
-import { Person } from '../people/model.js';
 import { HelpRequest } from '../workItems/helpRequest.model.js';
-import { CalendarPlan } from '../calendar/plan.model.js';
-import { ContentPiece } from '../calendar/contentPiece.model.js';
-import { calendarOf, calendarQueryFor, canDecideOn } from '../workItems/deciders.js';
-import { attachTimeLabels } from '../workItems/timeLabels.js';
+import { calendarOf, canDecideOn } from '../workItems/deciders.js';
 import { outputItems } from '../workItems/handoff.js';
-import { listPauseRequests } from '../workItems/pause.service.js';
 import * as access from '../../lib/accessResolver.js';
-import { hasPermission, isOwnScope, isReadOnly, isSuperuser } from '../../lib/roleAccess.js';
+import { hasPermission, isOwnScope, isReadOnly } from '../../lib/roleAccess.js';
 
 /**
- * Review Hub: an inbox and a history of review rounds, read from the real records (versions,
- * rounds, ratings, revision flags, pause requests, activity events; old Feedback-page entries
- * as "Earlier note"). Leads see the calendars they decide, admin and the read-only heads see
- * everything (the heads without actions), workers see only their own steps. Read-only.
+ * Review Hub helpers kept after H4 removed the old inbox and request list: one step's review
+ * timeline (the hub's ▸ timeline and Review Studio's owner view), the revisions label, and the
+ * calendars where a user approves plans (used by the hub v2 and the dashboard). Read-only.
  */
 
 const idOf = (v) => (v?._id || v || '').toString();
@@ -42,154 +29,6 @@ const userIdOf = (u) => idOf(u?._id || u?.userId || u?.id);
 
 /** "1 revision" / "2 revisions". */
 export const revisionsLabel = (n) => `${n || 0} ${n === 1 ? 'revision' : 'revisions'}`;
-
-export const LEAD_TABS = ['waiting', 'changes', 'pauses', 'plans', 'flagged', 'history'];
-export const WORKER_TABS = ['needs_action', 'waiting', 'history'];
-const TAB_LABELS = {
-  waiting: 'Waiting for review',
-  changes: 'Changes requested',
-  pauses: 'Pause requests',
-  plans: 'Plan approvals',
-  flagged: 'Flagged (round 4)',
-  history: 'History',
-  needs_action: 'Needs my action',
-};
-
-function viewerKind(user) {
-  if (isOwnScope(user)) return 'worker';
-  if (isSuperuser(user)) return 'admin';
-  if (hasPermission(user, 'review.decide')) return 'lead';
-  return 'viewer'; // read-only heads and the SM Manager: everything, no decisions here
-}
-
-/** The steps this viewer's hub covers. */
-async function scopeQuery(user, calendar) {
-  const kind = viewerKind(user);
-  const q = { isSkipped: { $ne: true } };
-  const and = [];
-  if (kind === 'worker') q.ownerId = new mongoose.Types.ObjectId(userIdOf(user));
-  if (kind === 'lead') and.push(calendarQueryFor(await access.decisionCalendars(user)));
-  if (calendar) and.push(calendarQueryFor([calendar]));
-  if (and.length) q.$and = and;
-  return q;
-}
-
-async function latestVersions(stepIds) {
-  if (!stepIds.length) return new Map();
-  const rows = await Submission.aggregate([
-    { $match: { workItemId: { $in: stepIds }, version: { $gt: 0 } } },
-    { $sort: { version: -1 } },
-    { $group: { _id: '$workItemId', id: { $first: '$_id' }, version: { $first: '$version' }, status: { $first: '$status' }, submittedAt: { $first: '$submittedAt' }, reviewedAt: { $first: '$reviewedAt' } } },
-  ]);
-  return new Map(rows.map((r) => [String(r._id), r]));
-}
-
-/** Which tab a step belongs to (null: none). */
-function placeOf(step, latest) {
-  const state = stepReviewState(step.status, latest?.status, step.revisions || 0);
-  if (state === 'awaiting_review' && latest?.status === 'submitted') return 'waiting';
-  if (state === 'changes_requested' || state === 'rework_in_progress') return 'changes';
-  if ((step.status === 'Approved' || step.status === 'Published') && latest) return 'history';
-  return null;
-}
-
-function matchesSearch(step, q) {
-  if (!q) return true;
-  const needle = q.toLowerCase();
-  return String(step.title || '').toLowerCase().includes(needle) || String(step.ownerId?.name || '').toLowerCase().includes(needle);
-}
-
-/**
- * The inbox: the tabs with their counts (after the search and calendar filter) and the items of
- * the chosen tab. Oldest waiting first; History newest decision first.
- */
-export async function reviewInbox(user, { tab, q = '', calendar = '' } = {}) {
-  const kind = viewerKind(user);
-  const tabs = kind === 'worker' ? WORKER_TABS : LEAD_TABS;
-  const active = tabs.includes(tab) ? tab : tabs[0];
-  const search = String(q || '').trim().slice(0, 100);
-
-  const steps = await WorkItem.find(await scopeQuery(user, calendar))
-    .select('title stageKey workType calendar ownerId status revisions deadline dueDate unlockedAt startedAt submittedAt approvedAt postedAt isLocked isSkipped rounds intervals pauseState contentPieceId')
-    .populate('ownerId', 'name')
-    .lean();
-  const visible = steps.filter((s) => matchesSearch(s, search));
-  const latest = await latestVersions(visible.map((s) => s._id));
-  const flags = await RevisionFlag.find({ workItemId: { $in: visible.map((s) => s._id) }, isFlagged: true, rootCause: null }).lean();
-  const flagOf = new Map(flags.map((f) => [String(f.workItemId), f]));
-
-  const buckets = { waiting: [], changes: [], flagged: [], history: [] };
-  for (const step of visible) {
-    const l = latest.get(String(step._id));
-    const place = placeOf(step, l);
-    if (place) buckets[place].push({ step, latest: l });
-    if (flagOf.has(String(step._id))) buckets.flagged.push({ step, latest: l, flag: flagOf.get(String(step._id)) });
-  }
-
-  let pauseCount = 0;
-  let planCount = 0;
-  if (kind !== 'worker') {
-    const pauses = await listPauseRequests(user);
-    pauseCount = pauses.filter((r) => (!calendar || r.workItem.calendar === calendar) && (!search || `${r.workItem.title} ${r.owner.name}`.toLowerCase().includes(search.toLowerCase()))).length;
-    // Plans waiting on an approver: submitted rows, edit requests on approved rows, move requests.
-    const waitingRows = await ContentPiece.aggregate([{ $match: { $or: [{ rowStatus: 'submitted' }, { 'pendingEdit.status': 'pending' }] } }, { $group: { _id: '$planId' } }]);
-    const plans = await CalendarPlan.find({ $or: [{ _id: { $in: waitingRows.map((r) => r._id) } }, { 'pendingMove.status': 'pending' }] }).select('calendar title').lean();
-    // Plan approvers' calendars (calendar.approve via the resolver), as in the Requests section;
-    // viewers who approve on no calendar see every plan.
-    const approves = await planApproverCalendars(user);
-    const allowed = approves.length ? approves : null;
-    planCount = plans.filter((p) => (!allowed || allowed.includes(p.calendar || 'sm')) && (!calendar || (p.calendar || 'sm') === calendar)).length;
-  }
-
-  const counts = {
-    waiting: buckets.waiting.length,
-    changes: buckets.changes.length,
-    needs_action: buckets.changes.length,
-    pauses: pauseCount,
-    plans: planCount,
-    flagged: buckets.flagged.length,
-    history: buckets.history.length,
-  };
-
-  const bucketKey = active === 'needs_action' ? 'changes' : active;
-  let rows = buckets[bucketKey] || [];
-  const at = (r) => {
-    if (bucketKey === 'flagged') return new Date(r.flag.flaggedAt).getTime();
-    if (bucketKey === 'history') return new Date(r.step.approvedAt || r.latest?.reviewedAt || 0).getTime();
-    if (bucketKey === 'changes') return new Date(r.latest?.reviewedAt || r.step.updatedAt || 0).getTime();
-    return new Date(r.latest?.submittedAt || 0).getTime();
-  };
-  rows = [...rows].sort((a, b) => (bucketKey === 'history' ? at(b) - at(a) : at(a) - at(b)));
-  await attachTimeLabels(rows.map((r) => r.step));
-
-  const items = rows.map(({ step, latest: l, flag }) => ({
-    workItemId: String(step._id),
-    title: step.title,
-    stageKey: step.stageKey,
-    type: step.workType,
-    calendar: calendarOf(step),
-    owner: { _id: idOf(step.ownerId), name: step.ownerId?.name || '' },
-    status: step.status,
-    reviewState: stepReviewState(step.status, l?.status, step.revisions || 0),
-    statusLabel: getStepStatusLabel(step.status),
-    version: l?.version || null,
-    submittedAt: l?.submittedAt || null,
-    decidedAt: bucketKey === 'history' ? step.approvedAt || l?.reviewedAt || null : l?.reviewedAt || null,
-    revisions: step.revisions || 0,
-    revisionsLabel: revisionsLabel(step.revisions || 0),
-    timeLabels: (step.timeLabels || []).filter((t) => t.kind === 'overdue' || t.kind === 'done_late' || t.kind === 'paused'),
-    flag: flag ? { _id: String(flag._id), flaggedAt: flag.flaggedAt, revisionsCount: flag.revisionsCount } : null,
-  }));
-
-  return {
-    viewer: kind,
-    tab: active,
-    tabs: tabs.map((key) => ({ key, label: TAB_LABELS[key], count: counts[key] })),
-    items,
-  };
-}
-
-// ---------------------------------------------------------------- timeline
 
 function notFound() {
   const e = new Error('Work item not found');
@@ -333,7 +172,7 @@ export async function stepTimeline(workItemId, user) {
       owner: { _id: idOf(step.ownerId), name: step.ownerId?.name || '' },
       status: step.status,
       reviewState: state,
-      statusLabel: getStepStatusLabel(step.status),
+      statusLabel: stepStatusLabel({ status: step.status, latestSubmissionStatus: latest?.status, revisions: step.revisions, isLocked: step.isLocked, isSkipped: step.isSkipped }),
       version: latest?.version || null,
       dueDate: step.deadline || step.dueDate || null,
       revisions: step.revisions || 0,
@@ -348,76 +187,9 @@ export async function stepTimeline(workItemId, user) {
   };
 }
 
-// ── Requests on approved plans: edit, delete and move ──────────────────────────────────────────
-
-
-/** The Review Hub id of a request: "row-<rowId>" (edit or delete) or "move-<planId>". */
-export const requestIdOf = (type, id) => `${type === 'move' ? 'move' : 'row'}-${id}`;
-
 /** The calendars where this user approves plans (calendar.approve via the resolver, admin fallback included). */
 export async function planApproverCalendars(user) {
   const out = [];
   for (const calendar of CALENDAR_KEYS) if (await access.can(user, 'calendar.approve', { calendar })) out.push(calendar);
   return out;
-}
-
-/**
- * Pending edit, delete and move requests on plans (monthly and individual), oldest first.
- * Approvers (calendar.approve as the resolver gives it, admin fallback included) see the
- * requests on the calendars they decide, never their own. Read-only viewers (heads, the SM
- * Manager) see every pending request without actions. Workers: 404.
- */
-export async function planRequests(user) {
-  const kind = viewerKind(user);
-  if (kind === 'worker') throw Object.assign(new Error('Not found'), { statusCode: 404, code: 'NOT_FOUND' });
-  const me = userIdOf(user);
-  const decides = await planApproverCalendars(user);
-  const canAct = decides.length > 0;
-
-  const rows = await ContentPiece.find({ 'pendingEdit.status': 'pending' }).select('planId topic postingDate contentType pendingEdit').lean();
-  const plans = await CalendarPlan.find({ $or: [{ _id: { $in: rows.map((r) => r.planId) } }, { 'pendingMove.status': 'pending' }] })
-    .select('code title kind calendar periodStart pendingMove')
-    .lean();
-  const planOf = new Map(plans.map((p) => [String(p._id), p]));
-  const calOf = (plan) => plan.calendar || 'sm';
-  const shown = (plan, requestedById) =>
-    canAct ? decides.includes(calOf(plan)) && String(requestedById || '') !== me : true;
-
-  const raw = [];
-  for (const row of rows) {
-    const plan = planOf.get(String(row.planId));
-    const pe = row.pendingEdit;
-    if (!plan || !shown(plan, pe.requestedById)) continue;
-    raw.push({ type: pe.kind === 'delete' ? 'delete' : 'edit', plan, row, by: pe.requestedById, at: pe.requestedAt, reason: pe.reason, changes: pe.kind === 'delete' ? [] : pe.changes || [], version: pe.version || 1 });
-  }
-  for (const plan of plans) {
-    const pm = plan.pendingMove;
-    if (pm?.status !== 'pending' || !shown(plan, pm.requestedById)) continue;
-    raw.push({ type: 'move', plan, row: null, by: pm.requestedById, at: pm.requestedAt, reason: pm.reason, changes: [], version: pm.version || 1, toCalendar: pm.calendar });
-  }
-
-  const people = await Person.find({ _id: { $in: raw.map((r) => r.by).filter(Boolean) } }).select('name').lean();
-  const nameOf = new Map(people.map((p) => [String(p._id), p.name]));
-  const items = [];
-  for (const r of raw) {
-    const calendar = calOf(r.plan);
-    items.push({
-      id: requestIdOf(r.type, r.type === 'move' ? r.plan._id : r.row._id),
-      type: r.type,
-      plan: { _id: String(r.plan._id), code: r.plan.code, title: r.plan.title, kind: r.plan.kind, periodStart: r.plan.periodStart },
-      calendar,
-      calendarName: getCalendarDefinition(calendar).name,
-      toCalendar: r.toCalendar || null,
-      toCalendarName: r.toCalendar ? getCalendarDefinition(r.toCalendar).name : null,
-      row: r.row ? { _id: String(r.row._id), topic: r.row.topic, postingDate: r.row.postingDate, contentType: r.row.contentType } : null,
-      requestedBy: { _id: r.by ? String(r.by) : null, name: (r.by && nameOf.get(String(r.by))) || 'SM Manager' },
-      requestedAt: r.at || null,
-      reason: r.reason || '',
-      changes: r.changes,
-      requestVersion: r.version,
-      canDecide: canAct && (await access.can(user, 'calendar.approve', { calendar, ownerId: r.by ? String(r.by) : undefined })),
-    });
-  }
-  items.sort((a, b) => new Date(a.requestedAt || 0).getTime() - new Date(b.requestedAt || 0).getTime());
-  return { items, count: items.length, canAct };
 }

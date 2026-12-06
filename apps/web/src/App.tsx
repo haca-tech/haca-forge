@@ -91,8 +91,8 @@ const TeamDirectoryPage = React.lazy(() =>
 const WorkerProfilePage = React.lazy(() =>
   import('./pages/team/WorkerProfilePage').then((m) => ({ default: m.WorkerProfilePage }))
 );
-const FeedbackPage = React.lazy(() =>
-  import('./pages/feedback/FeedbackPage').then((m) => ({ default: m.FeedbackPage }))
+const ReviewHubPage = React.lazy(() =>
+  import('./pages/feedback/ReviewHubPage').then((m) => ({ default: m.ReviewHubPage }))
 );
 const IssuesBlockersPage = React.lazy(() =>
   import('./pages/issues/IssuesBlockersPage').then((m) => ({ default: m.IssuesBlockersPage }))
@@ -367,19 +367,21 @@ export const App: React.FC = () => {
                   }
                 />
 
-                {/* Screen 8: Feedback & Revision History (Phase 5) */}
+                {/* Review Hub (H2): one page on /api/review-hub/v2 */}
                 <Route
                   path="/feedback"
                   element={
                     <ProtectedRoute>
                       <Layout>
                         <RoleBoundary anyOf={['feedback.respond', 'feedback.view_all', 'review.read_all']}>
-                          <FeedbackPage />
+                          <ReviewHubPage />
                         </RoleBoundary>
                       </Layout>
                     </ProtectedRoute>
                   }
                 />
+                {/* H4: the old Review Hub page is gone; old links open the hub. */}
+                <Route path="/feedback/legacy" element={<Navigate to="/feedback" replace />} />
 
                 {/* Screen 9: Team Workload (Phase 4) */}
                 <Route

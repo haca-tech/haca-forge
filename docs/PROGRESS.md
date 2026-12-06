@@ -5097,3 +5097,118 @@ One run on the pushed commit:
 - web **794/794** (90 files);
 - API **2220/2220** (141 files);
 - date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **194/194** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.
+
+## Review Hub H1: two live bugs and one hub API (2026-12-06)
+Phase 1 of 4 of the Review Hub redesign. API and labels only; the hub page is unchanged (H2), and the old `/api/review-hub` routes stay until H4.
+
+- **B1, a waiting step labelled "Changes requested".** Cause: the hub labelled a step from its raw status (`getStepStatusLabel('Feedback')` = "Changes requested"), but a link submission is also saved as `Feedback`. Fix: one shared `stepStatusLabel` (`@mmp/shared`, on `stepReviewState` and the latest version): Waiting for approval / Changes requested / Rework in progress / the plain words. Used by the hub (list and step panel), Review Studio (owner header; the version list now says "Waiting for approval", "Changes requested", "Approved" via `submissionStatusLabel`, with IST short dates instead of the browser's date), Work Detail and My Work.
+- **B2, "Overdue by 1 day" on a step submitted on its due date.** Cause: the Overdue rule (`stepTimeLabels`, and the engine's `stepOverdueDays`) looked only at "open, unlocked, past due". Fix, one rule everywhere: a step whose latest version is waiting for review is **never overdue**; the wait is the approver's (an approval wait, as `stuckAt` and `rootCause` already said). A step sent back and still in rework past its due day is overdue, labelled "Rework overdue N days"; the earlier on-time version keeps its on-time record. `evaluateSteps` reads each open step's latest version and passes the review state to `stepTimeLabels`.
+- **Review Studio queue:** `waitingDays` in IST calendar days (was 24-hour blocks).
+- **New API** `GET /api/review-hub/v2?tab=&calendar=&q=&page=` and `GET /api/review-hub/v2/counts` (`reviewHub/v2.service.js`): one item shape for every kind (`work_review`, `plan_rows`, `row_edit`, `row_delete`, `plan_move`, `pause`, `flag`, `sent_back`, `history`, `my_request`); lists and counts built by the same code, so a count always equals its list. Tabs: approvers and read-only heads (Work reviews, Calendar approvals, Pause requests, Flagged (round 4); Sent back, History); SM Manager (Sent back to me, Waiting for the approver, My steps sent back, History); Executive (Needs my action, Waiting for approval, History). Routing by the resolver (Creative Manager: SM, Sales, Academics & Management, Other; Growth Manager: Ads; admin: all), never one's own work, plan or request. To-do order: overdue or Urgent first, then longest waiting, then due soonest; Calendar approvals kept together per plan, plan groups by their most urgent item; plan items take the earliest posting date involved as their due date and are never overdue. History: last 30 days, 20 a page. `total` = what this person must act on (read-only roles 0). The Viewer still gets 403. Plain words and IST short dates in every text. Links: Review Studio for the version; plan grid (monthly) or Plans tab (individual) with `review=<rowId|move>` (read from H2/H3); pause and flag in the hub (null); Work Detail or the grid row for items sent back.
+
+### Figures that change (and why)
+All from the one rule "waiting for review is never overdue" (nothing else changed in the engine):
+- **Reports** (`/api/reports/v2`, page, profile report, CSV, PDF): a pending work whose only past-due open step is waiting for review moves from the **Overdue** bucket to **Waiting for approval** (`pendingBreakdown`, the status donut and the table's status); `lateOverdueNow.overdueSteps` no longer counts such steps; `daysOverdue` of the work and of that step in the work timeline is 0 (its approval wait is shown instead). Completed, on time, late, planned, approved, the root cause (still "approval wait", same days) and the delay-reason summary are unchanged; `isStuck`: such a work is stuck only once it has waited more than 2 days (`STUCK_WAIT_DAYS`); before, being past due made it stuck at once.
+- **Dashboard v2:** `rightNow.overdueNow` and the `overdue_now` list drop waiting steps (they stay in `waitingApproval`); the board's days overdue for them is 0; the SM Manager's and admin's "Needs attention" no longer list them as overdue steps; `/me` (Your day) no longer counts them as overdue and they are not "to do next" as overdue.
+- **My Work:** a waiting step past its due day moves from the **Overdue** group (and the Overdue count) to Upcoming; its card shows no Overdue chip. Rework past due: "Rework overdue N days".
+- **Work Detail, Tracker, work list, pipeline stepper, Calendar:** no Overdue chip on a waiting step (the Calendar's step `isOverdue` is now also by IST day and never for a locked or skipped step).
+- **Profiles and team:** the profile KPI `lateCount` / `openOverdue` and the Team directory's "late" on the current step no longer count waiting steps.
+- **Overdue reminder job:** no "Overdue" notification for a step waiting on its reviewer.
+
+### Tests
+- New `apps/api/test/h1_review_hub_v2.test.js` (25, in the date run): B1 labels (shared function, old hub list and step panel, v2); B2 (time labels, v2 on time / late / waiting days / rework overdue, the engine's overdue, bucket, `stuckAt`, root cause and Dashboard `nowCounts`, My Work groups, Review Studio queue in IST days); routing (Creative Manager no Ads, Growth Manager Ads only, admin all, never one's own); each role's tabs; counts equal list totals on `/v2` and `/v2/counts`; totals (read-only 0); Viewer 403; order; plan groups; plan due dates; History 30 days and paging; `shortTitle` ≤ 90; no raw values in any text; links per kind and plan kind.
+- New `apps/web/src/pages/feedback/review-studio/__tests__/H1Labels.test.tsx` (2): the version list's plain states and IST dates; the owner header labels.
+- Changed: `team_profile_api.test.js` (`lateCount` 1 → 0: its only past-due step is waiting for approval); `fixtures/route_guard_snapshot.json` (the two new routes, same guard as `/api/review-hub`). `test:dates` now includes the H1 test.
+
+### Gate
+One run on the final code (HEAD `4314ee5` plus this change, the working tree unchanged from start to end of the run; this entry's figures are the only edit after it):
+- shared build, typecheck and web build pass;
+- web **796/796** (91 files);
+- API **2245/2245** (142 files);
+- date tests (`npm run test:dates`, 11 files, now with the H1 test) under `TZ=UTC` and `TZ=Asia/Kolkata`: **219/219** each;
+- `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **101/101** each.
+
+## Review Hub H2: the new page (2026-12-06)
+Phase 2 of 4 of the Review Hub redesign. `/feedback` is rebuilt on `GET /api/review-hub/v2` and `/v2/counts` (H1). The old page moved to `/feedback/legacy` (same guard, no menu link) and stays until H4; its code is unchanged apart from two exports (`TimelineEvent`, `describe`) that the new page reuses.
+
+**API commit `57ee331` (its own commit, approved before the page was built).** Four fields added to every `/v2` item, nothing renamed or removed: `stepId` on every step-based kind (`work_review`, `pause`, `flag`, `sent_back`, `history`), `version` and `submittedAt` (the step's latest version, ISO) and `rowCount` on plan-row items (`plan_rows`, and the SM Manager's `my_request` of type `plan_rows`); `null` where a kind has no such value. The latest versions of paused and flagged steps are now loaded as well. Tests: 4 new in `h1_review_hub_v2.test.js` ("H2 fields", each field per kind; the file has 29).
+
+**The page** (`apps/web/src/pages/feedback/ReviewHubPage.tsx`):
+- Header "Review Hub" with one line per role (approver "Things waiting for your decision", read-only "What is waiting across the team", SM Manager "Your requests and what came back to you", Executive "Your work in review"); "Open Review Studio" only for roles that decide work.
+- One toolbar row: TO DO and TO FOLLOW pill groups with counts, search and a calendar select; tab, search, calendar and page in the URL. No Requests box.
+- One card per item: kind icon, short title (2 lines, full title on hover), chips (step, type, calendar, Urgent), one status line, reason or comment. Overdue appears once, in the status line.
+- Primary button per kind: "Review →" (work review), "Review in calendar →" (calendar items), Approve / Reject inline for pauses (reject needs a message), Classify inline for flags, "Open" (sent back, history), Start rework / Resubmit for the Executive's own steps. ▸ History opens the timeline inline.
+- Calendar approvals grouped by plan (code, title, calendar, requester; one line per item with reason and age; one "Review in calendar →"). Sent back split into "Not started" and "Rework in progress".
+- Read-only roles: no action buttons. Loading skeletons, empty states, error with Retry. After any action the list and the counts reload.
+- Old links: old `?tab=` values map to the new tabs, `?request=` opens Calendar approvals, `?step=` opens that card.
+- 360 px: pills scroll sideways, cards full width, 44 px targets, no sideways page scroll.
+
+**Tests:** new `apps/web/src/pages/feedback/__tests__/ReviewHubV2.test.tsx` (20): each role's header, tabs and buttons; no Requests box; status lines; order kept as served; search and calendar filters in the URL across tabs; old links; pause approve and reject (message required); flag classify; Start rework and Resubmit; plan groups and their link; sent back sections; links per kind; history paging; inline timeline; loading, empty and error with Retry; refetch of list and counts after an action; 360 px classes.
+
+**Screenshots** (local demo DB `marketing_portal_r2demo`, `EMAIL_DRIVER=console`, scheduler off, API :8091, web :5199; DB dropped after): desktop 1440 and 360 px for Creative Manager, Growth Manager, SM Manager, Executive and Marketing Head, plus the Creative Manager's Calendar approvals. No sideways scroll at either width, no control under 44 px, no Requests box, no buttons for the Marketing Head.
+
+### Gate
+One run on the final code (HEAD `57ee331` plus this change, the working tree unchanged from start to end of the run; this entry's figures are the only edit after it):
+- shared build, typecheck and web build pass;
+- web **816/816** (92 files);
+- API **2249/2249** (142 files);
+- date tests (`npm run test:dates`, 11 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **223/223** each;
+- `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **105/105** each.
+
+## Review Hub H3: plan review mode (2026-12-06)
+Phase 3 of 4 of the Review Hub redesign. The Review Hub's calendar links (`review=<rowId|move>`, built in H1) now open a review mode in the plan grid (monthly plans) and in the Plans tab plan view (individual plans), with one shared panel. Decisions use the existing routes; no decision rule changed.
+
+**API commit.**
+- New `GET /api/calendar-plans/:id/review` (`planReview.service.js`, read only, same guard as `GET /:id`): the plan, its pending items (move, edit, delete, new rows) with who asked, when, why, the edit's before → after list and the move's calendars, every row with its steps (owner, deadline, state), and per item `canDecide` / `blockedReason`. `canDecide` runs the decision routes' own check (`decisionBlock` wraps `assertDecidesOn`), so the page never offers a button the server refuses.
+- `loadGridRows` is exported with an optional `steps` list (the grid's own call is unchanged).
+- Approver notices open review mode on the right item (`planReviewLink`, shared with the hub): edit and delete requests, move requests, "plan submitted" (first waiting row) and "row resubmitted" (that row). Notices to the SM Manager are unchanged. Old `/feedback?request=` links still open the hub.
+- Tests: new `apps/api/test/h3_plan_review_mode.test.js` (17); `review_hub_plan_requests.test.js` (the two link tests now expect review mode); `fixtures/route_guard_snapshot.json` (the new route).
+
+**Web commit.**
+- New `apps/web/src/pages/calendar/plan-review/PlanReviewMode.tsx`: banner ("Reviewing <code> · N items to decide", Prev / Next, Back to Review Hub, leave review mode), the plan's rows with "New" / "Edit waiting" / "Delete waiting" (and "Move waiting"), the selected row outlined and scrolled into view, and the panel (side panel on desktop, bottom sheet on a phone) per kind, with row history. Approve / Request changes (comment required); new rows: Approve selected / Approve all / Request changes with a comment per row. After a decision: message, reload, next item; "All done" at the end; 409 `EDIT_REQUEST_CHANGED` reloads with "This request was updated, review it again". Read-only: no buttons; not the approver or one's own request: no buttons and "Only the <role> can decide this."
+- `PlanGridPage.tsx` and `PlansTab.tsx` show it when `review=` is in the URL; the grid's redirect of an individual plan keeps `review=`.
+- Tests: new `apps/web/src/pages/calendar/plan-review/__tests__/PlanReviewMode.test.tsx` (24): banner, highlighting, panel per kind, approve and request changes (comment required), new rows (selected, all, comment per row), auto-advance, all done, 409 reload, other errors, read-only and non-approver, Prev / Next, deep links (no item, individual plan from the grid, Plans tab), 360 px bottom sheet.
+
+**Screenshots** (local demo DB `marketing_portal_r2demo`, `EMAIL_DRIVER=console`, scheduler off, API :8091, web :5199; DB dropped after): Creative Manager on an SM monthly plan, an edit, a delete and new rows, each at 1440 and 360 px. No sideways scroll, panel sticky on desktop and a bottom sheet at 360, selected row in view, no control under 44 px.
+
+### Gate
+One run on the final code (HEAD `2d5670d` plus both H3 commits, the working tree unchanged from start to end of the run; this entry's figures are the only edit after it):
+- shared build, typecheck and web build pass;
+- web **840/840** (93 files);
+- API **2266/2266** (143 files);
+- date tests (`npm run test:dates`, 11 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **223/223** each;
+- `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **105/105** each.
+
+## Review Hub H4: badge, links, one order, old hub removed (2026-12-06)
+Phase 4 of 4 of the Review Hub redesign. No new dependencies; no decision, engine or request rule changed; no data removed (code only).
+
+**Step 1 findings (reported before anything was removed).** The menu badge read `GET /api/review-hub/requests` (plan requests only) and refreshed only on `PLAN_REQUESTS_CHANGED` and page changes. Old-screen notice links: `submission_ready` and `approval_requested` (`/feedback?tab=stages&workItemId=`), clip messages and clip submissions (`/feedback?workItemId=`), `revision.flagged` (`tab=flagged`), the flag escalation (`/feedback`), the "plan submitted" fallback (`tab=plans`); sent-back plan notices to the Plans tab even for monthly plans; `revision_requested` to `/my-work?id=`. Review Studio's queue was oldest-first, the hub's Work reviews `compareTodo`. Old hub code used only by itself and its tests: `FeedbackPage.tsx` (except `timeAgo`, `describe`, `TimelineEvent`), `PauseRequestsTab`, `PlanRequestsSection`, `PlansApprovalTab`, `GET /api/review-hub`, `GET /api/review-hub/requests`.
+
+**Built.**
+- Menu badge = the person's `/v2/counts` total, one React Query key (`lib/reviewHubCounts.ts`); hidden at 0 and for read-only roles; on the icon rail (collapsed) and the menu; now also in the Worker and Planner menus. Read again on socket `notification:new`, every 60 s, on window focus and after any decision (`apiFetch` signals a successful write to a review, work or calendar route, `lib/reviewCountsEvents.ts`; `PLAN_REQUESTS_CHANGED` is now that event); a burst gives one read.
+- Notice links: a submitted version → Review Studio on it (`?submissionId=`, or `?workItemId=`, which Review Studio now reads); a sent-back step → Work Detail; round-4 flag → `/feedback?tab=flags&step=`; escalation → `?tab=flags`; plan submitted with no waiting row → the plan's review link. Notices back to the SM Manager (`planOwnerLink`, `reviewLink.js`): monthly → the plan grid on that row (`&row=<rowId>`, the grid opens the row panel), individual → the Plans tab plan. Calendar items keep `planReviewLink` (edit, delete, move, new rows; checked again for both plan kinds).
+- Old links: `/feedback/legacy` → `/feedback`; `/feedback?request=` → review mode while the request waits (every page of the list searched), else the hub with "This request has already been decided."; `/feedback?tab=stages&workItemId=` and `?workItemId=` → Review Studio on the step; `tab=stages` maps to Work reviews.
+- One order: `reviewHub/order.js` (`compareTodo`, `reviewOrderFields`) sorts the hub lists and `GET /api/submissions/review-queue`.
+- Toolbar: from 1280 px the TO DO and TO FOLLOW pills stay on one line at full width; search and the calendar select sit beside them when there is room, otherwise on the row below (measured: every role's pills on one line and fully visible at 1280 and 1440 px, no page overflow at 360 px); phones unchanged; `max-w-7xl` from 1536 px.
+
+**Removed** (code only): `apps/web/src/pages/feedback/FeedbackPage.tsx`, `PauseRequestsTab.tsx`, `PlanRequestsSection.tsx`, `PlansApprovalTab.tsx`; `GET /api/review-hub` (`reviewInbox`) and `GET /api/review-hub/requests` (`planRequests`, `requestIdOf`, the old tab lists and helpers) — both 404 now. Tests that covered only them: `ReviewHub.test.tsx`, `PlanRequests.test.tsx`, `PlansApprovalMove.test.tsx`, and the old-page cases in `PauseControls`, `Phase13RequestChanges`, `PlanGridRoles`, `NoLinkSteps`, `RootCauseChoices`, `review_hub.test.js` (Inbox), `review_hub_plan_requests.test.js` (old list; the rest now reads the hub's Calendar approvals tab), `h1_review_hub_v2.test.js` (one old-list assertion). Route snapshot: the two routes removed; `e2e_fixed_rules` and `viewer_role` now check `/v2`.
+
+**Kept, with the reason.** `GET /api/review-hub/steps/:id/timeline` and `stepTimeline` (the hub's ▸ timeline, Review Studio's owner view); `planApproverCalendars` (hub v2 and dashboard); `revisionsLabel` (its test); `timeAgo` / `describe` / `TimelineEvent` (moved to `pages/feedback/timeline.tsx`; hub and Review Studio); `lib/planRequests.ts` (alias of the badge event; plan review mode and its unchanged tests); the dashboard's `/feedback?request=` and `?tab=waiting&step=` links (the hub resolves them; the dashboard tests stay unchanged).
+
+**Tests added.** Web: `components/__tests__/ReviewHubBadge.test.tsx` (badge per role, hidden for read-only and at 0, on the rail, one key, updates after a decision, the hub / review-mode event, socket, focus, 60 s, one read per burst; which writes count), `lib/__tests__/apiReviewCountsSignal.test.ts`, `pages/feedback/__tests__/ReviewHubLegacyLinks.test.tsx` (request found monthly / individual / move / on page 2, already decided, `stages&workItemId`, `workItemId`, `flagged`, toolbar classes), `review-studio/__tests__/StudioWorkItemLink.test.tsx`, `Timeline.test.tsx`, a `/feedback/legacy` case in `TeamMemberRouteBoundaries`, two `?row=` cases in `PlanGridRoles`. API: `h4_review_hub_finish.test.js` (Studio order = hub order on the same data; links per kind for monthly and individual plans; removed routes 404). The hub (`ReviewHubV2`), review mode, dashboard, My Work and reports tests are unchanged.
+
+**Screenshots** (local demo DB `marketing_portal_r2demo`, `EMAIL_DRIVER=console`, scheduler off; DB dropped after): sidebar badge expanded and collapsed; toolbar at 1280 px (one line), 1440 px and 360 px.
+
+### Gate
+One run on the final code (HEAD `5388890`, both H4 commits; working tree clean from start to end of the run; this entry's figures are the only edit after it):
+- shared build, typecheck and web build pass;
+- web **842/842** (95 files);
+- API **2266/2266** (144 files);
+- date tests (`npm run test:dates`, 11 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **223/223** each;
+- `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **105/105** each.
+
+## Review Hub redesign H1–H4: summary (2026-12-06)
+- **H1** (`8d303e5`): two live bugs (one shared step label; a step waiting for review is never overdue) and the hub API `GET /api/review-hub/v2` and `/v2/counts` (one item shape, lists and counts from the same code).
+- **H2** (`57ee331`, `2d5670d`): the new `/feedback` page: TO DO / TO FOLLOW pills, one card per item with its one action, inline pause and flag decisions, plan requests in Calendar approvals; the old page parked at `/feedback/legacy`.
+- **H3** (`5729460`, `ecf4922`): plan review mode in the grid and the Plans tab, `GET /api/calendar-plans/:id/review`, approver notices open it.
+- **H4**: menu badge from `/v2/counts` with live refresh, notice links per kind, Review Studio in the hub's order, toolbar on one line from 1280 px, the old hub page and its two list routes removed.

@@ -25,6 +25,7 @@ import { confirmDialog, promptDialog, toast } from '../../lib/uiFeedback';
 import { announceResult, askEditReason } from '../../lib/requestResult';
 import { ApiError } from '../../lib/api';
 import { PendingEditBadge } from './plan-grid/PendingEditBadge';
+import { PlanReviewMode } from './plan-review/PlanReviewMode';
 import { dueDayKey, dueDayText } from '../../lib/dueDay';
 import { useAccess } from '../../lib/access';
 
@@ -157,7 +158,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
 
   // The plan grid is a full-screen route (/calendar/plan-grid). One entry point per role, below.
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const openGrid = (opts: { calendar?: string; month?: string; planId?: string } = {}) =>
     navigate(planGridHref(opts));
   // Older deep links (?tab=plans&grid=1&gridCalendar=&gridMonth=&gridPlan=) still work.
@@ -1013,6 +1014,26 @@ export const PlansTab: React.FC<PlansTabProps> = ({
       setIsReviewSubmitting(false);
     }
   };
+
+  // H3: ?planId=&review=<rowId|move> opens that plan in review mode (the same panel as the plan grid).
+  const reviewKey = searchParams.get('review');
+  if (linkedPlanId && reviewKey !== null) {
+    const withReview = (key: string | null) => {
+      const next = new URLSearchParams(searchParams);
+      if (key === null) next.delete('review');
+      else next.set('review', key);
+      setSearchParams(next, { replace: true });
+    };
+    return (
+      <PlanReviewMode
+        planId={linkedPlanId}
+        reviewKey={reviewKey}
+        onSelect={(key) => withReview(key)}
+        onExit={() => withReview(null)}
+        exitLabel="Open the plan view"
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">

@@ -620,7 +620,7 @@ export async function transitionWorkItem(id, transitionData, user, options = {})
           type: 'approval_requested',
           title: 'Deliverable Review Requested',
           message: `${workItem.title} (${workItem.stageKey || 'Stage'}) submitted by ${user.name || 'Worker'} for approval.`,
-          link: `/feedback?tab=stages&workItemId=${workItem._id}`,
+          link: `/feedback/review-studio?workItemId=${workItem._id}`,
           metadata: { workItemId: workItem._id, contentPieceId: workItem.contentPieceId },
         });
       }

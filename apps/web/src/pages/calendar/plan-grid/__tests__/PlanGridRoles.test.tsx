@@ -1,10 +1,8 @@
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { PLAN_GRID_DISPLAY_COLUMNS, DELIVERABLE_TYPE_KEYS, PLAN_GRID_COLUMNS } from '@mmp/shared';
 import { PlanGrid } from '../PlanGrid';
-import { PlansApprovalTab } from '../../../feedback/PlansApprovalTab';
 import type { GridData, GridRow } from '../types';
 
 const calls: { url: string; method: string; body: any }[] = [];
@@ -42,12 +40,6 @@ vi.mock('../../../../lib/api', async () => {
 let approvalPlans: any[] = [];
 let decisionError: { message: string; code: string } | null = null;
 let reviewResponse: any = { data: {} };
-const monthlyApprovalPlans = [
-  { _id: 'plan1', code: 'PLAN-2031-11-001', title: 'SM November 2031', kind: 'monthly', calendar: 'sm', periodStart: '2031-11-01T00:00:00.000Z', periodEnd: '2031-11-30T23:59:59.999Z', status: 'Submitted', createdAt: '2031-10-01T00:00:00.000Z', rowCount: 2, submittedRowCount: 1, approvedRowCount: 0 },
-];
-const individualApprovalPlans = [
-  { ...monthlyApprovalPlans[0], kind: 'individual', title: 'Sales one-off', code: 'PLAN-2031-11-002' },
-];
 
 const people = [
   { _id: 'p-writer', name: 'Asha Writer', role: 'executive', workPreferences: ['Script', 'Content'] },
@@ -292,6 +284,24 @@ describe('Marketing Head review in the grid', () => {
   });
 });
 
+describe('A sent-back notice opens the row (H4: ?row=)', () => {
+  it('the SM Manager lands on the sent-back row: its panel is open with the feedback', async () => {
+    role = 'sm_manager';
+    gridResponse = grid({ permissions: { canEdit: true, canReview: false, readOnly: false } });
+    render(<PlanGrid initialCalendar="sm" initialMonth="2031-11" initialPlanId="plan1" initialRowId="r2" onClose={vi.fn()} />);
+    const panel = await screen.findByRole('dialog', { name: 'Campus tour' });
+    expect(within(panel).getByRole('region', { name: 'Review feedback' })).toHaveTextContent('Shorter hook, please.');
+  });
+
+  it('a row that is gone: the grid opens with no panel', async () => {
+    role = 'sm_manager';
+    gridResponse = grid({ permissions: { canEdit: true, canReview: false, readOnly: false } });
+    render(<PlanGrid initialCalendar="sm" initialMonth="2031-11" initialPlanId="plan1" initialRowId="gone" onClose={vi.fn()} />);
+    await screen.findByText(/PLAN-2031-11-001 ·/);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});
+
 describe('Executive read-only grid', () => {
   it('hides editing, paste, delete, submit and review actions', async () => {
     role = 'creative_head';
@@ -393,59 +403,5 @@ describe('Accessible names and cell errors', () => {
     const visible = document.getElementById(cell.getAttribute('aria-describedby')!)!;
     expect(visible).toBeVisible();
     expect(visible.className).not.toMatch(/sr-only/);
-  });
-});
-
-describe('Plans waiting for approval (Feedback page)', () => {
-
-  it('monthly plans: admin (backup reviewer) and the Creative Manager get the review link, and no review buttons here', async () => {
-    approvalPlans = monthlyApprovalPlans;
-    for (const r of ['admin', 'creative_lead']) {
-      role = r;
-      const { unmount } = render(
-        <MemoryRouter>
-          <PlansApprovalTab />
-        </MemoryRouter>
-      );
-      await screen.findByRole('button', { name: /PLAN-2031-11-001/ });
-      expect(await screen.findByRole('button', { name: 'Review in plan grid' })).toBeInTheDocument();
-      expect(screen.getByText('Monthly plans are reviewed row by row in the plan grid.')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Approve All Rows|Approve Selected|Request Changes/ })).not.toBeInTheDocument();
-      unmount();
-    }
-  });
-
-  it('individual plans (not in the grid) keep their review here, for the leads and admin', async () => {
-    approvalPlans = individualApprovalPlans;
-    role = 'creative_lead';
-    const { unmount } = render(
-      <MemoryRouter>
-        <PlansApprovalTab />
-      </MemoryRouter>
-    );
-    await screen.findByRole('button', { name: /PLAN-2031-11-002/ });
-    expect(await screen.findByRole('button', { name: 'Approve All Rows' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /in plan grid/ })).not.toBeInTheDocument();
-    unmount();
-    // Admin is a backup reviewer (Phase 12b): the same review buttons.
-    role = 'admin';
-    const admin = render(
-      <MemoryRouter>
-        <PlansApprovalTab />
-      </MemoryRouter>
-    );
-    await screen.findByRole('button', { name: /PLAN-2031-11-002/ });
-    expect(await screen.findByRole('button', { name: 'Approve All Rows' })).toBeInTheDocument();
-    admin.unmount();
-    // A read-only head sees the plan, with no review buttons.
-    role = 'creative_head';
-    render(
-      <MemoryRouter>
-        <PlansApprovalTab />
-      </MemoryRouter>
-    );
-    await screen.findByRole('button', { name: /PLAN-2031-11-002/ });
-    expect(await screen.findByText('Only a Creative Manager, a Marketing Growth Manager or an Admin can approve or return plan rows.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve All Rows' })).not.toBeInTheDocument();
   });
 });

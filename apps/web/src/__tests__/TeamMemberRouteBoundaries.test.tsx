@@ -53,7 +53,7 @@ beforeAll(async () => {
   await Promise.all([
     import('../pages/reports/ReportsOverviewPage'),
     import('../pages/workload/TeamWorkloadPage'),
-    import('../pages/feedback/FeedbackPage'),
+    import('../pages/feedback/ReviewHubPage'),
     import('../pages/issues/IssuesBlockersPage'),
   ]);
 }, 30000);
@@ -96,6 +96,14 @@ describe('team_member route boundaries', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/reports'), WAIT);
     await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/reports/v2?'))).toBe(true), WAIT);
     expect(apiCalls.some((u) => u.startsWith('/api/reports/overview'))).toBe(false);
+  });
+
+  it('/feedback/legacy (old page, removed in H4) opens the Review Hub', async () => {
+    currentRole = 'creative_lead';
+    visit('/feedback/legacy');
+    await waitFor(() => expect(window.location.pathname).toBe('/feedback'), WAIT);
+    expect(await screen.findByRole('heading', { level: 1, name: /review hub/i }, WAIT)).toBeInTheDocument();
+    await waitFor(() => expect(apiCalls.some((u) => u.startsWith('/api/review-hub/v2'))).toBe(true), WAIT);
   });
 
   it('/feedback: a team_member gets the Review Hub for their own steps', async () => {

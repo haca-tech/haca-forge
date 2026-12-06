@@ -66,6 +66,7 @@ import { autofillRowPlan } from './autofill.service.js';
 import { validatePlanAndRows } from './validation.js';
 import { ContentPiece } from './contentPiece.model.js';
 import { CalendarPlan } from './plan.model.js';
+import { planReview } from './planReview.service.js';
 
 export async function listPlans(req, res, next) {
   try {
@@ -80,6 +81,14 @@ export async function getPlan(req, res, next) {
   try {
     const plan = await planService.getPlanById(req.params.id, req.user);
     res.json({ data: plan });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getPlanReview(req, res, next) {
+  try {
+    res.json({ data: await planReview(req.params.id, req.user) });
   } catch (err) {
     next(err);
   }

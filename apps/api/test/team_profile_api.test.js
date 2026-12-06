@@ -255,7 +255,8 @@ describe('Team Directory and Worker Profile API Suite', () => {
       expect(filtered.body.data.items.map((i) => i._id)).toEqual(res.body.data.items.map((i) => i._id));
       const profile = await request(app).get(`/api/team/${worker1._id}`).set('Authorization', `Bearer ${headToken}`);
       expect(profile.status).toBe(200);
-      expect(profile.body.data.kpis.lateCount).toBe(1);
+      // H1: the only past-due step is submitted and waiting for approval: never late for its owner.
+      expect(profile.body.data.kpis.lateCount).toBe(0);
       expect(writer.currentStep).toBeDefined();
       expect(writer.currentStep.stageKey).toBe('Content');
     });

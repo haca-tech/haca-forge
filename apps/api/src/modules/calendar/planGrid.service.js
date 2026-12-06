@@ -295,7 +295,22 @@ export function toGridRow(piece, workItems = []) {
   };
 }
 
-async function loadGridRows(planId) {
+/**
+ * H3 review mode: each step of a grid row with its owner, deadline and state (the same state the
+ * grid's status columns show; '' when the row has no steps yet).
+ */
+function gridRowSteps(row, workItems = []) {
+  const wiByStage = new Map(workItems.map((w) => [w.stageKey, w]));
+  return row.stages.map((s) => ({
+    stage: s,
+    owner: row[OWNER_FIELD_BY_STAGE[s]] || '',
+    deadline: row.stepDeadlines?.[s] || '',
+    status: stepStatus(s, row.stages, null, wiByStage.get(s)),
+  }));
+}
+
+/** The grid rows of one plan (monthly or individual). `withSteps` adds `steps` (review mode). */
+export async function loadGridRows(planId, { withSteps = false } = {}) {
   const pieces = await ContentPiece.find({ planId })
     .populate('postingOwnerId', 'name')
     .populate('stagePlan.ownerId', 'name')
@@ -317,7 +332,12 @@ async function loadGridRows(planId) {
     if (!byPiece.has(k)) byPiece.set(k, []);
     byPiece.get(k).push(w);
   }
-  return pieces.map((p) => toGridRow(p, byPiece.get(String(p._id)) || []));
+  return pieces.map((p) => {
+    const wis = byPiece.get(String(p._id)) || [];
+    const row = toGridRow(p, wis);
+    if (withSteps) row.steps = gridRowSteps(row, wis);
+    return row;
+  });
 }
 
 async function gridPermissions(user, calendar = 'sm') {

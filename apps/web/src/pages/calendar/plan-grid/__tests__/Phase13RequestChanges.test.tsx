@@ -1,10 +1,8 @@
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { PLAN_GRID_DISPLAY_COLUMNS, DELIVERABLE_TYPE_KEYS, PLAN_GRID_COLUMNS, canDecide } from '@mmp/shared';
 import { PlanGrid } from '../PlanGrid';
-import { PlansApprovalTab } from '../../../feedback/PlansApprovalTab';
 import type { GridData, GridRow } from '../types';
 
 // Phase 13: plan rows sent back with a message and suggested values; whole-plan Request changes;
@@ -200,39 +198,6 @@ describe('The other lead sees the grid read-only', () => {
     await show({ permissions: { canEdit: false, canReview: false, readOnly: true }, planApprovers: ['Check Lead'] });
     expect(screen.getByText("Read-only view: Check Lead approves this calendar's plans.")).toBeInTheDocument();
     for (const name of [/Request changes on plan/, /Approve whole plan/, /Approve selected/]) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
-  });
-});
-
-describe('Plans waiting for approval are listed per calendar lead', () => {
-  const p = (id: string, calendar: string) => ({
-    _id: id, code: `PLAN-${id}`, title: `${calendar} plan`, kind: 'individual', calendar,
-    periodStart: '2031-11-01T00:00:00.000Z', periodEnd: '2031-11-30T23:59:59.999Z', status: 'Submitted',
-    createdAt: '2031-10-01T00:00:00.000Z', rowCount: 1, submittedRowCount: 1, approvedRowCount: 0, rows: [],
-  });
-  const showList = async () => {
-    approvalPlans = [p('sm1', 'sm'), p('ads1', 'ads')];
-    render(<MemoryRouter><PlansApprovalTab /></MemoryRouter>);
-  };
-
-  it('Marketing Growth Manager sees Ads plans only; Creative Manager sees the rest; admin sees all', async () => {
-    role = 'growth_lead';
-    await showList();
-    expect(await screen.findByText('ads plan')).toBeInTheDocument();
-    expect(screen.queryByText('sm plan')).not.toBeInTheDocument();
-  });
-
-  it('Creative Manager', async () => {
-    role = 'creative_lead';
-    await showList();
-    expect(await screen.findByText('sm plan')).toBeInTheDocument();
-    expect(screen.queryByText('ads plan')).not.toBeInTheDocument();
-  });
-
-  it('admin', async () => {
-    role = 'admin';
-    await showList();
-    expect(await screen.findByText('sm plan')).toBeInTheDocument();
-    expect(screen.getByText('ads plan')).toBeInTheDocument();
   });
 });
 

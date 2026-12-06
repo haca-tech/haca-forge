@@ -234,6 +234,24 @@
    "viewer"
   ]
  },
+ "GET /api/calendar/:id/review": {
+  "guards": [
+   [
+    "calendar.plan",
+    "calendar.approve",
+    "calendar.view"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "creative_head",
+   "production_head",
+   "creative_lead",
+   "growth_lead",
+   "sm_manager",
+   "viewer"
+  ]
+ },
  "GET /api/calendar/:id/rows/:rowId/history": {
   "guards": [
    [
@@ -521,43 +539,43 @@
    "sm_manager"
   ]
  },
- "GET /api/review-hub": {
-  "guards": [
-   [
-    "feedback.respond",
-    "feedback.view_all",
-    "review.read_all"
-   ]
-  ],
-  "roles": [
-   "admin",
-   "creative_head",
-   "production_head",
-   "creative_lead",
-   "growth_lead",
-   "sm_manager",
-   "executive"
-  ]
- },
- "GET /api/review-hub/requests": {
-  "guards": [
-   [
-    "feedback.respond",
-    "feedback.view_all",
-    "review.read_all"
-   ]
-  ],
-  "roles": [
-   "admin",
-   "creative_head",
-   "production_head",
-   "creative_lead",
-   "growth_lead",
-   "sm_manager",
-   "executive"
-  ]
- },
  "GET /api/review-hub/steps/:workItemId/timeline": {
+  "guards": [
+   [
+    "feedback.respond",
+    "feedback.view_all",
+    "review.read_all"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "creative_head",
+   "production_head",
+   "creative_lead",
+   "growth_lead",
+   "sm_manager",
+   "executive"
+  ]
+ },
+ "GET /api/review-hub/v2": {
+  "guards": [
+   [
+    "feedback.respond",
+    "feedback.view_all",
+    "review.read_all"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "creative_head",
+   "production_head",
+   "creative_lead",
+   "growth_lead",
+   "sm_manager",
+   "executive"
+  ]
+ },
+ "GET /api/review-hub/v2/counts": {
   "guards": [
    [
     "feedback.respond",

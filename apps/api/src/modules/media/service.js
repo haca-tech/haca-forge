@@ -511,7 +511,7 @@ export async function postMessage(clipId, messageData, user) {
         type: 'new_message',
         title: 'New message on clip',
         message: `${user.name || 'Shooter'} commented on "${clip.title}"`,
-        link: `/feedback?workItemId=${workItem._id}&clipId=${clip._id}`,
+        link: `/feedback/review-studio?workItemId=${workItem._id}`,
       });
     }
   } else {
@@ -888,7 +888,7 @@ export async function submitClipsForApproval(stageItemId, user, { delayReason } 
       type: 'submission_ready',
       title: 'Clips submitted for review',
       message: `${user.name || 'Shooter'} submitted clips for "${workItem.title}"`,
-      link: `/feedback?workItemId=${workItem._id}`,
+      link: submission?._id ? `/feedback/review-studio?submissionId=${submission._id}` : `/feedback/review-studio?workItemId=${workItem._id}`,
     });
   }
 

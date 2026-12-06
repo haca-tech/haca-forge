@@ -180,6 +180,13 @@ router.post(
   planController.submitPlan
 );
 
+// H3 review mode: the plan's pending items and who decides each (read only; same guard as GET /:id).
+router.get(
+  '/:id/review',
+  requireAnyPermission('calendar.plan', 'calendar.approve', 'calendar.view'),
+  planController.getPlanReview
+);
+
 router.post(
   '/:id/review',
   requirePermission('calendar.approve'),

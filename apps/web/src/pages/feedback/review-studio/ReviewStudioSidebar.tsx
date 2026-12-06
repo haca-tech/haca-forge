@@ -1,4 +1,4 @@
-import { ROLE_LABELS, type UserRole } from '@mmp/shared';
+import { ROLE_LABELS, formatShortDate, submissionStatusLabel, type UserRole } from '@mmp/shared';
 import React, { useState } from 'react';
 import {
   FileText,
@@ -582,12 +582,12 @@ export const ReviewStudioSidebar: React.FC<ReviewStudioSidebarProps> = ({
                     <div>
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-xs">Version {ver.versionNumber}</span>
-                        <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-white/70 text-ui-text border border-ui-line">
-                          {ver.status}
+                        <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-white/70 text-ui-text border border-ui-line" data-testid="version-status">
+                          {submissionStatusLabel(ver.status)}
                         </span>
                       </div>
                       <span className="text-[11px] text-ui-muted block mt-0.5">
-                        {new Date(ver.submittedAt).toLocaleDateString()} by{' '}
+                        {formatShortDate(ver.submittedAt)} by{' '}
                         {ver.submittedBy?.name || 'Creator'}
                       </span>
                     </div>
