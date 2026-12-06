@@ -5154,3 +5154,27 @@ One run on the final code (HEAD `57ee331` plus this change, the working tree unc
 - API **2249/2249** (142 files);
 - date tests (`npm run test:dates`, 11 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **223/223** each;
 - `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **105/105** each.
+
+## Review Hub H3: plan review mode (2026-12-06)
+Phase 3 of 4 of the Review Hub redesign. The Review Hub's calendar links (`review=<rowId|move>`, built in H1) now open a review mode in the plan grid (monthly plans) and in the Plans tab plan view (individual plans), with one shared panel. Decisions use the existing routes; no decision rule changed.
+
+**API commit.**
+- New `GET /api/calendar-plans/:id/review` (`planReview.service.js`, read only, same guard as `GET /:id`): the plan, its pending items (move, edit, delete, new rows) with who asked, when, why, the edit's before → after list and the move's calendars, every row with its steps (owner, deadline, state), and per item `canDecide` / `blockedReason`. `canDecide` runs the decision routes' own check (`decisionBlock` wraps `assertDecidesOn`), so the page never offers a button the server refuses.
+- `loadGridRows` is exported with an optional `steps` list (the grid's own call is unchanged).
+- Approver notices open review mode on the right item (`planReviewLink`, shared with the hub): edit and delete requests, move requests, "plan submitted" (first waiting row) and "row resubmitted" (that row). Notices to the SM Manager are unchanged. Old `/feedback?request=` links still open the hub.
+- Tests: new `apps/api/test/h3_plan_review_mode.test.js` (17); `review_hub_plan_requests.test.js` (the two link tests now expect review mode); `fixtures/route_guard_snapshot.json` (the new route).
+
+**Web commit.**
+- New `apps/web/src/pages/calendar/plan-review/PlanReviewMode.tsx`: banner ("Reviewing <code> · N items to decide", Prev / Next, Back to Review Hub, leave review mode), the plan's rows with "New" / "Edit waiting" / "Delete waiting" (and "Move waiting"), the selected row outlined and scrolled into view, and the panel (side panel on desktop, bottom sheet on a phone) per kind, with row history. Approve / Request changes (comment required); new rows: Approve selected / Approve all / Request changes with a comment per row. After a decision: message, reload, next item; "All done" at the end; 409 `EDIT_REQUEST_CHANGED` reloads with "This request was updated, review it again". Read-only: no buttons; not the approver or one's own request: no buttons and "Only the <role> can decide this."
+- `PlanGridPage.tsx` and `PlansTab.tsx` show it when `review=` is in the URL; the grid's redirect of an individual plan keeps `review=`.
+- Tests: new `apps/web/src/pages/calendar/plan-review/__tests__/PlanReviewMode.test.tsx` (24): banner, highlighting, panel per kind, approve and request changes (comment required), new rows (selected, all, comment per row), auto-advance, all done, 409 reload, other errors, read-only and non-approver, Prev / Next, deep links (no item, individual plan from the grid, Plans tab), 360 px bottom sheet.
+
+**Screenshots** (local demo DB `marketing_portal_r2demo`, `EMAIL_DRIVER=console`, scheduler off, API :8091, web :5199; DB dropped after): Creative Manager on an SM monthly plan, an edit, a delete and new rows, each at 1440 and 360 px. No sideways scroll, panel sticky on desktop and a bottom sheet at 360, selected row in view, no control under 44 px.
+
+### Gate
+One run on the final code (HEAD `2d5670d` plus both H3 commits, the working tree unchanged from start to end of the run; this entry's figures are the only edit after it):
+- shared build, typecheck and web build pass;
+- web **840/840** (93 files);
+- API **2266/2266** (143 files);
+- date tests (`npm run test:dates`, 11 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **223/223** each;
+- `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **105/105** each.
