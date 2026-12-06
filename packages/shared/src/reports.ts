@@ -23,13 +23,17 @@
  * On time      completed date ≤ publish date (IST). Late: completed after it. A completed work with
  *              no recorded date counts as on time (nothing shows it was late).
  * Pending      approved rows not completed, each in exactly one bucket, first match wins:
- *              overdue (an open, unlocked step past its due day) > waiting approval (a step
- *              submitted and waiting on a reviewer) > in progress (any step started or finished)
- *              > not started. Rows submitted but not approved: "awaiting plan approval".
+ *              overdue (an open, unlocked step past its due day that is not waiting on a
+ *              reviewer) > waiting approval (a step submitted and waiting on a reviewer) > in
+ *              progress (any step started or finished) > not started. Rows submitted but not
+ *              approved: "awaiting plan approval".
  * Step late    handed in (first submission; posting for Post) after its due day: the same IST
  *              rule as delay reasons (isLateSubmission / lateDays).
- * Step overdue open (not finished), unlocked, and past its due day (IST); a locked step waits on an
- *              earlier one and is never overdue itself (the same rule as the Overdue label).
+ * Step overdue open (not finished), unlocked, past its due day (IST) and NOT waiting on a reviewer
+ *              (its latest version submitted): that wait is the approver's (an approval wait),
+ *              never the owner's. A locked step waits on an earlier one and is never overdue
+ *              itself. A step sent back and still in rework past its due day IS overdue. The
+ *              same rule as the Overdue label (stepTimeLabels).
  * Skipped      skipped steps are ignored everywhere.
  * Stuck        pending and (overdue, or waiting for approval more than STUCK_WAIT_DAYS days).
  * Trend        buckets by publish date: week → days, month → weeks (Mon–Sun, cut at the month's
@@ -264,10 +268,19 @@ export function stepLateDays(s: ReportStepInput): number {
   return at ? lateDays(dueOf(s), at) : 0;
 }
 
-/** Open (not finished), unlocked and past its due day (IST). Days overdue, 0 when not overdue. */
-export function stepOverdueDays(s: ReportStepInput, now: DateLike = new Date()): number {
+/** Open (not finished), unlocked and past its due day (IST), whatever it is waiting on. */
+function stepPastDueDays(s: ReportStepInput, now: DateLike = new Date()): number {
   if (!s || s.isSkipped || isDone(s) || s.isLocked) return 0;
   return isPastDueDay(dueOf(s), now as Date) ? lateDays(dueOf(s), now as Date) : 0;
+}
+
+/**
+ * Days overdue, 0 when not overdue: open, unlocked, past its due day (IST) and not waiting on a
+ * reviewer. A step waiting for approval is never overdue; the wait is the approver's.
+ */
+export function stepOverdueDays(s: ReportStepInput, now: DateLike = new Date()): number {
+  if (!s || s.awaitingReview) return 0;
+  return stepPastDueDays(s, now);
 }
 
 /**
@@ -487,7 +500,9 @@ export function rootCause(steps: ReportStepInput[], _plan: ReportPlanInput | nul
     const dueKey = dueKeyOf(s);
     const handIn = handInKey(s);
     const doneKey = doneKeyOf(s);
-    const overdueNow = stepOverdueDays(s, now);
+    // Past due whatever it waits on: a step waiting on a reviewer past its due day is still late
+    // work, caused by the approval wait (below), though it is not overdue for its owner.
+    const overdueNow = stepPastDueDays(s, now);
     const lateHandIn = Boolean(dueKey && handIn && handIn > dueKey);
     const finishedLate = Boolean(dueKey && doneKey && doneKey > dueKey);
     const waitingPastDue = Boolean(!isDone(s) && s.awaitingReview && !lateHandIn && overdueNow > 0);

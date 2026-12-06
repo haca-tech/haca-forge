@@ -5097,3 +5097,33 @@ One run on the pushed commit:
 - web **794/794** (90 files);
 - API **2220/2220** (141 files);
 - date tests (`npm run test:dates`, 10 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **194/194** each; `dashboard_v2.test.js` also under `CLOCK_SHIFT_DAYS=60` (both TZ): 22/22.
+
+## Review Hub H1: two live bugs and one hub API (2026-12-06)
+Phase 1 of 4 of the Review Hub redesign. API and labels only; the hub page is unchanged (H2), and the old `/api/review-hub` routes stay until H4.
+
+- **B1, a waiting step labelled "Changes requested".** Cause: the hub labelled a step from its raw status (`getStepStatusLabel('Feedback')` = "Changes requested"), but a link submission is also saved as `Feedback`. Fix: one shared `stepStatusLabel` (`@mmp/shared`, on `stepReviewState` and the latest version): Waiting for approval / Changes requested / Rework in progress / the plain words. Used by the hub (list and step panel), Review Studio (owner header; the version list now says "Waiting for approval", "Changes requested", "Approved" via `submissionStatusLabel`, with IST short dates instead of the browser's date), Work Detail and My Work.
+- **B2, "Overdue by 1 day" on a step submitted on its due date.** Cause: the Overdue rule (`stepTimeLabels`, and the engine's `stepOverdueDays`) looked only at "open, unlocked, past due". Fix, one rule everywhere: a step whose latest version is waiting for review is **never overdue**; the wait is the approver's (an approval wait, as `stuckAt` and `rootCause` already said). A step sent back and still in rework past its due day is overdue, labelled "Rework overdue N days"; the earlier on-time version keeps its on-time record. `evaluateSteps` reads each open step's latest version and passes the review state to `stepTimeLabels`.
+- **Review Studio queue:** `waitingDays` in IST calendar days (was 24-hour blocks).
+- **New API** `GET /api/review-hub/v2?tab=&calendar=&q=&page=` and `GET /api/review-hub/v2/counts` (`reviewHub/v2.service.js`): one item shape for every kind (`work_review`, `plan_rows`, `row_edit`, `row_delete`, `plan_move`, `pause`, `flag`, `sent_back`, `history`, `my_request`); lists and counts built by the same code, so a count always equals its list. Tabs: approvers and read-only heads (Work reviews, Calendar approvals, Pause requests, Flagged (round 4); Sent back, History); SM Manager (Sent back to me, Waiting for the approver, My steps sent back, History); Executive (Needs my action, Waiting for approval, History). Routing by the resolver (Creative Manager: SM, Sales, Academics & Management, Other; Growth Manager: Ads; admin: all), never one's own work, plan or request. To-do order: overdue or Urgent first, then longest waiting, then due soonest; Calendar approvals kept together per plan, plan groups by their most urgent item; plan items take the earliest posting date involved as their due date and are never overdue. History: last 30 days, 20 a page. `total` = what this person must act on (read-only roles 0). The Viewer still gets 403. Plain words and IST short dates in every text. Links: Review Studio for the version; plan grid (monthly) or Plans tab (individual) with `review=<rowId|move>` (read from H2/H3); pause and flag in the hub (null); Work Detail or the grid row for items sent back.
+
+### Figures that change (and why)
+All from the one rule "waiting for review is never overdue" (nothing else changed in the engine):
+- **Reports** (`/api/reports/v2`, page, profile report, CSV, PDF): a pending work whose only past-due open step is waiting for review moves from the **Overdue** bucket to **Waiting for approval** (`pendingBreakdown`, the status donut and the table's status); `lateOverdueNow.overdueSteps` no longer counts such steps; `daysOverdue` of the work and of that step in the work timeline is 0 (its approval wait is shown instead). Completed, on time, late, planned, approved, the root cause (still "approval wait", same days) and the delay-reason summary are unchanged; `isStuck`: such a work is stuck only once it has waited more than 2 days (`STUCK_WAIT_DAYS`); before, being past due made it stuck at once.
+- **Dashboard v2:** `rightNow.overdueNow` and the `overdue_now` list drop waiting steps (they stay in `waitingApproval`); the board's days overdue for them is 0; the SM Manager's and admin's "Needs attention" no longer list them as overdue steps; `/me` (Your day) no longer counts them as overdue and they are not "to do next" as overdue.
+- **My Work:** a waiting step past its due day moves from the **Overdue** group (and the Overdue count) to Upcoming; its card shows no Overdue chip. Rework past due: "Rework overdue N days".
+- **Work Detail, Tracker, work list, pipeline stepper, Calendar:** no Overdue chip on a waiting step (the Calendar's step `isOverdue` is now also by IST day and never for a locked or skipped step).
+- **Profiles and team:** the profile KPI `lateCount` / `openOverdue` and the Team directory's "late" on the current step no longer count waiting steps.
+- **Overdue reminder job:** no "Overdue" notification for a step waiting on its reviewer.
+
+### Tests
+- New `apps/api/test/h1_review_hub_v2.test.js` (25, in the date run): B1 labels (shared function, old hub list and step panel, v2); B2 (time labels, v2 on time / late / waiting days / rework overdue, the engine's overdue, bucket, `stuckAt`, root cause and Dashboard `nowCounts`, My Work groups, Review Studio queue in IST days); routing (Creative Manager no Ads, Growth Manager Ads only, admin all, never one's own); each role's tabs; counts equal list totals on `/v2` and `/v2/counts`; totals (read-only 0); Viewer 403; order; plan groups; plan due dates; History 30 days and paging; `shortTitle` ≤ 90; no raw values in any text; links per kind and plan kind.
+- New `apps/web/src/pages/feedback/review-studio/__tests__/H1Labels.test.tsx` (2): the version list's plain states and IST dates; the owner header labels.
+- Changed: `team_profile_api.test.js` (`lateCount` 1 → 0: its only past-due step is waiting for approval); `fixtures/route_guard_snapshot.json` (the two new routes, same guard as `/api/review-hub`). `test:dates` now includes the H1 test.
+
+### Gate
+One run on the final code (HEAD `4314ee5` plus this change, the working tree unchanged from start to end of the run; this entry's figures are the only edit after it):
+- shared build, typecheck and web build pass;
+- web **796/796** (91 files);
+- API **2245/2245** (142 files);
+- date tests (`npm run test:dates`, 11 files, now with the H1 test) under `TZ=UTC` and `TZ=Asia/Kolkata`: **219/219** each;
+- `reports_engine_shared`, `dashboard_v2` and `h1_review_hub_v2` under `CLOCK_SHIFT_DAYS=60` (both TZ): **101/101** each.

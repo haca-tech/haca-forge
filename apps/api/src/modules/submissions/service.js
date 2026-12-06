@@ -47,6 +47,7 @@ import {
   canSeeAllReviewText,
   canDecide,
 } from '@mmp/shared';
+import { istDayDiff } from '@mmp/shared';
 
 /**
  * Checks if user has access to a content piece (owner or team contributor)
@@ -1127,8 +1128,8 @@ export async function getReviewQueue(user) {
   const now = Date.now();
 
   return submissions.map((sub) => {
-    const submittedMs = sub.submittedAt ? new Date(sub.submittedAt).getTime() : now;
-    const waitingDays = Math.max(0, Math.floor((now - submittedMs) / (1000 * 3600 * 24)));
+    // Whole IST calendar days since the version was sent (submitted today: 0).
+    const waitingDays = sub.submittedAt ? Math.max(0, istDayDiff(new Date(now), sub.submittedAt) ?? 0) : 0;
 
     const workItemObj = sub.workItemId && typeof sub.workItemId === 'object' ? sub.workItemId : null;
     const workItemIdStr = workItemObj?._id ? workItemObj._id.toString() : (sub.workItemId?.toString() || '');

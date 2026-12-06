@@ -7,12 +7,12 @@ import {
   canDecide,
   canSeeAllReviewText,
   decisionCalendarsFor,
-  getStepStatusLabel,
   isApprover,
   isReadOnlyViewer,
   isWorker,
   normalizeRole,
   stepReviewState,
+  stepStatusLabel,
 } from '@mmp/shared';
 import { WorkItem } from '../workItems/model.js';
 import { Submission, Rating } from '../submissions/model.js';
@@ -171,7 +171,8 @@ export async function reviewInbox(user, { tab, q = '', calendar = '' } = {}) {
     owner: { _id: idOf(step.ownerId), name: step.ownerId?.name || '' },
     status: step.status,
     reviewState: stepReviewState(step.status, l?.status, step.revisions || 0),
-    statusLabel: getStepStatusLabel(step.status),
+    // The shared label from the latest version (a waiting v1 is "Waiting for approval").
+    statusLabel: stepStatusLabel({ status: step.status, latestSubmissionStatus: l?.status, revisions: step.revisions, isLocked: step.isLocked, isSkipped: step.isSkipped }),
     version: l?.version || null,
     submittedAt: l?.submittedAt || null,
     decidedAt: bucketKey === 'history' ? step.approvedAt || l?.reviewedAt || null : l?.reviewedAt || null,
@@ -333,7 +334,7 @@ export async function stepTimeline(workItemId, user) {
       owner: { _id: idOf(step.ownerId), name: step.ownerId?.name || '' },
       status: step.status,
       reviewState: state,
-      statusLabel: getStepStatusLabel(step.status),
+      statusLabel: stepStatusLabel({ status: step.status, latestSubmissionStatus: latest?.status, revisions: step.revisions, isLocked: step.isLocked, isSkipped: step.isSkipped }),
       version: latest?.version || null,
       dueDate: step.deadline || step.dueDate || null,
       revisions: step.revisions || 0,

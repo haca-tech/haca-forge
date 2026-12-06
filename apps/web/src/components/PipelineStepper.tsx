@@ -192,7 +192,8 @@ export const PipelineStepper: React.FC<PipelineStepperProps> = ({ stages: rawSta
             const Icon = STAGE_ICON[String(st.stageKey)] || FileText;
             const lastSubmit = st.resubmittedAt || st.submittedAt;
             const finish = st.postedAt || st.approvedAt;
-            const late = st.deadline && !isDone(st) && !st.isSkipped ? overdueDays(st.deadline) : 0;
+            // Never late while waiting on a reviewer (status Pending here): the wait is the approver's.
+            const late = st.deadline && !isDone(st) && !st.isSkipped && st.status !== 'Pending' ? overdueDays(st.deadline) : 0;
             const locked = st.isLocked && !isDone(st);
             const owner = st.ownerId;
 

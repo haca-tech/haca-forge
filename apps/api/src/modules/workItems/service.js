@@ -766,7 +766,12 @@ export async function getMyWork(user) {
     }
 
     const dueKey = dateKeyOf(item.deadline || item.dueDate);
+    // Waiting on a reviewer: nothing for the owner to do and never overdue (the wait is the
+    // approver's); past its due day it sits with Upcoming, not under Overdue.
+    const waitingOnReviewer = stepReviewState(item.status, item.latestSubmissionStatus, item.revisions || 0) === 'awaiting_review';
     if (!dueKey) {
+      upcoming.push(item);
+    } else if (dueKey < todayIst && waitingOnReviewer) {
       upcoming.push(item);
     } else if (dueKey < todayIst) {
       overdue.push(item);
@@ -820,7 +825,7 @@ import { canReopen } from './reopen.js';
 import { approvedOutputOf } from './access.js';
 import { attachTimeLabels } from './timeLabels.js';
 import { markAwaitingReview, revisionNoteFor } from './reviewState.js';
-import { hasTimeLabel, compareUrgentThenDue } from '@mmp/shared';
+import { hasTimeLabel, compareUrgentThenDue, isPastDueDay, stepReviewState } from '@mmp/shared';
 import { editsPlans, handlesDeliverables, hasPermission, isOwnScope } from '../../lib/roleAccess.js';
 
 /** Same rule as the WorkItem isOverdue virtual, which .lean() results do not carry. */
@@ -882,7 +887,10 @@ export async function getCalendarWorkItems(filters = {}, user) {
   const individualSteps = await individualPlanIds(stepPieces.map((piece) => piece.planId));
   const planOfPiece = new Map(stepPieces.map((piece) => [String(piece._id), String(piece.planId)]));
   for (const item of workItems) {
-    item.isOverdue = isPastDeadline(item.deadline, item.status);
+    // The Overdue rule (IST due day, unlocked); a step waiting on a reviewer is never overdue.
+    item.isOverdue =
+      !item.awaitingReview && item.status !== 'Pending' && !item.isLocked && !item.isSkipped &&
+      item.status !== 'Approved' && item.status !== 'Published' && isPastDueDay(item.deadline, new Date());
     item.isIndividual = !item.contentPieceId || individualSteps.has(planOfPiece.get(String(item.contentPieceId)));
   }
 

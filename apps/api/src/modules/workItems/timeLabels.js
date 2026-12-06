@@ -2,8 +2,10 @@ import {
   firstSubmittedAt,
   isFinishedStepStatus,
   stepElapsedWork,
+  stepReviewState,
   stepTimeLabels,
 } from '@mmp/shared';
+import { latestVersionStatuses } from './reviewState.js';
 import { Blocker } from '../blockers/model.js';
 import { ContentPiece } from '../calendar/contentPiece.model.js';
 import { loadStepHistory } from './history.js';
@@ -19,9 +21,13 @@ export async function evaluateSteps(steps, { now = new Date(), withElapsed = tru
   if (!list.length) return result;
   const ids = list.map((s) => s._id);
 
-  const [history, blockers] = await Promise.all([
+  // The latest version of each open step in review or rework: a step waiting on a reviewer is
+  // never overdue, one sent back past its due day is "Rework overdue" (stepTimeLabels).
+  const inReview = list.filter((s) => ['Feedback', 'Pending', 'In Progress'].includes(s.status));
+  const [history, blockers, latest] = await Promise.all([
     loadStepHistory(list),
     Blocker.find({ workItemId: { $in: ids }, status: 'Active' }).select('workItemId blockedAt createdAt reason').lean(),
+    latestVersionStatuses(inReview.map((s) => s._id)),
   ]);
   // A posted Post step saved before posting times were recorded: its piece's published time.
   const postNeedsPiece = list.filter(
@@ -61,7 +67,8 @@ export async function evaluateSteps(steps, { now = new Date(), withElapsed = tru
       const open = (step.intervals || []).filter((iv) => iv && iv.kind === 'blocked' && !iv.endedAt).at(-1);
       if (open?.startedAt) blocker = { since: open.startedAt, reason: step.blockerReason || '' };
     }
-    const labels = stepTimeLabels(step, { now, blockedSince: blocker?.since, firstSubmitted: first || undefined });
+    const reviewState = stepReviewState(step.status, latest.get(id) || null, step.revisions || 0);
+    const labels = stepTimeLabels(step, { now, blockedSince: blocker?.since, firstSubmitted: first || undefined, reviewState });
     const elapsed = withElapsed
       ? stepElapsedWork(step, { startedAt: step.startedAt || h.startedAt, firstSubmittedAt: first })
       : null;
@@ -72,6 +79,7 @@ export async function evaluateSteps(steps, { now = new Date(), withElapsed = tru
       elapsed,
       blocker,
       changesRequested: Boolean(h.changesRequested),
+      reviewState,
       history: h,
     });
   }

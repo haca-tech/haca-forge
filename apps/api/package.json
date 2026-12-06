@@ -7,7 +7,7 @@
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
     "test": "vitest run",
-    "test:dates": "vitest run test/step_deadlines_ist.test.js test/delay_reasons.test.js test/approval_deadlines_and_arrival.test.js test/reports_engine_shared.test.js test/reports_v2_api.test.js test/reports_v2_compare.test.js test/reports_v2_table.test.js test/reports_v2_quality.test.js test/reports_v2_export.test.js test/dashboard_v2.test.js",
+    "test:dates": "vitest run test/step_deadlines_ist.test.js test/delay_reasons.test.js test/approval_deadlines_and_arrival.test.js test/reports_engine_shared.test.js test/reports_v2_api.test.js test/reports_v2_compare.test.js test/reports_v2_table.test.js test/reports_v2_quality.test.js test/reports_v2_export.test.js test/dashboard_v2.test.js test/h1_review_hub_v2.test.js",
     "test:watch": "vitest",
     "check:syntax": "node scripts/check-syntax.js",
     "seed:admin": "node scripts/seed-admin.js",
