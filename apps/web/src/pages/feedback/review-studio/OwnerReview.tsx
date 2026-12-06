@@ -4,7 +4,7 @@ import { apiFetch } from '../../../lib/api';
 import { StepSubmitDialog } from '../../../components/StepSubmitDialog';
 import { submitButtonLabel } from '../../../lib/stepLinks';
 import { stepStatusLabel } from '@mmp/shared';
-import { timeAgo } from '../FeedbackPage';
+import { timeAgo } from '../timeline';
 
 /**
  * Review Studio in "my review" mode: the step owner reads and replies; decisions stay with the

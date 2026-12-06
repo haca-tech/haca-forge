@@ -1,3 +1,5 @@
+import { isDecisionWrite, notifyReviewCountsChanged } from "./reviewCountsEvents";
+
 export class ApiError extends Error {
   code: string;
   statusCode: number;
@@ -268,6 +270,9 @@ export async function apiFetch<T = any>(
       errorPayload?.details,
     );
   }
+
+  // H4: a decision anywhere refreshes the Review Hub menu badge.
+  if (isDecisionWrite(endpoint, fetchOptions.method)) notifyReviewCountsChanged();
 
   return data as T;
 }

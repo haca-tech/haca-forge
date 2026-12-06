@@ -66,6 +66,7 @@ export const PlanGridPage: React.FC = () => {
       initialCalendar={params.get('calendar') || 'sm'}
       initialMonth={params.get('month') || undefined}
       initialPlanId={params.get('plan') || undefined}
+      initialRowId={params.get('row') || undefined}
       onLocationChange={(loc) => {
         const next = new URLSearchParams();
         next.set('calendar', loc.calendar);

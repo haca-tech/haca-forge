@@ -1,10 +1,8 @@
 import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
 import { getAvailableActions, stepTimeLabels } from '@mmp/shared';
 import { PausePanel, type PauseInfo } from '../pause/PauseControls';
-import { PauseRequestsTab } from '../../pages/feedback/PauseRequestsTab';
 import { TrackerRow } from '../../pages/calendar/tracker/TrackerRow';
 import { matchesStatus, TRACKER_STATUSES, type TrackerPiece } from '../../pages/calendar/tracker/trackerModel';
 import { TimeLabelChips } from '../TimeLabelChips';
@@ -104,25 +102,6 @@ describe('Lead and read-only viewers', () => {
     render(<PausePanel stepId="s1" stepTitle="This step" pause={{ ...base, state: 'paused', active: req, canRequest: false }} onChanged={vi.fn()} />);
     expect(screen.getByRole('region', { name: 'Paused' })).toBeInTheDocument();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
-  });
-
-  it('Feedback "Pause requests": decide buttons only where allowed; reject asks for the optional message', async () => {
-    listResponse = [
-      { _id: 'a', workItem: { _id: 'w1', title: 'Campus reel – Edit', status: 'In Progress', calendar: 'sm' }, owner: { _id: 'o1', name: 'Ravi' }, reasonLabel: 'Urgent task', note: 'Launch', urgentStep: null, pauseUntil: null, requestedAt: '2034-03-10T05:00:00.000Z', canDecide: true },
-      { _id: 'b', workItem: { _id: 'w2', title: 'Ads reel – Edit', status: 'Feedback', calendar: 'ads' }, owner: { _id: 'o2', name: 'Asha' }, reasonLabel: 'Other', note: 'Doctor', urgentStep: null, pauseUntil: '2034-03-12', requestedAt: '2034-03-10T06:00:00.000Z', canDecide: false },
-    ];
-    const onCount = vi.fn();
-    render(<MemoryRouter><PauseRequestsTab onCount={onCount} /></MemoryRouter>);
-    const list = await screen.findByRole('list', { name: 'Pause requests' });
-    expect(onCount).toHaveBeenCalledWith(2);
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByRole('button', { name: 'Approve pause: Campus reel – Edit' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve pause: Ads reel – Edit' })).not.toBeInTheDocument();
-    expect(screen.getByText('Step is Feedback')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Reject pause: Campus reel – Edit' }));
-    const dlg = await screen.findByRole('dialog', { name: 'Reject pause request' });
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Reject request' }));
-    await waitFor(() => expect(posts()[0]).toEqual({ url: '/api/work/w1/pause-request/decide', method: 'POST', body: { decision: 'reject' } }));
   });
 });
 

@@ -212,13 +212,15 @@ interface Props {
   initialCalendar: string;
   initialMonth?: string;
   initialPlanId?: string;
+  /** H4: open this row's panel once the grid has loaded (a sent-back notice to the SM Manager). */
+  initialRowId?: string;
   onClose: () => void;
   onChanged?: () => void;
   /** Called when calendar, month or plan change, so the page URL can follow (reload keeps the place). */
   onLocationChange?: (loc: { calendar: string; month: string; planId?: string }) => void;
 }
 
-export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initialPlanId, onClose, onChanged, onLocationChange }) => {
+export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initialPlanId, initialRowId, onClose, onChanged, onLocationChange }) => {
   const [calendar, setCalendar] = useState(initialCalendar && initialCalendar !== 'all' ? initialCalendar : 'sm');
   const [month, setMonth] = useState(initialMonth || nextMonthKey(monthKeyInAppTz(new Date())));
   const [planId, setPlanId] = useState<string | undefined>(initialPlanId);
@@ -236,6 +238,16 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     setPanelKeyRaw(key);
   };
   const [panelSaving, setPanelSaving] = useState(false);
+  // H4: ?row=<rowId> opens that row once it is on the grid (only the first time).
+  const openedRowRef = useRef(false);
+  useEffect(() => {
+    if (!initialRowId || openedRowRef.current) return;
+    if (lines.some((l) => l.key === initialRowId)) {
+      openedRowRef.current = true;
+      setPanelKey(initialRowId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lines, initialRowId]);
   const [submitting, setSubmitting] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const pasteChecking = false;

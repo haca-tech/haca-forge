@@ -101,8 +101,11 @@ export const ReviewStudioPage: React.FC = () => {
   const access = useAccess();
   const { on } = useSocket();
   const navigate = useNavigate();
-  const { id: routeWorkItemId } = useParams<{ id: string }>();
+  const { id: pathWorkItemId } = useParams<{ id: string }>();
   const [searchParams] = useSearchParams();
+  // H4: notices open a step here with ?workItemId= (the route form /feedback/review/:id still works).
+  const queryWorkItemId = searchParams.get('workItemId') || '';
+  const routeWorkItemId = pathWorkItemId || queryWorkItemId || undefined;
 
   // Review Queue state
   const [queue, setQueue] = useState<ReviewQueueItem[]>([]);
@@ -163,6 +166,11 @@ export const ReviewStudioPage: React.FC = () => {
             return wId === routeWorkItemId;
           });
           if (foundIdx !== -1) initialIndex = foundIdx;
+          else if (queryWorkItemId) {
+            // A notice for a step that is no longer waiting: show that step's latest version.
+            fetchSubmissionByWorkItem(queryWorkItemId);
+            return;
+          }
         }
 
         setQueueIndex(initialIndex);
@@ -180,7 +188,7 @@ export const ReviewStudioPage: React.FC = () => {
       setErrorMsg(err?.message || 'Failed to load review queue');
       setLoading(false);
     }
-  }, [routeWorkItemId, searchParams, user?.role]);
+  }, [routeWorkItemId, queryWorkItemId, searchParams, user?.role]);
 
   useEffect(() => {
     fetchReviewQueue();

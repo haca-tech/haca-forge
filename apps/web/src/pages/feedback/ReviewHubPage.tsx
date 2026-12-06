@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays,
   ChevronDown,
@@ -18,18 +18,18 @@ import {
 import { CALENDAR_LIST, CANONICAL_REVISION_ROOT_CAUSES, formatShortDate, formatShortDateTime, type CanonicalRevisionRootCause } from '@mmp/shared';
 import { apiFetch } from '../../lib/api';
 import { useAccess } from '../../lib/access';
-import { PLAN_REQUESTS_CHANGED } from '../../lib/planRequests';
 import { pauseApi } from '../../components/pause/PauseControls';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
 import { submitButtonLabel } from '../../lib/stepLinks';
-import { describe, type TimelineEvent } from './FeedbackPage';
+import { describe, type TimelineEvent } from './timeline';
+import { notifyReviewCountsChanged } from '../../lib/reviewCountsEvents';
 
 /**
  * Review Hub (H2): one page on GET /api/review-hub/v2. One toolbar (To do and To follow tabs with
  * counts, search and calendar, all in the URL), one card for every kind with its one action, and
  * the step's timeline inline. Calendar approvals are grouped by plan; Sent back is split into
  * Not started and Rework in progress. After any action the list and /v2/counts are read again.
- * The old page (FeedbackPage) stays at /feedback/legacy until H4.
+ * The old page was removed in H4; /feedback/legacy now redirects here.
  */
 
 export type HubKind = 'work_review' | 'plan_rows' | 'row_edit' | 'row_delete' | 'plan_move' | 'pause' | 'flag' | 'sent_back' | 'history' | 'my_request';
@@ -107,7 +107,7 @@ export const EMPTY: Record<string, string> = {
 };
 
 /** Old /feedback links (Dashboard, notifications) still land on the right tab. */
-const LEGACY_TAB: Record<string, string> = { waiting: 'work_reviews', changes: 'sent_back', plans: 'calendar_approvals', flagged: 'flags', needs_action: 'needs_my_action' };
+const LEGACY_TAB: Record<string, string> = { stages: 'work_reviews', waiting: 'work_reviews', changes: 'sent_back', plans: 'calendar_approvals', flagged: 'flags', needs_action: 'needs_my_action' };
 
 const KIND_ICON: Record<HubKind, React.ComponentType<{ className?: string }>> = {
   work_review: Sparkles,
@@ -434,6 +434,48 @@ export const ReviewHubPage: React.FC = () => {
     load();
   }, [load]);
 
+  // H4: old stored links keep working.
+  // - /feedback?tab=stages&workItemId=… (and ?workItemId=…): the step in Review Studio.
+  // - /feedback?request=row-…|move-…: review mode on that request while it is still waiting
+  //   (searched in this person's list, every page); otherwise the hub says it was decided.
+  const navigate = useNavigate();
+  const legacyStep = params.get('workItemId') || '';
+  useEffect(() => {
+    if (legacyStep && !access.isOwnScope) navigate(`/feedback/review-studio?workItemId=${encodeURIComponent(legacyStep)}`, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [legacyStep]);
+  const requestKey = params.get('request') || '';
+  const resolvedRequest = useRef('');
+  useEffect(() => {
+    if (!requestKey || !data || resolvedRequest.current === requestKey) return;
+    resolvedRequest.current = requestKey;
+    let alive = true;
+    (async () => {
+      let found: HubItem | undefined = data.items.find((i) => i.id === requestKey);
+      for (let p = 2; !found && p <= Math.min(data.pages || 1, 50); p++) {
+        try {
+          const res = await apiFetch<{ data: HubData }>(`/api/review-hub/v2?${new URLSearchParams({ tab: data.tab, page: String(p) })}`);
+          found = res?.data?.items?.find((i) => i.id === requestKey);
+        } catch {
+          break;
+        }
+      }
+      if (!alive) return;
+      if (found?.link) {
+        navigate(found.link, { replace: true });
+        return;
+      }
+      setNotice('This request has already been decided.');
+      const out = new URLSearchParams(params);
+      out.delete('request');
+      setParams(out, { replace: true });
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [requestKey, data]);
+
   // Search: typed text reaches the URL after a short pause.
   useEffect(() => {
     if (qDraft === q) return;
@@ -462,7 +504,7 @@ export const ReviewHubPage: React.FC = () => {
     } catch {
       // the list already holds this person's counts
     }
-    window.dispatchEvent(new Event(PLAN_REQUESTS_CHANGED));
+    notifyReviewCountsChanged();
   }, [load, calendar, q]);
 
   const run: Run = async (fn, done) => {
@@ -502,7 +544,7 @@ export const ReviewHubPage: React.FC = () => {
         role="tab"
         aria-selected={active}
         onClick={() => setParam({ tab: t.key, step: '' })}
-        className={`ui-tab shrink-0 gap-1.5 px-3 ${active ? 'is-active' : ''} ${followStyle && !active ? 'opacity-80 font-medium' : ''}`}
+        className={`ui-tab shrink-0 gap-1.5 px-3 xl:gap-1 xl:px-2.5 whitespace-nowrap ${active ? 'is-active' : ''} ${followStyle && !active ? 'opacity-80 font-medium' : ''}`}
         data-testid={`tab-${t.key}`}
       >
         {t.label}
@@ -562,7 +604,7 @@ export const ReviewHubPage: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto space-y-4 min-w-0" data-testid="review-hub">
+    <div className="max-w-6xl 2xl:max-w-7xl mx-auto space-y-4 min-w-0" data-testid="review-hub">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.02em] text-ui-ink">Review Hub</h1>
@@ -575,14 +617,15 @@ export const ReviewHubPage: React.FC = () => {
         )}
       </header>
 
-      <div className="glass-card p-2 flex flex-col lg:flex-row lg:items-center gap-2 min-w-0" data-testid="hub-toolbar">
-        <div className="flex items-center gap-1 overflow-x-auto lg:overflow-visible lg:flex-wrap min-w-0 flex-1 pb-0.5" role="tablist" aria-label="Review Hub tabs" data-testid="hub-pills">
-          {todo.length > 0 && <span className="shrink-0 px-2 text-[10px] font-bold uppercase tracking-wider text-ui-muted">To do</span>}
+      <div className="glass-card p-2 flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-2 min-w-0" data-testid="hub-toolbar">
+        <div className="flex items-center gap-1 overflow-x-auto lg:overflow-visible lg:flex-wrap xl:flex-nowrap xl:flex-none xl:max-w-full xl:gap-0.5 min-w-0 flex-1 pb-0.5 xl:pb-0" role="tablist" aria-label="Review Hub tabs" data-testid="hub-pills">
+          {todo.length > 0 && <span className="shrink-0 px-2 xl:px-1.5 text-[10px] font-bold uppercase tracking-wider text-ui-muted whitespace-nowrap">To do</span>}
           {todo.map(pill)}
-          {follow.length > 0 && <span className="shrink-0 ml-2 px-2 text-[10px] font-bold uppercase tracking-wider text-ui-muted border-l border-ui-line">To follow</span>}
+          {follow.length > 0 && <span className="shrink-0 ml-2 px-2 xl:ml-1 xl:px-1.5 text-[10px] font-bold uppercase tracking-wider text-ui-muted border-l border-ui-line whitespace-nowrap">To follow</span>}
           {follow.map(pill)}
         </div>
-        <div className="flex items-center gap-2 shrink-0 min-w-0">
+        {/* From 1280 px the pills keep one line; search and the calendar move below them when both do not fit. */}
+        <div className="flex items-center gap-2 shrink-0 min-w-0 lg:ml-auto">
           {searchOpen ? (
             <div className="relative flex-1 min-w-0">
               <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-ui-muted" aria-hidden="true" />
@@ -602,7 +645,7 @@ export const ReviewHubPage: React.FC = () => {
               <Search className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
-          <select aria-label="Calendar" className="ui-select h-11 min-w-0 flex-1 lg:flex-none lg:w-44" value={calendar} onChange={(e) => setParam({ calendar: e.target.value })}>
+          <select aria-label="Calendar" className="ui-select h-11 min-w-0 flex-1 lg:flex-none lg:w-44 xl:w-40" value={calendar} onChange={(e) => setParam({ calendar: e.target.value })}>
             <option value="">All calendars</option>
             {CALENDAR_LIST.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
