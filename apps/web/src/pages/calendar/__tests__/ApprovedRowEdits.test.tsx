@@ -59,8 +59,10 @@ const ev = (action: string, at: string, over: Partial<PlanEditEvent> = {}): Plan
   ...over,
 });
 
-// The grid and the Plans tab are heavy to render; in the full run the default 5 s is too tight.
-vi.setConfig({ testTimeout: 30000 });
+// Each test here takes 0.1-0.5 s alone. In the full run (97 files in parallel) the first render of
+// the plan grid in this file ran past 5 s (the next one took 3.4 s), so the default is too tight; same margin as the
+// grid's WorkingCopy tests. No request or timer is waited on.
+vi.setConfig({ testTimeout: 15000 });
 
 describe('planEdits (shared helper): requests and counts from the row history', () => {
   it('each send is one entry with its outcome; a resend after a send-back is a new entry', () => {
