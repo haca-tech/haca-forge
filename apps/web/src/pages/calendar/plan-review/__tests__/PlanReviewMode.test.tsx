@@ -137,7 +137,8 @@ describe('Plan review mode (H3): banner and rows', () => {
     expect(within(screen.getByTestId('review-row-move')).getByTestId('pending-badge')).toHaveTextContent('Move waiting');
     expect(screen.getByTestId('review-row-r-del')).toHaveAttribute('aria-current', 'true');
     expect(screen.getByTestId('review-row-r-edit')).not.toHaveAttribute('aria-current');
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+    // The scroll runs in an effect after the rows are on screen, so it can follow the render.
+    await waitFor(() => expect(Element.prototype.scrollIntoView).toHaveBeenCalled());
   });
 
   it('Prev / Next walk the items in order', async () => {

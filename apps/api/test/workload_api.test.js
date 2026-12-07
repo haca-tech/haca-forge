@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
+import { eligibleStepsFor } from '@mmp/shared';
 import { app } from '../src/server.js';
 import { env } from '../src/config/env.js';
 import { connectDB } from '../src/config/db.js';
@@ -35,7 +36,7 @@ describe('Simple workload API', () => {
 
   async function step(owner, { stageKey = 'Edit', status = 'Not Started', dueIn = 2, isLocked = false, extra = {} } = {}) {
     return WorkItem.create({
-      title: `${TAG} ${owner} ${stageKey} ${Math.round(Math.random() * 1e9)}`,
+      title: `${TAG} ${P[owner] ? owner : 'other'} ${stageKey} ${Math.round(Math.random() * 1e9)}`,
       workType: 'Reel',
       stageKey,
       stageOrder: 1,
@@ -43,7 +44,8 @@ describe('Simple workload API', () => {
       isLocked,
       reviewRequired: true,
       calendar: 'sm',
-      ownerId: P[owner]._id,
+      // A fixture key, or a person (someone outside this file's fixtures).
+      ownerId: (P[owner] || owner)._id,
       departmentId: dept._id,
       deadline: new Date(Date.now() + dueIn * DAY),
       dueDate: new Date(Date.now() + dueIn * DAY),
@@ -200,9 +202,11 @@ describe('Simple workload API', () => {
 
     it('revision counts and ratings change nothing', async () => {
       const before = await recommendAssignee({ stageKey: 'Edit', deadline: new Date(Date.now() + 2 * DAY) }, P.admin);
-      const winner = Object.keys(P).find((k) => String(P[k]._id) === String(before.recommendedPerson._id));
+      // Whoever is recommended (any eligible editor in the shared test database, not only this file's).
+      const winner = before.recommendedPerson;
+      expect(eligibleStepsFor(winner)).toContain('Edit');
       const done = await step(winner, { status: 'Approved', extra: { revisions: 7 } });
-      await Rating.create({ submissionId: new mongoose.Types.ObjectId(), workItemId: done._id, stageKey: 'Edit', workerId: P[winner]._id, raterId: P.creativeLead._id, score: 1 });
+      await Rating.create({ submissionId: new mongoose.Types.ObjectId(), workItemId: done._id, stageKey: 'Edit', workerId: winner._id, raterId: P.creativeLead._id, score: 1 });
       const after = await recommendAssignee({ stageKey: 'Edit', deadline: new Date(Date.now() + 2 * DAY) }, P.admin);
       expect(String(after.recommendedPerson._id)).toBe(String(before.recommendedPerson._id));
     });

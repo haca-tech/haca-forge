@@ -107,7 +107,9 @@ describe('Old /feedback?request= links', () => {
     open('/feedback?request=row-gone');
     expect(await screen.findByText('This request has already been decided.')).toBeInTheDocument();
     expect(screen.getByTestId('where').textContent).toMatch(/^\/feedback/);
-    expect(screen.getByTestId('where').textContent).not.toContain('request=');
+    // The notice is an ordinary state update; the router applies the new URL in a transition, so it
+    // can land one render later.
+    await waitFor(() => expect(screen.getByTestId('where').textContent).not.toContain('request='));
     expect(hubCalls()[0]).toContain('tab=calendar_approvals');
   });
 });

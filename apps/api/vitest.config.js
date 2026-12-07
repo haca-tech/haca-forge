@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { TEST_DB_URI } from './test/helpers/testDb.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -21,9 +22,11 @@ export default defineConfig({
     fileParallelism: false,
     // Opt-in clock shift (CLOCK_SHIFT_DAYS) to check for tests tied to today's real date.
     setupFiles: ['./test/helpers/clockShift.js'],
+    // Once per run, before any file: empty the local test database (a stopped run leaves data behind).
+    globalSetup: ['./test/helpers/globalSetup.js'],
     env: {
       NODE_ENV: 'test',
-      MONGODB_URI: 'mongodb://127.0.0.1:27017/marketing_portal_test',
+      MONGODB_URI: TEST_DB_URI,
       // Test-only signing secrets, so a fresh checkout runs without a .env. They sign tokens
       // for the test database only and are never used anywhere else.
       JWT_SECRET: 'test-only-jwt-secret-not-for-any-real-environment-0001',
