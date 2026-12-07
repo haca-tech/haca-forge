@@ -182,7 +182,10 @@ describe('Routing parity: reviewers, plan approvers, posters, recipients', () =>
   // Legacy oracles, mirrored from the cited lines.
   const legacy = {
     allSm: () => Person.find({ role: 'sm_manager', status: 'active' }), // transition 689, handoff 155, blockers 138, pause 67
-    firstSm: () => Person.findOne({ role: 'sm_manager', status: 'active' }).lean(), // plan.service 508, 880
+    // The first SM Manager in the resolver's documented order (name, then id). Without a sort this
+    // is the collection's natural order, which only matches when no other file's SM Manager is in
+    // the shared test database.
+    firstSm: () => Person.findOne({ role: 'sm_manager', status: 'active' }).sort({ name: 1, _id: 1 }).lean(), // plan.service 508, 880
     flagged: (item) =>
       Person.find({
         $or: [

@@ -5,6 +5,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import mongoose from 'mongoose';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
+import { eligibleStepsFor } from '@mmp/shared';
 import { app } from '../src/server.js';
 import { env } from '../src/config/env.js';
 import { connectDB } from '../src/config/db.js';
@@ -40,6 +41,8 @@ describe('Review Hub', () => {
 
   /** A step with `changes` earlier change-request rounds and a current round in `status`. */
   async function step(owner, { calendar = 'sm', stageKey = 'Edit', status = 'Feedback', changes = 0, title, version = true, extra = {} } = {}) {
+    // A fixture key, or a person (someone outside this file's fixtures).
+    const ownerId = (P[owner] || owner)._id;
     const rounds = [];
     for (let i = 0; i < changes; i++) rounds.push({ roundNumber: i + 1, startedAt: ago(30 - i * 5), submittedAt: ago(29 - i * 5), decisionAt: ago(28 - i * 5), decision: 'changes_requested' });
     rounds.push({ roundNumber: changes + 1, startedAt: ago(6), submittedAt: status === 'In Progress' ? null : ago(5) });
@@ -52,7 +55,7 @@ describe('Review Hub', () => {
       isLocked: false,
       reviewRequired: true,
       calendar,
-      ownerId: P[owner]._id,
+      ownerId,
       departmentId: dept,
       deadline: new Date(Date.now() + 5 * 86400000),
       startedAt: ago(30),
@@ -62,9 +65,9 @@ describe('Review Hub', () => {
     });
     if (version && status !== 'In Progress') {
       for (let i = 0; i < changes; i++) {
-        await Submission.create({ workItemId: w._id, stageKey, version: i + 1, kind: 'link', status: 'changes_requested', submittedById: P[owner]._id, submittedAt: ago(29 - i * 5), reviewedAt: ago(28 - i * 5), reviewedById: P.creativeLead._id, linkUrl: `https://drive.google.com/file/d/v${i + 1}` });
+        await Submission.create({ workItemId: w._id, stageKey, version: i + 1, kind: 'link', status: 'changes_requested', submittedById: ownerId, submittedAt: ago(29 - i * 5), reviewedAt: ago(28 - i * 5), reviewedById: P.creativeLead._id, linkUrl: `https://drive.google.com/file/d/v${i + 1}` });
       }
-      await Submission.create({ workItemId: w._id, stageKey, version: changes + 1, kind: 'link', status: 'submitted', submittedById: P[owner]._id, submittedAt: ago(5), linkUrl: `https://drive.google.com/file/d/v${changes + 1}` });
+      await Submission.create({ workItemId: w._id, stageKey, version: changes + 1, kind: 'link', status: 'submitted', submittedById: ownerId, submittedAt: ago(5), linkUrl: `https://drive.google.com/file/d/v${changes + 1}` });
     }
     return w;
   }
@@ -224,19 +227,21 @@ describe('Review Hub', () => {
     });
 
     it('Recommended Owner: revision history never changes the recommendation (eligibility, availability and workload only)', async () => {
-      // Two editors with more free hours than anyone else, equally loaded: the tie goes by name (recA).
+      // Two more editors with plenty of free hours. Whoever is recommended (any eligible editor in the
+      // shared test database, not only this file's) must stay recommended.
       for (const key of ['recA', 'recB']) {
         P[key] = await Person.create({ name: `0 ${TAG} ${key}`, email: `${key}@review-hub-test.com`, role: 'executive', status: 'active', jobRole: 'Video Editor', workPreferences: ['Edit'], weeklyCapacityHours: 168 });
       }
       const before = await recommendAssignee({ stageKey: 'Edit', estimatedEffortHrs: 4 }, P.admin);
-      expect(String(before.recommendedPerson._id)).toBe(String(P.recA._id));
-      const first = ['recA', 'recB'].find((k) => String(P[k]._id) === String(before.recommendedPerson._id));
+      const first = before.recommendedPerson;
+      expect(eligibleStepsFor(first)).toContain('Edit');
+      expect(before.candidatePool.map((c) => String(c._id))).toEqual(expect.arrayContaining([String(P.recA._id), String(P.recB._id)]));
       // Closed steps with many revisions for the recommended person (closed, so workload is unchanged).
       for (let i = 0; i < 3; i++) {
         const done = await step(first, { status: 'Approved', changes: 0 });
         await WorkItem.updateOne({ _id: done._id }, { $set: { revisions: 6 } });
       }
-      expect(await WorkItem.countDocuments({ ownerId: P[first]._id, revisions: 6 })).toBe(3);
+      expect(await WorkItem.countDocuments({ ownerId: first._id, revisions: 6, title: new RegExp(`^${TAG} `) })).toBe(3);
       const after = await recommendAssignee({ stageKey: 'Edit', estimatedEffortHrs: 4 }, P.admin);
       expect(String(after.recommendedPerson._id)).toBe(String(before.recommendedPerson._id));
       expect(after.rationale).toBe(before.rationale);

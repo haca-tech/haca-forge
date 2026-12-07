@@ -7,7 +7,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import jwt from 'jsonwebtoken';
 import ExcelJS from 'exceljs';
-import { PLAN_TEMPLATE_HEADERS, istDateKey } from '@mmp/shared';
+import { PLAN_TEMPLATE_HEADERS, istDateKey, eligibleStepsFor } from '@mmp/shared';
 import { app } from '../src/server.js';
 import { env } from '../src/config/env.js';
 import { connectDB } from '../src/config/db.js';
@@ -153,9 +153,12 @@ describe('Row workflows', () => {
 
     it('the owner of the first step sees "From the plan" too', async () => {
       const step = await WorkItem.findOne({ contentPieceId: rows.editOnly.rowId, stageKey: 'Edit' }).lean();
-      const owner = Object.keys(people).find((k) => String(people[k]._id) === String(step.ownerId));
+      // Whoever the autofill picked (any eligible editor in the shared test database, not only this
+      // file's): they can take Edit, and they see the plan's brief.
+      const owner = await Person.findById(step.ownerId);
       expect(owner).toBeTruthy();
-      const res = await request(app).get(`/api/work-items/${step._id}`).set(as(owner));
+      expect(eligibleStepsFor(owner)).toContain('Edit');
+      const res = await request(app).get(`/api/work-items/${step._id}`).set({ Authorization: `Bearer ${make(owner)}` });
       expect(res.body.data.fromPlan).toMatchObject({ brief: 'Cut the campus footage', items: [{ url: DRIVE }] });
     });
 

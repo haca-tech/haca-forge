@@ -11,6 +11,7 @@ import { ActivityEvent } from '../src/modules/activity/model.js';
 import { recommendAssignee } from '../src/modules/assignment/service.js';
 import { workloadOfPerson } from '../src/modules/workload/service.js';
 import jwt from 'jsonwebtoken';
+import { eligibleStepsFor } from '@mmp/shared';
 import { env } from '../src/config/env.js';
 
 const makeToken = (user) =>
@@ -468,8 +469,10 @@ describe('Phase 4: Auto-Assignment Engine & Team Workload', () => {
       expect(rec.recommendedPerson).toBeDefined();
       expect(rec.stageKey).toBe('Edit');
       // The owner rule's eligibility: the job role sets it, preferences only narrow it (Emma
-      // prefers Edit; Charlie set no preferences, so he is not narrowed out). Workload picks one.
-      expect(['Editor Emma', 'Editor Charlie']).toContain(rec.recommendedPerson.name);
+      // prefers Edit; Charlie set no preferences, so he is not narrowed out). Workload picks one of
+      // the pool: someone who can take Edit (any eligible editor in the shared test database).
+      expect(eligibleStepsFor(rec.recommendedPerson)).toContain('Edit');
+      expect(rec.candidatePool.map((c) => String(c._id))).toContain(String(rec.recommendedPerson._id));
 
       // The pool holds both Video Editors and NOT Alice (a Graphic Designer cannot own Edit).
       const candidateNames = rec.candidatePool.map((c) => c.person.name);
