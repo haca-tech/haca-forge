@@ -59,6 +59,9 @@ const ev = (action: string, at: string, over: Partial<PlanEditEvent> = {}): Plan
   ...over,
 });
 
+// The grid and the Plans tab are heavy to render; in the full run the default 5 s is too tight.
+vi.setConfig({ testTimeout: 30000 });
+
 describe('planEdits (shared helper): requests and counts from the row history', () => {
   it('each send is one entry with its outcome; a resend after a send-back is a new entry', () => {
     const requests = planEditRequests([
