@@ -5284,3 +5284,29 @@ One run on the final code (HEAD `ec55c64`; working tree clean from start to end 
 - `reports_engine_shared`, `dashboard_v2`, `h1_review_hub_v2` and `rework_tracking` under `CLOCK_SHIFT_DAYS=60` (both TZ): **129/129** each.
 
 Earlier runs of the same gate, before the final commit: on `8510c59` the permission matrix flagged the two new routes (no standard guard) and the root-cause web test timed out; both fixed. On `24a885c` the route guard snapshot lacked the two routes (fixed), and five other API tests failed once (two `access_parity` default-poster checks, one each in `plan_row_workflows` and `workload_api`, one timeout in the new API test); they passed alone and in the final run, cause not found.
+
+## Flaky tests: causes and fixes (2026-12-07)
+
+Test-only: no application code changed. Line numbers of tests are as of `e323e32` (before the fix).
+
+- **Baseline (`e323e32`, dev servers stopped):** API 3 full runs, all 2316/2316. Web 3 full runs: one failure in run 1 (`PlanReviewMode.test.tsx:140`), the other two clean.
+- **Shared test database state (API).** Every API file uses one database (`marketing_portal_test`), one file at a time, and cleans up only its own people. A run that is stopped part-way never reaches its cleanup, so its people stay for the next run. The failures on `24a885c` came from a stopped run: the stray SM Manager was created at 11:58:42, before that run's API suite started at 12:04:41. Planting two stray eligible people (an SM Manager and a Video Editor) reproduced the same four failures, and a full run with them planted found two more files:
+  - `access_parity.test.js:185` (both default-poster checks): the oracle used `findOne` with no sort (natural order); the resolver sorts by name (`src/lib/accessResolver.js:146`). Fix: the oracle uses the same order (name, then id).
+  - `plan_row_workflows.test.js:156`: looked the auto-assigned Edit owner up among its own people. Fix: load whoever was assigned, check they can take Edit, sign in as them.
+  - `workload_api.test.js:203`: same, with the recommended owner (`src/modules/assignment/service.js:55` considers every active person). Fix: the step is built for the recommended person, who must be eligible for Edit.
+  - `review_hub.test.js:232`: expected the recommendation to be its own `recA`. Fix: whoever is recommended must be eligible and stay recommended; both fixtures must be in the pool.
+  - `assignment_and_workload.test.js:472`: expected one of two names. Fix: the recommended person is eligible for Edit and is in the pool.
+  - With the strays still planted, all five files pass (76/76).
+- **Clean start.** `apps/api/test/helpers/globalSetup.js` (new, in `vitest.config.js`) runs once before any file: it removes every document from the local test database (collections and indexes stay) and puts the reference departments back. It refuses any database but `marketing_portal_test` on this machine. The departments matter: `plan_row_workflows` approves rows and failed on an empty database, because it had relied on departments another file seeded.
+- **Unawaited updates (web).**
+  - `ReviewHubLegacyLinks.test.tsx:110` asserted the URL in the same tick as the notice. The page sets the notice and the URL together (`ReviewHubPage.tsx:468`, `:471`), but the router (react-router 7) applies a location change in a transition, so it can land one render later. Fix: wait for the URL.
+  - `PlanReviewMode.test.tsx:140` asserted the scroll straight after the panel appeared. The scroll runs in an effect after the rows render (`PlanReviewMode.tsx:226`). Fix: wait for the call.
+  - Neither was reproduced on demand (8 runs of both files under CPU load passed); the cause is from the code.
+- **Not explained:** the single 15 s timeout of `plan_approved_row_edits.test.js:243` in the run on `24a885c`. It did not reproduce with stray people, and the file takes about 6 s in every other run. Nothing was changed for it.
+
+Three consecutive full runs on the final code (HEAD `a7da948`; working tree clean from start to end of each; this entry is the only edit after them), each:
+- shared build, typecheck and web build pass;
+- web **897/897** (97 files);
+- API **2316/2316** (146 files);
+- date tests (`npm run test:dates`, 13 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **273/273** each;
+- `reports_engine_shared`, `dashboard_v2`, `h1_review_hub_v2` and `rework_tracking` under `CLOCK_SHIFT_DAYS=60` (both TZ): **129/129** each.
