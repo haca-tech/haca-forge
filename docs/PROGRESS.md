@@ -5251,3 +5251,36 @@ One run on the final code (HEAD `7c7cfac`; working tree clean from start to end 
 - API **2290/2290** (145 files);
 - date tests (`npm run test:dates`, 12 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **247/247** each;
 - `reports_engine_shared`, `dashboard_v2`, `h1_review_hub_v2` and `rework_tracking` under `CLOCK_SHIFT_DAYS=60` (both TZ): **129/129** each.
+
+## Approved monthly row edits, edit counts and edit history (2026-12-07)
+
+Bug: the SM Manager could edit an approved row of an individual plan but not of a monthly plan. No edit-request, started-work, decision or report rule changed; no data migrated or removed.
+
+- **Step 1 findings (line numbers as of `aaaa985`):**
+  - The API was never the block. Grid save (202 `edit_requested`), `PATCH …/rows/:rowId` and `DELETE …/rows/:rowId` all store a request for a monthly row; there is no monthly-only check. `ROW_SUBMITTED_LOCKED` (`plan.service.js:761`) applies to submitted rows only. Review mode is not involved.
+  - Main cause: `apps/web/src/pages/calendar/plan-grid/PlanGridRowPanel.tsx:272` stopped the save on any `validateRowSteps` error. Those are the new-row rules (`packages/shared/src/planRows.ts:921`, `PAST_DATE`), applied to every step, started and untouched ones included. Once any step deadline of an approved row had passed, nothing was sent. The server accepts the same edit (`planGrid.service.js:1019`).
+  - The Plans tab showed no row actions for a monthly plan (`PlansTab.tsx:1477`, `:1551`, `:1613`), and an approved row's grid cells were read-only with no hint (`PlanGrid.tsx:283`). The Delete button was hidden once work had started, with no reason.
+- **Fix (web):**
+  - `approvedEditErrors` (`planRowSteps.ts`): an approved row's edit is checked only on what it changes.
+  - Started steps are locked with "Started — can't change"; type and workflow lock once a step has started.
+  - An approved row's grid cells open row details for the SM Manager.
+  - Delete asks for a reason and sends a request; it is switched off with "Work has started — can't delete".
+  - Monthly plans get the same row actions in the Plans tab as individual plans, with the same components (`planEdits.tsx`).
+- **Edit counts:** one shared helper (`packages/shared/src/planEdits.ts`), read from the row history. Per row: `editsApproved`, `editsSentBack`, `editsWithdrawn`, `editPending`, `pending`, `deletesRequested`. Per plan: the same plus `rowsEdited`. Per calendar and month in the Plans tab header. Plan moves are listed, not counted. No ranking, no per-person figures.
+- **Edit history:** "Edited N×" badge on a row (grid, phone card, Plans tab) and an "Edit history" section on the open plan, with filters by outcome and type. Read-only for admin, the heads, the leads, the SM Manager and the viewer.
+- **API (read-only):** `GET /api/calendar-plans/edit-summary` and `GET /api/calendar-plans/:id/edit-history` (`planEditHistory.js`), 404 for team members, guard `calendar.view`. Rows carry `startedStages`, `deletable` and `editCounts`; the plan carries `editTotals`. Route guard snapshot regenerated (two routes added, nothing else).
+- **Also in this change:** Plans tab column alignment; the open plan fits at 360 px (the header's calendar select shrinks); the date-dependent "This week" test in `ReportsOverviewPage.test.tsx` uses a period that holds today.
+- **Tests:**
+  - `apps/api/test/plan_approved_row_edits.test.js` (26; also in the date run): monthly and individual side by side (owner, deadline, publish date, type and workflow, started-step refusals, delete request, delete refused once started, 403 for approvers and admin, 404 for executives, counts against the history, every outcome).
+  - `apps/web/src/pages/calendar/__tests__/ApprovedRowEdits.test.tsx` (40): the helper, the root-cause regression, locks, delete, badges, history, filters, the read-only roles.
+  - That web file has a 15 s timeout. Its root-cause test takes about 0.45 s alone and ran past 5 s in the full run (first render of the grid with 96 other files in parallel); it waits on no request or timer.
+- **Checked in the browser** on a local demo database (console email, scheduler off, dropped afterwards), at 1440 px and 360 px: no sideways overflow on the grid, row details, delete dialog, open plan, Edit history or row history.
+
+One run on the final code (HEAD `ec55c64`; working tree clean from start to end of the run; this entry is the only edit after it):
+- shared build, typecheck and web build pass;
+- web **897/897** (97 files);
+- API **2316/2316** (146 files);
+- date tests (`npm run test:dates`, 13 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **273/273** each;
+- `reports_engine_shared`, `dashboard_v2`, `h1_review_hub_v2` and `rework_tracking` under `CLOCK_SHIFT_DAYS=60` (both TZ): **129/129** each.
+
+Earlier runs of the same gate, before the final commit: on `8510c59` the permission matrix flagged the two new routes (no standard guard) and the root-cause web test timed out; both fixed. On `24a885c` the route guard snapshot lacked the two routes (fixed), and five other API tests failed once (two `access_parity` default-poster checks, one each in `plan_row_workflows` and `workload_api`, one timeout in the new API test); they passed alone and in the final run, cause not found.
