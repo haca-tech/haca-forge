@@ -234,6 +234,22 @@
    "viewer"
   ]
  },
+ "GET /api/calendar/:id/edit-history": {
+  "guards": [
+   [
+    "calendar.view"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "creative_head",
+   "production_head",
+   "creative_lead",
+   "growth_lead",
+   "sm_manager",
+   "viewer"
+  ]
+ },
  "GET /api/calendar/:id/review": {
   "guards": [
    [
@@ -257,6 +273,22 @@
    [
     "calendar.plan",
     "calendar.approve",
+    "calendar.view"
+   ]
+  ],
+  "roles": [
+   "admin",
+   "creative_head",
+   "production_head",
+   "creative_lead",
+   "growth_lead",
+   "sm_manager",
+   "viewer"
+  ]
+ },
+ "GET /api/calendar/edit-summary": {
+  "guards": [
+   [
     "calendar.view"
    ]
   ],
