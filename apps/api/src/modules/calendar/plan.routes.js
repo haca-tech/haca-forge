@@ -49,6 +49,13 @@ router.get(
   planController.getGrid
 );
 
+// Edit history of approved rows (display only): the month's counts for one calendar, and one
+// plan's list of requests. Team members get 404 (same isolation as the grid).
+const hiddenFromTeam = (req, res, next) =>
+  can(req.user, 'calendar.view') ? next() : res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found' } });
+router.get('/edit-summary', hiddenFromTeam, planController.getEditSummary);
+router.get('/:id/edit-history', hiddenFromTeam, planController.getEditHistory);
+
 // Only the SM Manager saves rows (approvers and Admin get 403 in the service: they approve or
 // request changes). A change to an approved row is stored as an edit request with a reason.
 router.post(

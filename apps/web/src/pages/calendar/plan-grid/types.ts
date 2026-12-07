@@ -1,4 +1,4 @@
-import type { PlanGridColumn, PlanGridColumnKey, PlanRowSuggestions, RowWorkflow, StageKey, SuggestionCandidate } from '@mmp/shared';
+import type { PlanEditCounts, PlanGridColumn, PlanGridColumnKey, PlanRowSuggestions, RowWorkflow, StageKey, SuggestionCandidate } from '@mmp/shared';
 
 /** Phase 13: the lead's open change request on a row (null when none). */
 export interface RowChangeRequest {
@@ -56,6 +56,10 @@ export interface GridRow {
   contentDoneDate?: string;
   /** False once any of the row's steps has started; delete is then refused (409). */
   deletable?: boolean;
+  /** Steps that have started: their owner and deadline are locked, and so are the type and workflow. */
+  startedStages?: StageKey[];
+  /** Edit history counts of the row (display only). */
+  editCounts?: PlanEditCounts;
   postingDate: string;
   topic: string;
   type: string;
@@ -214,6 +218,11 @@ export const STATUS_STAGE: Partial<Record<PlanGridColumnKey, StageKey>> = {
   editStatus: 'Edit',
   editDoneDate: 'Edit',
 };
+
+/** An approved row whose work has started: the SM Manager sees delete switched off, with the reason. */
+export function rowDeleteBlocked(row: GridRow | null | undefined, canEdit: boolean): boolean {
+  return Boolean(row && canEdit && row.rowStatus === 'approved' && row.deletable === false);
+}
 
 /** The SM Manager can delete a saved row until any of its steps has started (an approved row: by request). */
 export function rowCanBeDeleted(row: GridRow | null | undefined, canEdit: boolean): boolean {

@@ -201,6 +201,8 @@ describe('Reports page: filters in the URL', () => {
   });
 
   it('‹ › move by the API prevKey / nextKey; "This week" comes back to today', async () => {
+    // The shown week holds today whatever day the suite runs (the fixture's own week ended on 6 Dec 2026).
+    respond = async () => ({ data: report({ period: { ...report().period, start: todayKey(), end: todayKey() } }) });
     open();
     await ready();
     expect(screen.queryByTestId('period-current')).toBeNull(); // today is in the shown week

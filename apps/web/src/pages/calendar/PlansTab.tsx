@@ -18,13 +18,14 @@ import {
   ChevronLeft,
   ChevronRight,
 } from 'lucide-react';
-import { dateKeyOf, daysBetweenKeys, formatShortDate, CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey, workflowOptionsFor, defaultWorkflowFor, workflowFlags, ROW_WORKFLOW_LABELS, type RowWorkflow, todayKey, rowPipeline } from '@mmp/shared';
+import { dateKeyOf, daysBetweenKeys, formatShortDate, CALENDAR_LIST, getCalendarDefinition, type CalendarKey, type CalendarPlanStatus, type RowStatus, formatPlanRowCounts, isPostableWorkType, normalizeWorkType, planMonthKey, workflowOptionsFor, defaultWorkflowFor, workflowFlags, ROW_WORKFLOW_LABELS, type RowWorkflow, todayKey, rowPipeline, type PlanEditCounts, type PlanEditTotals } from '@mmp/shared';
 import { Avatar } from '../../components/Avatar';
-import { type StepKey, type StepLineState, calculateDueDateString, getExpectedStepDefs, buildDefaultSteps, applyAutofill, applyPostingDateChange, applyTypeChange, setStepDueDate, setStepOwner, validateRowSteps } from './planRowSteps';
+import { type StepKey, type StepLineState, calculateDueDateString, getExpectedStepDefs, buildDefaultSteps, applyAutofill, applyPostingDateChange, applyTypeChange, approvedEditErrors, setStepDueDate, setStepOwner, validateRowSteps } from './planRowSteps';
 import { confirmDialog, promptDialog, toast } from '../../lib/uiFeedback';
 import { announceResult, askEditReason } from '../../lib/requestResult';
 import { ApiError } from '../../lib/api';
 import { PendingEditBadge } from './plan-grid/PendingEditBadge';
+import { DELETE_BLOCKED_TEXT, EditedBadge, MonthEditSummary, PlanEditHistory, RowEditHistoryDialog, STARTED_LOCK_TEXT, WORKFLOW_LOCK_TEXT } from './planEdits';
 import { PlanReviewMode } from './plan-review/PlanReviewMode';
 import { dueDayKey, dueDayText } from '../../lib/dueDay';
 import { useAccess } from '../../lib/access';
@@ -43,6 +44,9 @@ export interface StagePlanPreviewItem {
 }
 
 export type { StepLineState } from './planRowSteps';
+
+/** The types the row form lists; a row with another stored type (a monthly row's "Reel") keeps it. */
+const ROW_FORM_TYPES = ['Reel A', 'Reel B', 'Reel C', 'Static Post', 'Carousel Post', 'Story', 'Poster', 'Brochure', 'Flyer', 'Banner', 'Standee', 'Certificate', 'ID Card', 'Presentation', 'Newsletter', 'Merchandise', 'Other'];
 
 export interface TeamMemberOption {
   _id: string;
@@ -76,6 +80,12 @@ interface PlanRow {
   pendingEdit?: { status: 'pending' | 'changes_requested' | 'applying'; kind?: 'edit' | 'delete'; reason?: string; comment?: string | null } | null;
   stagesGenerated?: boolean;
   stagePlan?: StagePlanPreviewItem[];
+  /** Steps that have started: locked in an edit request (owner, deadline, and the row's type and workflow). */
+  startedStages?: string[];
+  /** False once any step has started: the row can't be deleted. */
+  deletable?: boolean;
+  /** Edit history counts of the row (display only). */
+  editCounts?: PlanEditCounts;
 }
 
 interface CalendarPlan {
@@ -98,6 +108,8 @@ interface CalendarPlan {
   approvedRowCount: number;
   /** Phase 6: any generated step has started; the plan can no longer be deleted. */
   hasStartedWork?: boolean;
+  /** Edit history totals of the plan (display only). */
+  editTotals?: PlanEditTotals;
   submittedRowCount: number;
   changesRequestedRowCount: number;
   draftRowCount: number;
@@ -186,6 +198,11 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const gridLabel = isCreativeHead ? 'Review in plan grid' : isExecutive ? 'View plan grid' : 'Open plan grid';
   const canOpenGrid = isSMManager || isCreativeHead || isExecutive;
   const isMonthlyPlan = selectedPlan?.kind === 'monthly';
+  // Row actions: an individual plan's rows as before; a monthly plan's approved rows take the same
+  // edit and delete requests here (its other rows are worked on in the plan grid).
+  // The month's edit counts are per calendar: the calendar filter, else the open plan's calendar.
+  const summaryCalendar = selectedCalendar && selectedCalendar !== 'all' ? selectedCalendar : selectedPlan ? selectedPlan.calendar || 'sm' : '';
+  const showRowActions = !isExecutive && (!isMonthlyPlan || (editsPlanRows && (selectedPlan?.rows || []).some((r) => r.rowStatus === 'approved')));
 
   // Create Plan Modal State
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -234,6 +251,10 @@ export const PlansTab: React.FC<PlansTabProps> = ({
   const [editingRowApproved, setEditingRowApproved] = useState(false);
   // An approved row's change is an edit request: its reason (the approver reads it).
   const [editReason, setEditReason] = useState('');
+  // An approved row in the edit form: its steps and date as opened, and the steps that have started (locked).
+  const [editingBaseline, setEditingBaseline] = useState<{ steps: StepLineState[]; postingDate: string; started: string[] } | null>(null);
+  /** The row whose history is open (from its "Edited N×" badge). */
+  const [historyRow, setHistoryRow] = useState<PlanRow | null>(null);
 
   // Creative Manager Review State
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
@@ -319,23 +340,33 @@ export const PlansTab: React.FC<PlansTabProps> = ({
     } catch {}
   };
 
-  const stepValidation = useMemo(
-    () =>
-      validateRowSteps({
-        steps: rowSteps,
-        postingDate: rowPostingDate,
-        type: rowType,
-        needsShoot: rowNeedsShoot,
-        sourceVideoLink: rowSourceVideoLink,
-        members: stepMembers,
-      }),
-    [rowSteps, rowPostingDate, rowType, rowNeedsShoot, rowSourceVideoLink, stepMembers]
-  );
+  // Started work is locked for everyone (the API refuses the request otherwise).
+  const lockedStages = editingRowId && editingRowApproved ? editingBaseline?.started || [] : [];
+  const workStarted = lockedStages.length > 0;
+
+  const stepValidation = useMemo(() => {
+    const v = validateRowSteps({
+      steps: rowSteps,
+      postingDate: rowPostingDate,
+      type: rowType,
+      needsShoot: rowNeedsShoot,
+      sourceVideoLink: rowSourceVideoLink,
+      members: stepMembers,
+    });
+    // An approved row: only what this edit changes is checked (a deadline that has passed, or a
+    // started step, never stops the request from being sent).
+    if (!(editingRowId && editingRowApproved && editingBaseline)) return v;
+    return {
+      ...v,
+      errors: approvedEditErrors(v.errors, { steps: rowSteps, initialSteps: editingBaseline.steps, postingDate: rowPostingDate, initialPostingDate: editingBaseline.postingDate, startedStages: editingBaseline.started }),
+    };
+  }, [rowSteps, rowPostingDate, rowType, rowNeedsShoot, rowSourceVideoLink, stepMembers, editingRowId, editingRowApproved, editingBaseline]);
 
   const handlePostingDateChange = (newDate: string) => {
     setRowPostingDate(newDate);
     if (!newDate) return;
-    setRowSteps((prev) => applyPostingDateChange(prev, newDate));
+    // Started steps keep their deadline whatever the new date is.
+    setRowSteps((prev) => applyPostingDateChange(prev, newDate).map((s) => (lockedStages.includes(s.stageKey) ? editingBaseline?.steps.find((x) => x.stageKey === s.stageKey) || s : s)));
   };
 
   const handleTypeOrTogglesChange = (
@@ -401,9 +432,11 @@ export const PlansTab: React.FC<PlansTabProps> = ({
         };
       });
       setRowSteps(steps);
+      setEditingBaseline(row.rowStatus === 'approved' ? { steps, postingDate: postDateStr, started: row.startedStages || [] } : null);
     } else {
       const steps = generateDefaultSteps(cType, row.needsScript ?? true, row.needsShoot ?? true, postDateStr);
       setRowSteps(steps);
+      setEditingBaseline(row.rowStatus === 'approved' ? { steps, postingDate: postDateStr, started: row.startedStages || [] } : null);
       triggerAutofill(cType, postDateStr, row.needsScript ?? true, row.needsShoot ?? true);
     }
 
@@ -412,6 +445,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
 
   const handleOpenAddRowModal = () => {
     setEditingRowId(null);
+    setEditingBaseline(null);
     setEditingRowComment(null);
     setRowTopic('');
     setRowBrief('');
@@ -1047,6 +1081,14 @@ export const PlansTab: React.FC<PlansTabProps> = ({
           <p className="text-xs text-ui-muted mt-0.5">
             Build the monthly content calendar, check your spreadsheet before upload, and follow the Creative Manager's approval row by row.
           </p>
+          {summaryCalendar && (
+            <MonthEditSummary
+              calendar={summaryCalendar}
+              month={todayKey().slice(0, 7)}
+              refreshKey={`${plans.length}:${JSON.stringify(selectedPlan?.editTotals || {})}:${(selectedPlan?.rows || []).map((r) => r.pendingEdit?.status || '').join(',')}`}
+              className="mt-1.5"
+            />
+          )}
         </div>
 
         {/* One entry point into the plan grid for every role that may use it.
@@ -1147,11 +1189,11 @@ export const PlansTab: React.FC<PlansTabProps> = ({
 
         {/* Right Column: Plan Detail & Editable Rows Grid */}
         {selectedPlan && (
-          <div className="lg:col-span-7 space-y-4">
+          <div className="lg:col-span-7 space-y-4 min-w-0">
             <div className="glass-panel rounded-ui-panel p-5 sm:p-6">
               {/* Plan Header */}
               <div className="flex items-start justify-between gap-4 pb-4 border-b border-ui-line">
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-lg font-bold text-slate-900">{selectedPlan.title}</h2>
                     <span className="text-xs font-mono font-bold text-ui-ink bg-white/70 px-2 py-0.5 rounded">
@@ -1167,13 +1209,13 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                       // Only the SM Manager moves plans (a plan with approved rows: by move request).
                       const canMove = editsPlanRows;
                       return (
-                        <div className="flex items-center gap-1">
+                        <div className="flex items-center gap-1 min-w-0 max-w-full">
                           {canMove ? (
                             <select
                               value={selectedPlan.calendar || 'sm'}
                               disabled={isMovingCalendar}
                               onChange={(e) => handleMoveCalendar(e.target.value as CalendarKey)}
-                              className="ui-select cursor-pointer"
+                              className="ui-select cursor-pointer min-w-0 max-w-full"
                               style={{
                                 backgroundColor: planCal.bg,
                                 borderColor: planCal.border,
@@ -1441,7 +1483,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
               {/* Rows Grid */}
               <div className="mt-4 overflow-x-auto rounded-xl border border-slate-200">
                 <table className="ui-table w-full text-left text-xs">
-                  <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200">
+                  <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 whitespace-nowrap">
                     <tr>
                       {isRowReviewer && !isMonthlyPlan && (
                         <th className="p-3 w-8">
@@ -1474,7 +1516,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                       <th className="p-3">Flags</th>
                       <th className="p-3">Status</th>
                       <th className="p-3">Review Feedback</th>
-                      {!isExecutive && !isMonthlyPlan && <th className="p-3 text-right">Actions</th>}
+                      {showRowActions && <th className="p-3 text-right">Actions</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-ui-line">
@@ -1548,9 +1590,9 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                                     <button
                                       key={sp.stageKey}
                                       type="button"
-                                      disabled={isMonthlyPlan || isExecutive}
+                                      disabled={isExecutive || (isMonthlyPlan && !(editsPlanRows && row.rowStatus === 'approved'))}
                                       onClick={() => handleOpenEditModal(row)}
-                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-medium transition-all hover:scale-105 shadow-2xs ${
+                                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-all hover:scale-105 shadow-2xs ${
                                         isTight
                                           ? 'bg-amber-50 border-amber-300 text-amber-900'
                                           : 'bg-white border-slate-200 text-slate-700 hover:border-ui-ink/30'
@@ -1583,11 +1625,15 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                               )}
                             </td>
                             <td className="p-3 whitespace-nowrap">
-                              <span className={`status-chip ${statusClass(statusBadge.tone)} text-[11px] font-semibold px-2 py-0.5`}>
-                                {statusBadge.label}
-                              </span>
+                              <div className="flex flex-col items-start gap-1">
+                                <span className={`status-chip ${statusClass(statusBadge.tone)} text-[11px] font-semibold px-2 py-0.5`}>
+                                  {statusBadge.label}
+                                </span>
+                                {row.rowStatus === 'approved' && <PendingEditBadge pendingEdit={row.pendingEdit} />}
+                                <EditedBadge counts={row.editCounts} topic={row.topic} onClick={() => setHistoryRow(row)} />
+                              </div>
                             </td>
-                            <td className="p-3 max-w-[200px]">
+                            <td className="p-3 min-w-[140px] max-w-[200px]">
                               {isRowReviewer && !isMonthlyPlan && row.rowStatus === 'submitted' ? (
                                 <input
                                   type="text"
@@ -1610,9 +1656,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                                 <span className="text-slate-300">—</span>
                               )}
                             </td>
-                            {!isExecutive && !isMonthlyPlan && (
+                            {showRowActions && (
                               <td className="p-3 text-right whitespace-nowrap">
-                                {row.rowStatus === 'approved' && <PendingEditBadge pendingEdit={row.pendingEdit} className="mr-1.5" />}
                                 {row.rowStatus === 'approved' && editsPlanRows && (
                                   <div className="inline-flex items-center justify-end gap-1.5">
                                     <button
@@ -1623,7 +1668,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                                     >
                                       <Edit2 className="w-3.5 h-3.5" />
                                     </button>
-                                    {row.pendingEdit?.kind !== 'edit' && (
+                                    {row.pendingEdit?.kind !== 'edit' && row.deletable !== false && (
                                       <button
                                         onClick={() => handleDeleteRow(row._id)}
                                         className="ui-icon-btn"
@@ -1633,9 +1678,14 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                                         <Trash2 className="w-3.5 h-3.5" />
                                       </button>
                                     )}
+                                    {row.deletable === false && (
+                                      <button type="button" className="ui-icon-btn" disabled title={DELETE_BLOCKED_TEXT} aria-label={`Delete row: ${row.topic}. ${DELETE_BLOCKED_TEXT}`} data-testid="plans-delete-blocked">
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    )}
                                   </div>
                                 )}
-                                {editsPlanRows && (row.rowStatus === 'draft' || row.rowStatus === 'changes_requested') && (
+                                {editsPlanRows && !isMonthlyPlan && (row.rowStatus === 'draft' || row.rowStatus === 'changes_requested') && (
                                   <div className="flex items-center justify-end gap-1.5">
                                     {row.rowStatus === 'changes_requested' ? (
                                       <>
@@ -1686,6 +1736,14 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                 </table>
               </div>
             </div>
+            {/* Read-only for everyone who can open a plan (leadership, the SM Manager, viewers). */}
+            {(
+              <PlanEditHistory
+                planId={selectedPlan._id}
+                refreshKey={`${JSON.stringify(selectedPlan.editTotals || {})}:${(selectedPlan.rows || []).map((r) => `${r._id}${r.pendingEdit?.status || ''}`).join(',')}:${selectedPlan.pendingMove?.status || ''}`}
+              />
+            )}
+            {historyRow && <RowEditHistoryDialog planId={selectedPlan._id} rowId={historyRow._id} topic={historyRow.topic} onClose={() => setHistoryRow(null)} />}
           </div>
         )}
       </div>
@@ -2245,8 +2303,11 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                     }
                     handleTypeOrTogglesChange(val, s, sh);
                   }}
-                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-ui-ink focus:outline-none"
+                  disabled={workStarted}
+                  aria-describedby={workStarted ? 'plans-workflow-locked' : undefined}
+                  className="w-full text-xs px-3 py-2 border border-slate-200 rounded-xl focus:ring-2 focus:ring-ui-ink focus:outline-none disabled:bg-slate-100 disabled:text-slate-500"
                 >
+                  {!ROW_FORM_TYPES.includes(rowType) && <option value={rowType}>{rowType}</option>}
                   <option value="Reel A">Reel (Variant A: Script + Shoot)</option>
                   <option value="Reel B">Reel (Variant B: Shoot only)</option>
                   <option value="Reel C">Reel (Variant C: Edit only)</option>
@@ -2265,6 +2326,9 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                   <option value="Merchandise">Merchandise (Non-Postable)</option>
                   <option value="Other">Other (Non-Postable)</option>
                 </select>
+                {workStarted && (
+                  <p id="plans-workflow-locked" className="text-[11px] text-ui-muted mt-1" data-testid="plans-workflow-locked">{WORKFLOW_LOCK_TEXT}.</p>
+                )}
               </div>
 
               {normalizeWorkType(rowType) === 'Other' && (
@@ -2278,6 +2342,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                           <input
                             type="checkbox"
                             checked={checked}
+                            disabled={workStarted}
                             onChange={() => {
                               const order: StepKey[] = ['Content', 'Script', 'Shoot', 'Design', 'Edit', 'Post'];
                               const next = checked
@@ -2305,6 +2370,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                       <input
                         type="checkbox"
                         checked={rowNeedsScript}
+                        disabled={workStarted}
                         onChange={(e) =>
                           handleTypeOrTogglesChange(rowType, e.target.checked, rowNeedsShoot)
                         }
@@ -2316,6 +2382,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                       <input
                         type="checkbox"
                         checked={rowNeedsShoot}
+                        disabled={workStarted}
                         onChange={(e) =>
                           handleTypeOrTogglesChange(rowType, rowNeedsScript, e.target.checked)
                         }
@@ -2371,6 +2438,7 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                       (m) => m.workPreferences?.includes(step.stageKey)
                     );
                     const isPostStep = step.stageKey === 'Post';
+                    const stepLocked = lockedStages.includes(step.stageKey);
 
                     return (
                       <div
@@ -2389,7 +2457,12 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                             <span className="font-bold text-xs text-ui-ink bg-white/70 px-2 py-0.5 rounded-md">
                               {step.stageKey}
                             </span>
-                            {step.dueDateSource === 'manual' && (
+                            {stepLocked && (
+                              <span className="status-chip status-not-started text-[10px] font-medium" data-testid={`plans-step-locked-${step.stageKey}`}>
+                                {STARTED_LOCK_TEXT}
+                              </span>
+                            )}
+                            {!stepLocked && step.dueDateSource === 'manual' && (
                               <span
                                 className="text-[10px] text-amber-700 font-semibold px-1 py-0.5 rounded bg-amber-100/60"
                                 title="Date set manually"
@@ -2403,9 +2476,12 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                           <div className="sm:col-span-5">
                             <select
                               value={step.ownerId || ''}
+                              disabled={stepLocked}
+                              aria-label={`${step.stageKey} owner`}
                               onChange={(e) => handleStepOwnerChange(step.stageKey, e.target.value)}
                               className="ui-select w-full"
                             >
+                              {stepLocked && step.ownerId && !qualifyingMembers.some((m) => m._id === step.ownerId) && <option value={step.ownerId}>{step.ownerName || 'Current owner'}</option>}
                               <option value="">
                                 {qualifyingMembers.length === 0
                                   ? 'No available person with this role'
@@ -2446,6 +2522,8 @@ export const PlansTab: React.FC<PlansTabProps> = ({
                                   type="date"
                                   required
                                   value={step.dueDate}
+                                  disabled={stepLocked}
+                                  aria-label={`${step.stageKey} deadline`}
                                   onChange={(e) => handleStepDueDateChange(step.stageKey, e.target.value)}
                                   className="ui-input w-full"
                                 />

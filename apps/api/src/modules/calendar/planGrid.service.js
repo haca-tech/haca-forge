@@ -71,6 +71,7 @@ import { parseBufferToGridInput } from './import.service.js';
 import * as access from '../../lib/accessResolver.js';
 import { hasPermission, editsPlans, ownerCandidateRoles } from '../../lib/roleAccess.js';
 import { storeRowEditRequest, pendingEditForGrid } from './editRequest.service.js';
+import { editCountsByRow, rowEditCounts } from './planEditHistory.js';
 
 export const GRID_MAX_ROWS = 500;
 
@@ -235,6 +236,9 @@ export function toGridRow(piece, workItems = []) {
     pendingEdit: pendingEditForGrid(piece.pendingEdit),
     // Delete is allowed until any of the row's steps has started (the API checks again on delete).
     deletable: !workItems.some((w) => w.started),
+    // Started work is locked for everyone: these steps keep their owner and deadline, and while
+    // any is listed the type and workflow can't change (the API checks again on save).
+    startedStages: workItems.filter((w) => w.started).map((w) => w.stageKey),
     // 18 Excel columns
     postingDate: ymdInAppTz(piece.postingDate),
     topic: piece.topic,
@@ -332,9 +336,12 @@ export async function loadGridRows(planId, { withSteps = false } = {}) {
     if (!byPiece.has(k)) byPiece.set(k, []);
     byPiece.get(k).push(w);
   }
+  // Edit history counts (display only): approved edits, sent back, withdrawn, waiting, deletes asked.
+  const editCounts = await editCountsByRow([planId]);
   return pieces.map((p) => {
     const wis = byPiece.get(String(p._id)) || [];
     const row = toGridRow(p, wis);
+    row.editCounts = rowEditCounts(editCounts, p._id);
     if (withSteps) row.steps = gridRowSteps(row, wis);
     return row;
   });

@@ -518,12 +518,17 @@ describe('Delete a row', () => {
     expect(deleteCalls()).toHaveLength(0);
   });
 
-  it('a row whose steps have started has no delete action, in the grid or the panel', async () => {
-    await renderGrid({ rows: [{ ...approvedRow, deletable: false }] });
-    expect(screen.queryByRole('button', { name: /^Delete row/ })).not.toBeInTheDocument();
+  it('a row whose steps have started: delete is switched off with the reason, in the grid and the panel', async () => {
+    await renderGrid({ rows: [{ ...approvedRow, deletable: false, startedStages: ['Script'] }] });
+    const off = screen.getByRole('button', { name: 'Delete row: Approved reel. Work has started — can’t delete' });
+    expect(off).toBeDisabled();
+    fireEvent.click(off);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Row details: Approved reel' }));
     const panel = await screen.findByRole('dialog', { name: /Approved reel/ });
-    expect(within(panel).queryByRole('button', { name: 'Delete row' })).not.toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Delete row' })).toBeDisabled();
+    expect(within(panel).getByTestId('row-delete-blocked')).toHaveTextContent('Work has started — can’t delete');
+    expect(deleteCalls()).toHaveLength(0);
   });
 
   it('the side panel of an approved, unstarted row offers the same delete request', async () => {

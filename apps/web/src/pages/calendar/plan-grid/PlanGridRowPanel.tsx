@@ -21,6 +21,7 @@ import {
   applyAutofill,
   applyPostingDateChange,
   applyTypeChange,
+  approvedEditErrors,
   buildDefaultSteps,
   calculateDueDateString,
   getExpectedStepDefs,
@@ -32,7 +33,8 @@ import {
 import { OWNER_FIELD_BY_STAGE, STAGE_LABEL } from './columns';
 import { ownerOptionLabel, useTeamWorkload } from '../../../lib/workload';
 import { ChangeRequestBanner, RowHistory, SuggestFields, cleanSuggestions } from './PlanRowChangeRequest';
-import { EDIT_REASON_MIN, pendingEditBadge, rowCanBeDeleted, type GridCellInput, type GridLine, type GridPerson } from './types';
+import { EDIT_REASON_MIN, pendingEditBadge, rowCanBeDeleted, rowDeleteBlocked, type GridCellInput, type GridLine, type GridPerson } from './types';
+import { DELETE_BLOCKED_TEXT, EditedBadge, STARTED_LOCK_TEXT, WORKFLOW_LOCK_TEXT } from '../planEdits';
 
 const ROW_STATUS: Record<string, { tone: string; label: string }> = {
   draft: { tone: 'status-not-started', label: 'Draft' },
@@ -148,6 +150,12 @@ export const PlanGridRowPanel: React.FC<Props> = ({
   const canDelete = rowCanBeDeleted(row, canDeleteRows ?? canEdit) && !(pendingEdit && pendingEdit.kind === 'edit');
   // An approved row: the change is an edit request with a reason; the approver decides it.
   const editingApproved = editable && row?.rowStatus === 'approved';
+  // Started work is locked for everyone: those steps keep their owner and deadline, and the type
+  // and workflow stay as they are (the API refuses the request otherwise).
+  const startedStages: StageKey[] = editingApproved ? row?.startedStages || [] : [];
+  const isStarted = (stage: StageKey) => startedStages.includes(stage);
+  const workStarted = startedStages.length > 0;
+  const deleteBlocked = rowDeleteBlocked(row, canDeleteRows ?? canEdit);
   const [reason, setReason] = useState('');
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [editComment, setEditComment] = useState('');
@@ -228,7 +236,10 @@ export const PlanGridRowPanel: React.FC<Props> = ({
     set('postingDate', value);
     if (!value) return;
     setSteps((prev) =>
-      prev.length ? applyPostingDateChange(prev, value) : form.type ? buildDefaultSteps(form.type, flags.needsScript, flags.needsShoot, value, people, flags.needsContent) : prev
+      // Started steps keep their deadline whatever the new posting date is.
+      (prev.length ? applyPostingDateChange(prev, value) : form.type ? buildDefaultSteps(form.type, flags.needsScript, flags.needsShoot, value, people, flags.needsContent) : prev).map((s) =>
+        isStarted(s.stageKey) ? initialSteps.find((x) => x.stageKey === s.stageKey) || s : s
+      )
     );
     if (!row && form.type && !steps.length) suggest(form.type, value, form.workflow);
   };
@@ -262,14 +273,25 @@ export const PlanGridRowPanel: React.FC<Props> = ({
     () => validateRowSteps({ steps, postingDate: form.postingDate, type: form.type, needsShoot: flags.needsShoot, sourceVideoLink: form.sourceVideoLink, members: people }),
     [steps, form.postingDate, form.type, flags.needsShoot, form.sourceVideoLink, people]
   );
+  // An approved row: only what this edit changes is checked (a deadline that has passed, or a
+  // started step, never stops the request from being sent).
+  const stepErrors = useMemo(
+    () =>
+      editingApproved
+        ? approvedEditErrors(validation.errors, { steps, initialSteps, postingDate: form.postingDate, initialPostingDate: initial.postingDate, startedStages })
+        : validation.errors,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [editingApproved, validation, steps, initialSteps, form.postingDate, initial.postingDate, startedStages.join('|')]
+  );
   const fieldErrors: Record<string, string> = {};
   if (!form.postingDate) fieldErrors.postingDate = 'Posting date is required.';
+  else if (stepErrors.postingDate) fieldErrors.postingDate = stepErrors.postingDate;
   if (form.topic.trim().length < 2) fieldErrors.topic = 'Topic is required.';
   if (!form.type) fieldErrors.type = 'Type is required.';
-  if (validation.errors.sourceVideoLink) fieldErrors.sourceVideoLink = validation.errors.sourceVideoLink;
+  if (stepErrors.sourceVideoLink) fieldErrors.sourceVideoLink = stepErrors.sourceVideoLink;
 
   const save = () => {
-    if (Object.keys(fieldErrors).length || Object.keys(validation.errors).length) {
+    if (Object.keys(fieldErrors).length || Object.keys(stepErrors).length) {
       setShowErrors(true);
       return;
     }
@@ -290,6 +312,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
     // Steps: send what the user set; suggested owners and automatic deadlines are recalculated by the same rules on save.
     const deadlines: Partial<Record<StageKey, string>> = {};
     for (const s of steps) {
+      if (isStarted(s.stageKey)) continue;
       const before = initialSteps.find((x) => x.stageKey === s.stageKey);
       const field = OWNER_FIELD_BY_STAGE[s.stageKey];
       if (s.ownerSource === 'manual' && s.ownerId && (s.ownerId !== before?.ownerId || before?.ownerSource !== 'manual')) cells[`${field}Id`] = s.ownerId;
@@ -351,6 +374,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-ui-text">Row status</span>
               <span className={`status-chip ${status.tone} text-[11px]`}>{status.label}</span>
+              <EditedBadge counts={row?.editCounts} />
             </div>
           )}
 
@@ -505,7 +529,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
               <input id="row-topic" className="ui-input h-11 w-full" value={form.topic} readOnly={!editable} onChange={(e) => set('topic', e.target.value)} {...described('row-topic', err('topic'))} />
             ), err('topic'))}
             {field('row-type', 'Type', (
-              <select id="row-type" className="ui-select h-11 w-full" value={form.type} disabled={!editable} onChange={(e) => changeTypeOrWorkflow(e.target.value, defaultWorkflowFor(e.target.value) ?? '')} {...described('row-type', err('type'))}>
+              <select id="row-type" className="ui-select h-11 w-full" value={form.type} disabled={!editable || workStarted} onChange={(e) => changeTypeOrWorkflow(e.target.value, defaultWorkflowFor(e.target.value) ?? '')} {...described('row-type', err('type'))}>
                 <option value="">Choose type</option>
                 {form.type && !types.includes(form.type) && <option value={form.type}>{form.type}</option>}
                 {types.map((t) => <option key={t} value={t}>{t}</option>)}
@@ -513,10 +537,13 @@ export const PlanGridRowPanel: React.FC<Props> = ({
             ), err('type'))}
             {form.type !== 'Other' && workflowChoices.length > 0 &&
               field('row-workflow', 'Workflow', (
-                <select id="row-workflow" className="ui-select h-11 w-full" value={form.workflow} disabled={!editable} onChange={(e) => changeTypeOrWorkflow(form.type, e.target.value as RowWorkflow)} {...described('row-workflow', err('workflow'))}>
+                <select id="row-workflow" className="ui-select h-11 w-full" value={form.workflow} disabled={!editable || workStarted} onChange={(e) => changeTypeOrWorkflow(form.type, e.target.value as RowWorkflow)} {...described('row-workflow', err('workflow'))}>
                   {workflowChoices.map((w) => <option key={w} value={w}>{ROW_WORKFLOW_LABELS[w]}</option>)}
                 </select>
               ), err('workflow'))}
+            {workStarted && (
+              <p className="text-xs text-ui-muted" data-testid="workflow-locked">{WORKFLOW_LOCK_TEXT}.</p>
+            )}
             {form.type === 'Other' && (
               <div className="space-y-1.5">
                 <span className="block text-xs font-semibold text-ui-text">Custom workflow steps</span>
@@ -528,7 +555,7 @@ export const PlanGridRowPanel: React.FC<Props> = ({
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={!editable}
+                          disabled={!editable || workStarted}
                           onChange={() => toggleCustomStage(st)}
                           className="rounded border-ui-line text-ui-ink focus:ring-ui-ink"
                         />
@@ -567,21 +594,29 @@ export const PlanGridRowPanel: React.FC<Props> = ({
             {steps.map((s) => {
               const ownerId = `row-owner-${s.stageKey}`;
               const dueId = `row-deadline-${s.stageKey}`;
-              const stepErr = (showErrors || s.dueDateSource === 'manual' || s.ownerSource === 'manual' ? validation.errors[s.stageKey] : '') || err(OWNER_FIELD_BY_STAGE[s.stageKey]) || err(`deadline.${s.stageKey}`);
+              const locked = isStarted(s.stageKey);
+              const stepErr = (showErrors || s.dueDateSource === 'manual' || s.ownerSource === 'manual' ? stepErrors[s.stageKey] : '') || err(OWNER_FIELD_BY_STAGE[s.stageKey]) || err(`deadline.${s.stageKey}`);
               const stepErrId = `row-step-${s.stageKey}-error`;
               const options = people.filter((p) => p.workPreferences.includes(s.stageKey) || p._id === s.ownerId);
               return (
-                <div key={s.stageKey} className="rounded-ui-card glass-card p-3 space-y-2">
-                  <p className="text-sm font-semibold text-ui-ink">{STAGE_LABEL[s.stageKey]}</p>
+                <div key={s.stageKey} className="rounded-ui-card glass-card p-3 space-y-2" data-testid={`row-step-${s.stageKey}`}>
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ui-ink">
+                    {STAGE_LABEL[s.stageKey]}
+                    {locked && (
+                      <span className="status-chip status-not-started text-[11px] font-medium" data-testid={`step-locked-${s.stageKey}`}>
+                        {STARTED_LOCK_TEXT}
+                      </span>
+                    )}
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {field(ownerId, `${STAGE_LABEL[s.stageKey]} owner`, (
-                      <select id={ownerId} className="ui-select h-11 w-full" value={s.ownerId || ''} disabled={!editable} onChange={(e) => changeOwner(s.stageKey, e.target.value)} aria-invalid={stepErr ? true : undefined} aria-describedby={stepErr ? stepErrId : undefined}>
+                      <select id={ownerId} className="ui-select h-11 w-full" value={s.ownerId || ''} disabled={!editable || locked} onChange={(e) => changeOwner(s.stageKey, e.target.value)} aria-invalid={stepErr ? true : undefined} aria-describedby={stepErr ? stepErrId : undefined}>
                         <option value="">Auto-assign</option>
                         {options.map((p) => <option key={p._id} value={p._id}>{ownerOptionLabel(p.name, teamWorkload.get(String(p._id)))}</option>)}
                       </select>
                     ))}
                     {field(dueId, `${STAGE_LABEL[s.stageKey]} deadline`, (
-                      <input id={dueId} type="date" className="ui-input h-11 w-full" value={s.dueDate} readOnly={!editable} onChange={(e) => setSteps((prev) => setStepDueDate(prev, s.stageKey, e.target.value))} aria-invalid={stepErr ? true : undefined} aria-describedby={stepErr ? stepErrId : undefined} />
+                      <input id={dueId} type="date" className="ui-input h-11 w-full" value={s.dueDate} readOnly={!editable || locked} disabled={locked} onChange={(e) => setSteps((prev) => setStepDueDate(prev, s.stageKey, e.target.value))} aria-invalid={stepErr ? true : undefined} aria-describedby={stepErr ? stepErrId : undefined} />
                     ))}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -591,14 +626,14 @@ export const PlanGridRowPanel: React.FC<Props> = ({
                     <span className={`status-chip text-[11px] ${s.dueDateSource === 'manual' ? 'status-in-progress' : 'status-not-started'}`}>
                       Deadline: {s.dueDateSource === 'manual' ? 'Set by you' : 'Auto'}
                     </span>
-                    {editable && s.dueDateSource === 'manual' && (
+                    {editable && !locked && s.dueDateSource === 'manual' && (
                       <button type="button" className="ui-btn ui-btn-secondary h-11" onClick={() => resetDeadline(s.stageKey)}>
                         Use auto
                       </button>
                     )}
                   </div>
                   {stepErr && <p id={stepErrId} className="text-xs text-ui-ink status-tint status-changes rounded-ui-control px-2 py-1">{stepErr}</p>}
-                  {!stepErr && validation.warnings[s.stageKey] && <p className="text-xs text-ui-muted">{validation.warnings[s.stageKey]}</p>}
+                  {!stepErr && !locked && validation.warnings[s.stageKey] && <p className="text-xs text-ui-muted">{validation.warnings[s.stageKey]}</p>}
                 </div>
               );
             })}
@@ -658,6 +693,16 @@ export const PlanGridRowPanel: React.FC<Props> = ({
             <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary h-11">Close</button>
           </div>
         )}
+        {!editable && !canDelete && deleteBlocked && (
+          <div className="flex flex-wrap items-center gap-2 p-5 border-t border-ui-line">
+            <button type="button" className="ui-btn ui-btn-secondary h-11" disabled aria-describedby="row-delete-blocked" data-testid="row-delete-blocked-button">
+              <Trash2 className="w-4 h-4" aria-hidden="true" />
+              Delete row
+            </button>
+            <span id="row-delete-blocked" className="text-xs text-ui-muted mr-auto" data-testid="row-delete-blocked">{DELETE_BLOCKED_TEXT}</span>
+            <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary h-11">Close</button>
+          </div>
+        )}
         {editable && (
           <div className="flex flex-wrap items-center gap-2 p-5 border-t border-ui-line">
             {row && canDelete && (
@@ -665,6 +710,15 @@ export const PlanGridRowPanel: React.FC<Props> = ({
                 <Trash2 className="w-4 h-4" aria-hidden="true" />
                 Delete row
               </button>
+            )}
+            {row && !canDelete && deleteBlocked && (
+              <span className="mr-auto flex flex-wrap items-center gap-2 min-w-0">
+                <button type="button" className="ui-btn ui-btn-secondary h-11" disabled aria-describedby="row-delete-blocked" data-testid="row-delete-blocked-button">
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  Delete row
+                </button>
+                <span id="row-delete-blocked" className="text-xs text-ui-muted" data-testid="row-delete-blocked">{DELETE_BLOCKED_TEXT}</span>
+              </span>
             )}
             {canSubmitRow && (
               <button type="button" onClick={onSubmitRow} className="ui-btn ui-btn-secondary h-11" disabled={isSaving}>

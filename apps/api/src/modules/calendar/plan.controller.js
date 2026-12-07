@@ -5,7 +5,8 @@ import * as workingCopyService from './workingCopy.service.js';
 import * as rowChanges from './rowChanges.js';
 import * as planGridService from './planGrid.service.js';
 import * as editRequestService from './editRequest.service.js';
-import { CALENDAR_LIST } from '@mmp/shared';
+import { CALENDAR_LIST, isMonthKey } from '@mmp/shared';
+import { monthEditSummary, planEditHistory } from './planEditHistory.js';
 
 const CALENDAR_LIST_KEYS = CALENDAR_LIST.map((c) => c.id);
 
@@ -178,6 +179,29 @@ export async function applyRowSuggestion(req, res, next) {
   try {
     const result = await rowChanges.applyRowSuggestion(req.params.id, req.params.rowId, req.user);
     res.json({ data: result, message: 'Suggestion applied. Resubmit the row when it is ready.' });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** GET /edit-summary?calendar=&month=YYYY-MM: the month's edit counts for one calendar. */
+export async function getEditSummary(req, res, next) {
+  try {
+    const calendar = String(req.query.calendar || 'sm');
+    const month = String(req.query.month || '');
+    if (!CALENDAR_LIST_KEYS.includes(calendar) || !isMonthKey(month)) {
+      return res.status(400).json({ error: { code: 'INVALID_QUERY', message: 'Send a calendar and a month (YYYY-MM).' } });
+    }
+    res.json({ data: await monthEditSummary(calendar, month) });
+  } catch (err) {
+    next(err);
+  }
+}
+
+/** GET /:id/edit-history: every edit, delete and move request of a plan, with its outcome. */
+export async function getEditHistory(req, res, next) {
+  try {
+    res.json({ data: await planEditHistory(req.params.id) });
   } catch (err) {
     next(err);
   }

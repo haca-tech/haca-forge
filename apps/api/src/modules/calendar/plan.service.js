@@ -39,6 +39,11 @@ import {
   rowPipeline,
   istDateKeyToDate,
   dateToIstDateKey,
+  EMPTY_PLAN_EDIT_COUNTS,
+  planEditCountsByRow,
+  planEditRequests,
+  planEditTotals,
+  isStepStarted,
 } from '@mmp/shared';
 import { recommendAssignee } from '../assignment/service.js';
 import { validatePlanAndRows } from './validation.js';
@@ -363,12 +368,42 @@ export async function getPlanById(id, user) {
   const stats = computePlanRowStats(rows, plan);
   const work = await planWorkState(rows.map((r) => r._id));
 
+  // Per row, the same two things the grid gives: which steps have started (locked for edits; the
+  // row can't be deleted once any has) and its edit history counts. Display only.
+  const started = await startedStagesByRow(rows.map((r) => r._id));
+  const { loadPlanEditEvents } = await import('./planEditHistory.js');
+  const requests = planEditRequests(await loadPlanEditEvents([plan._id]));
+  const counts = planEditCountsByRow(requests);
+  for (const r of rows) {
+    r.startedStages = started.get(String(r._id)) || [];
+    r.deletable = r.startedStages.length === 0;
+    r.editCounts = counts.get(String(r._id)) || { ...EMPTY_PLAN_EDIT_COUNTS };
+  }
+
   return {
     ...plan,
     ...stats,
     hasStartedWork: work.started > 0,
+    editTotals: planEditTotals(requests),
     rows,
   };
+}
+
+/** Map(rowId -> the step keys that have started), by the same rule as the edit lock and delete. */
+async function startedStagesByRow(pieceIds) {
+  const out = new Map();
+  if (!pieceIds.length) return out;
+  const steps = await WorkItem.find({ contentPieceId: { $in: pieceIds } }).select('_id contentPieceId stageKey stageOrder status startedAt').sort({ stageOrder: 1 }).lean();
+  if (!steps.length) return out;
+  const { Submission } = await import('../submissions/model.js');
+  const submitted = new Set((await Submission.distinct('workItemId', { workItemId: { $in: steps.map((s) => s._id) } })).map(String));
+  for (const s of steps) {
+    if (!(isStepStarted(s) || submitted.has(String(s._id)))) continue;
+    const k = String(s.contentPieceId);
+    if (!out.has(k)) out.set(k, []);
+    out.get(k).push(s.stageKey);
+  }
+  return out;
 }
 
 /**

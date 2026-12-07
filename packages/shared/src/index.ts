@@ -5395,5 +5395,8 @@ export function trackerRowShown(p: TrackerRow, status: string): boolean {
 // Plan rows: one rule set for the browser and the API (parse, deadlines, owners, validation).
 export * from "./planRows";
 
+// Edit requests on approved plan rows: one way to count and list them (API and browser).
+export * from "./planEdits";
+
 // Reports engine (R1): one set of report definitions for every report (Reports page, profile, PDF).
 export * from "./reports";

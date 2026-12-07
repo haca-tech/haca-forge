@@ -25,6 +25,7 @@ import { PlanGridPreviewDialog } from './PlanGridPreviewDialog';
 import { PlanGridRowPanel } from './PlanGridRowPanel';
 import { PlanGridConfirmDialog } from './PlanGridConfirmDialog';
 import { PendingEditBadge } from './PendingEditBadge';
+import { DELETE_BLOCKED_TEXT, EditedBadge } from '../planEdits';
 import { REQUEST_SENT_TEXT, wasRequested } from '../../../lib/requestResult';
 import { PlanChangesDialog } from './PlanRowChangeRequest';
 import { PlanGridPasteDialog } from './PlanGridPasteDialog';
@@ -37,7 +38,7 @@ import { todayKey, deliverableTypeLabel } from '@mmp/shared';
 import { useAuth } from '../../../context/AuthContext';
 import { BAND_DOT, ownerOptionLabel, useTeamWorkload } from '../../../lib/workload';
 import { OWNER_FIELD_BY_STAGE, PLANNING_COLUMNS, PROGRESS_COLUMNS, SIMPLE_COLUMNS, STAGE_LABEL, stageForColumn, type PlanCol, type PlanColGroup } from './columns';
-import { EDIT_REASON_MIN, STATUS_STAGE, pendingEditBadge, rowCanBeDeleted, type GridCellInput, type GridData, type GridLine, type GridRow, type GridRowResult, type GridSaveResponse } from './types';
+import { EDIT_REASON_MIN, STATUS_STAGE, pendingEditBadge, rowCanBeDeleted, rowDeleteBlocked, type GridCellInput, type GridData, type GridLine, type GridRow, type GridRowResult, type GridSaveResponse } from './types';
 
 const ROW_STATUS: Record<string, { tone: string; label: string }> = {
   draft: { tone: 'status-not-started', label: 'Draft' },
@@ -1215,6 +1216,21 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       else if (col.kind === 'date') text = line.saved ? formatGridDate(line.saved.postingDate) : textOf(line, key);
       else if (col.kind === 'type') text = deliverableTypeLabel(textOf(line, key));
       else text = textOf(line, key);
+      // The SM Manager's approved row: the cell opens row details, where the change is sent to the approver.
+      if (line.saved?.rowStatus === 'approved' && canEditLine(line)) {
+        return (
+          <button
+            type="button"
+            className="block w-full px-2 py-2 text-left text-sm text-ui-ink truncate rounded-[10px] hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ui-ink"
+            title={`${text ? `${text}. ` : ''}Approved: edit in row details (the change goes to the approver)`}
+            aria-label={`${label}${text ? `: ${text}` : ''}. Approved: edit in row details.`}
+            data-testid="approved-cell"
+            onClick={() => setPanelKey(line.key)}
+          >
+            {text || <span className="text-ui-muted">–</span>}
+          </button>
+        );
+      }
       return (
         <span className="block px-2 py-2 text-sm text-ui-ink truncate" title={text || undefined}>
           {text || <span className="text-ui-muted">–</span>}
@@ -1939,6 +1955,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                     <span className={`status-chip ${wcBadge(line).tone} text-[11px] shrink-0`}>{wcBadge(line).label}</span>
                   )}
                   <PendingEditBadge pendingEdit={row?.pendingEdit} className="shrink-0" />
+                  <EditedBadge counts={row?.editCounts} topic={row?.topic} onClick={() => setPanelKey(line.key)} className="shrink-0" />
                 </div>
                 {steps.length > 0 && (
                   <ul className="text-xs text-ui-text space-y-0.5">
@@ -1977,6 +1994,15 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                     <Trash2 className="w-4 h-4" aria-hidden="true" />
                     Delete row
                   </button>
+                )}
+                {rowDeleteBlocked(row, canEdit) && (
+                  <>
+                    <button type="button" className="ui-btn ui-btn-secondary h-11 w-full" disabled aria-label={`Delete row: ${row!.topic}. ${DELETE_BLOCKED_TEXT}`}>
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      Delete row
+                    </button>
+                    <p className="text-xs text-ui-muted text-center" data-testid="delete-blocked-note">{DELETE_BLOCKED_TEXT}</p>
+                  </>
                 )}
               </li>
             );
@@ -2110,6 +2136,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                             </span>
                           ) : null}
                           <PendingEditBadge pendingEdit={line.saved?.pendingEdit} />
+                          <EditedBadge counts={line.saved?.editCounts} topic={line.saved?.topic} onClick={() => setPanelKey(line.key)} />
                           {line.saved?.planKind === 'individual' && (
                             <span className="status-chip status-not-started text-[11px]" title={`Individual work${line.saved.planCode ? ` · ${line.saved.planCode}` : ''}`}>
                               {isCompact ? (
@@ -2173,6 +2200,11 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                               <Trash2 className="w-4 h-4" aria-hidden="true" />
                             </button>
                           )}
+                          {rowDeleteBlocked(line.saved, canEdit) && (
+                            <button type="button" className="ui-icon-btn shrink-0" disabled aria-label={`Delete row: ${line.saved!.topic}. ${DELETE_BLOCKED_TEXT}`} title={DELETE_BLOCKED_TEXT} data-testid="delete-blocked">
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
                         )}
                       </th>
@@ -2184,7 +2216,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                       {view === 'simple' && (
                         <>
                           <td className="border-b border-r border-ui-line px-3 align-middle bg-white/40" style={{ minWidth: 150, width: 150 }}>
-                            <div className="flex flex-wrap items-center gap-1" aria-hidden="true">
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="contents" aria-hidden="true">
                               {status ? (
                                 <span className={`status-chip ${status.tone} text-[11px]`}>{status.label}</span>
                               ) : !blank ? (
@@ -2193,7 +2226,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                                 <span className="text-[13px] text-ui-muted">New</span>
                               )}
                               <PendingEditBadge pendingEdit={line.saved?.pendingEdit} />
-{line.saved?.planKind === 'individual' && (
+                              {line.saved?.planKind === 'individual' && (
                                 <span className="status-chip status-not-started text-[11px]" title={`Individual work${line.saved.planCode ? ` · ${line.saved.planCode}` : ''}: edited in its own form; review it here.`}>
                                   Individual
                                 </span>
@@ -2203,6 +2236,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                                   Yours
                                 </span>
                               )}
+                              </span>
+                              <EditedBadge counts={line.saved?.editCounts} topic={line.saved?.topic} onClick={() => setPanelKey(line.key)} />
                             </div>
                           </td>
                           <td className="border-b border-ui-line px-2 align-middle bg-white/40" style={{ minWidth: 96, width: 96 }}>
@@ -2226,6 +2261,11 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                                     disabled={saving || panelSaving}
                                     onClick={() => setConfirm({ kind: 'deleteRow', key: line.key })}
                                   >
+                                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                                  </button>
+                                )}
+                                {rowDeleteBlocked(line.saved, canEdit) && (
+                                  <button type="button" className="ui-icon-btn shrink-0" disabled aria-label={`Delete row: ${line.saved!.topic}. ${DELETE_BLOCKED_TEXT}`} title={DELETE_BLOCKED_TEXT} data-testid="delete-blocked">
                                     <Trash2 className="w-4 h-4" aria-hidden="true" />
                                   </button>
                                 )}

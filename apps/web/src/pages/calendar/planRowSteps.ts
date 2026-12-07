@@ -196,3 +196,43 @@ export function validateRowSteps({
   }
   return { errors, warnings };
 }
+
+/**
+ * An approved row's edit form: the date rules are for what this edit changes. A step that has
+ * started is locked (its owner and deadline stay), and a deadline or posting date the person did
+ * not touch is history (a deadline that has passed, a post already published), so neither stops
+ * the edit request from being sent. The API checks the request the same way (unchanged fields
+ * are skipped; started steps are refused).
+ */
+export function approvedEditErrors(
+  errors: Record<string, string>,
+  {
+    steps,
+    initialSteps,
+    postingDate,
+    initialPostingDate,
+    startedStages = [],
+  }: { steps: StepLineState[]; initialSteps: StepLineState[]; postingDate: string; initialPostingDate: string; startedStages?: string[] }
+): Record<string, string> {
+  const dateMoved = postingDate !== initialPostingDate;
+  const before = new Map(initialSteps.map((s) => [s.stageKey as string, s]));
+  const now = new Map(steps.map((s) => [s.stageKey as string, s]));
+  const out: Record<string, string> = {};
+  for (const [key, message] of Object.entries(errors)) {
+    if (key === 'postingDate') {
+      if (dateMoved) out[key] = message;
+      continue;
+    }
+    const step = now.get(key);
+    if (!step) {
+      out[key] = message;
+      continue;
+    }
+    if (startedStages.includes(key)) continue;
+    const old = before.get(key);
+    if (old && old.dueDate === step.dueDate && step.dueDate && !dateMoved) continue;
+    out[key] = message;
+  }
+  return out;
+}
+
