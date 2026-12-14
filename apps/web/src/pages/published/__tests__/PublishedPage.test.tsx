@@ -4,17 +4,23 @@ import { render, screen, fireEvent, waitFor, within, act } from '@testing-librar
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toEmbed } from '@mmp/shared';
-import { PublishedPage, type PublishedItem } from '../PublishedPage';
-import { EMBED_LOAD_TIMEOUT_MS, EmbedFrame, instagramEmbedHeight } from '../EmbedFrame';
+import { PublishedPage } from '../PublishedPage';
+import type { PublishedDetail, PublishedItem, PublishedList } from '../publishedKit';
+import { EMBED_LOAD_TIMEOUT_MS, EmbedFrame, MEDIA_BOX_HEIGHT, instagramEmbedHeight } from '../EmbedFrame';
 import { StepSubmitDialog } from '../../../components/StepSubmitDialog';
 import { Layout } from '../../../components/Layout';
 import { TrackerRow } from '../../calendar/tracker/TrackerRow';
 
-// Published page: cards with embeds or link cards, filters in the URL, the larger view, the
-// fallback when an embed does not load, the posting dialog's preview line, and the sidebar item.
+// Published page: Posted and Handed over tabs, filters in the URL (one row, a sheet on a phone),
+// equal cards with no live embeds, the list view, the side panel (?item=) with the preview on
+// demand, copy actions, Edit live link, loading/error/empty states; the EmbedFrame rules, the
+// posting dialog's preview line, the sidebar item and the Tracker pencil.
 
 const calls: string[] = [];
-let response: { items: PublishedItem[]; total: number; page: number; pages: number };
+let response: PublishedList;
+let details: Record<string, PublishedDetail>;
+let listGate: Promise<void> | null = null;
+let listFailures = 0;
 let mockUser: any = { _id: 'u1', role: 'creative_lead', name: 'Lead' };
 
 vi.mock('../../../context/AuthContext', () => ({ useAuth: () => ({ user: mockUser, logout: vi.fn(), hasPermission: () => true }) }));
@@ -23,7 +29,19 @@ vi.mock('../../../lib/api', () => ({
   apiFetch: vi.fn(async (url: string, opts: any = {}) => {
     calls.push(opts.method && opts.method !== 'GET' ? `${opts.method} ${url} ${opts.body}` : url);
     if (url.includes('/live-link')) return { data: { liveUrl: JSON.parse(opts.body).liveUrl, changed: true } };
-    if (url.startsWith('/api/published')) return { data: response };
+    if (url.startsWith('/api/published?')) {
+      if (listGate) await listGate;
+      if (listFailures > 0) {
+        listFailures -= 1;
+        throw new Error('Server unavailable');
+      }
+      return { data: response };
+    }
+    const m = /^\/api\/published\/([^/?]+)$/.exec(url);
+    if (m) {
+      if (!details[m[1]]) throw new Error('Not found');
+      return { data: details[m[1]] };
+    }
     return { data: [] };
   }),
 }));
@@ -32,119 +50,491 @@ const item = (over: Partial<PublishedItem>): PublishedItem => ({
   id: 'p1',
   title: 'Campus reel',
   type: 'Reel',
-  workflow: 'full',
-  workflowLabel: 'Reel · Full',
+  typeLabel: 'Reel',
   calendar: 'sm',
-  postedAt: '2034-03-16T05:00:00.000Z',
+  calendarName: 'SM Calendar',
+  date: '2034-03-16T05:00:00.000Z',
+  plannedDate: '2034-03-20',
+  onTime: true,
   liveUrl: 'https://www.instagram.com/reel/C8xYz12AbCd/',
-  embed: toEmbed('https://www.instagram.com/reel/C8xYz12AbCd/'),
+  platform: 'instagram',
+  thumbnailUrl: null,
+  canEditLiveLink: false,
+  workId: 'w1',
+  ...over,
+});
+const detailOf = (it: PublishedItem, over: Partial<PublishedDetail> = {}): PublishedDetail => ({
+  ...it,
+  tab: 'posted',
+  caption: '',
+  hashtags: '',
   credits: [
     { step: 'Edit', name: 'Ravi Editor' },
     { step: 'Post', name: 'Sam Manager' },
   ],
+  preview: { source: 'live', embed: toEmbed(it.liveUrl) },
+  finalOutput: null,
+  liveLinkChanges: 0,
   ...over,
 });
 
-let observed: { cb: IntersectionObserverCallback; el: Element }[] = [];
-class FakeIO {
-  cb: IntersectionObserverCallback;
-  constructor(cb: IntersectionObserverCallback) {
-    this.cb = cb;
-  }
-  observe(el: Element) {
-    observed.push({ cb: this.cb, el });
-  }
-  disconnect() {}
-  unobserve() {}
-  takeRecords() {
-    return [];
-  }
-}
-const scrollIntoView = () =>
-  act(() => {
-    for (const o of observed) o.cb([{ isIntersecting: true, target: o.el } as IntersectionObserverEntry], {} as IntersectionObserver);
-  });
-/** The frames' observers register in effects: keep "scrolling into view" until `n` frames have loaded. */
-const scrollUntilFrames = (n: number) =>
-  waitFor(() => {
-    scrollIntoView();
-    expect(document.querySelectorAll('iframe')).toHaveLength(n);
-  });
-
 let location = '';
 const LocationProbe = () => {
-  location = useLocation().search;
+  const l = useLocation();
+  location = l.search;
   return null;
 };
-const show = (url = '/published?month=2034-03') =>
-  render(
-    <MemoryRouter initialEntries={[url]}>
-      <Routes>
-        <Route path="/published" element={<><PublishedPage /><LocationProbe /></>} />
-      </Routes>
-    </MemoryRouter>
+let client: QueryClient;
+const show = (url = '/published?month=2034-03') => {
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[url]}>
+        <Routes>
+          <Route path="/published" element={<><PublishedPage /><LocationProbe /></>} />
+          <Route path="/work/:id" element={<p>Work page</p>} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
   );
+};
+const writeText = vi.fn(async () => {});
 
 beforeEach(() => {
   calls.length = 0;
-  observed = [];
+  listGate = null;
+  listFailures = 0;
+  writeText.mockClear();
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   mockUser = { _id: 'u1', role: 'creative_lead', name: 'Lead' };
-  (globalThis as any).IntersectionObserver = FakeIO;
+  const reel = item({});
+  const short = item({ id: 'p2', title: 'Offer short', calendar: 'ads', calendarName: 'Ads Calendar', liveUrl: 'https://youtube.com/shorts/dQw4w9WgXcQ', platform: 'youtube', thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg' });
+  const page = item({ id: 'p3', title: 'Partner page with a very long title that goes on and on well past two lines of the card', type: 'Static Post', typeLabel: 'Static Post', liveUrl: 'https://example.org/haca/post-1', platform: 'other', onTime: false, workId: null });
   response = {
-    items: [
-      item({}),
-      item({ id: 'p2', title: 'Offer short', calendar: 'ads', type: 'Reel', workflowLabel: 'Reel · Edit only', liveUrl: 'https://youtube.com/shorts/dQw4w9WgXcQ', embed: toEmbed('https://youtube.com/shorts/dQw4w9WgXcQ') }),
-      item({ id: 'p3', title: 'Partner page', type: 'Static Post', workflowLabel: 'Static Post · With content', liveUrl: 'https://example.org/haca/post-1', embed: toEmbed('https://example.org/haca/post-1'), credits: [] }),
-    ],
+    tab: 'posted',
+    items: [reel, short, page],
     total: 3,
     page: 1,
     pages: 1,
+    counts: { posted: 3, handedOver: 2 },
+    typeBreakdown: [
+      { type: 'Reel', label: 'Reel', count: 2 },
+      { type: 'Static Post', label: 'Static Post', count: 1 },
+    ],
+    types: [
+      { type: 'Reel', label: 'Reel', count: 2 },
+      { type: 'Static Post', label: 'Static Post', count: 1 },
+    ],
+  };
+  details = {
+    p1: detailOf(reel, { caption: 'Winter on campus', hashtags: '#haca', liveLinkChanges: 2 }),
+    p2: detailOf(short),
+    p3: detailOf(page, { preview: { source: 'live', embed: toEmbed(page.liveUrl) } }),
   };
 });
 afterEach(() => {
   vi.useRealTimers();
-  delete (globalThis as any).IntersectionObserver;
 });
 
-describe('Cards', () => {
-  it('shows embeds only once scrolled into view, sandboxed and titled; other links as link cards', async () => {
+const cards = () => screen.getAllByTestId('published-card');
+
+describe('Header, tabs and summary', () => {
+  it('the shared page header, the two tabs with counts, and the type summary line', async () => {
     show();
     await screen.findByText('Campus reel');
-    expect(screen.getByTestId('published-count')).toHaveTextContent('3 posts · March 2034');
-    expect(document.querySelectorAll('iframe')).toHaveLength(0); // lazy
-    await scrollUntilFrames(2);
-    const frames = Array.from(document.querySelectorAll('iframe'));
-    expect(frames.map((f) => f.getAttribute('src'))).toEqual([
-      'https://www.instagram.com/reel/C8xYz12AbCd/embed',
-      'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ',
-    ]);
-    expect(frames[0]).toHaveAttribute('title', 'Instagram reel: Campus reel');
-    expect(frames[0].getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
-    expect(frames[1].getAttribute('sandbox')).toContain('allow-presentation');
-    // Frames never scroll inside; the YouTube player sits at its aspect ratio in the box.
-    expect(frames.every((f) => f.getAttribute('scrolling') === 'no')).toBe(true);
-    expect(frames[1].parentElement).toHaveStyle({ aspectRatio: '0.5625' });
-    // The unknown site is a link card: the host centred in the box, with no button of its own.
-    const card = screen.getByTestId('link-card');
-    expect(card).toHaveTextContent('example.org');
-    expect(within(card).queryByRole('link')).not.toBeInTheDocument();
-    // Every card, embedded or not, links to the original (an embed may show the site's own error page).
-    const opens = screen.getAllByRole('link', { name: /Open original/ }).map((a) => a.getAttribute('href'));
-    expect(opens.sort()).toEqual(['https://example.org/haca/post-1', 'https://www.instagram.com/reel/C8xYz12AbCd/', 'https://youtube.com/shorts/dQw4w9WgXcQ']);
+    const h1 = screen.getByRole('heading', { level: 1, name: 'Published' });
+    expect(h1.className).toContain('text-[28px] sm:text-[32px] leading-tight font-extrabold');
+    expect(screen.getByText('What went live and what was handed over')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Posted\s*3/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /Handed over\s*2/ })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByTestId('published-summary').textContent).toMatch(/^3 posted( · March 2034)? · Reels 2 · Static Post 1$/);
   });
 
-  it('chips, posted date and credits; nothing counted or sorted by person', async () => {
+  it('switching tab writes it to the URL, drops the type, and asks for that tab', async () => {
+    show('/published?month=2034-03&type=Reel');
+    await screen.findByText('Campus reel');
+    fireEvent.click(screen.getByRole('tab', { name: /Handed over/ }));
+    await waitFor(() => expect(location).toBe('?month=2034-03&tab=handed_over'));
+    await waitFor(() => expect(calls.at(-1)).toBe('/api/published?tab=handed_over&month=2034-03&page=1'));
+  });
+});
+
+describe('Filters live in the URL', () => {
+  it('reads them from the URL into the API query and the controls', async () => {
+    show('/published?month=2034-03&calendar=ads&type=Reel&q=offer&page=2');
+    await screen.findByText('Campus reel');
+    expect(calls.find((c) => c.startsWith('/api/published'))).toBe('/api/published?tab=posted&month=2034-03&calendar=ads&type=Reel&q=offer&page=2');
+    const row = screen.getByTestId('filter-row');
+    expect(within(row).getByLabelText('Calendar')).toHaveValue('ads');
+    expect(within(row).getByLabelText('Type')).toHaveValue('Reel');
+    expect(within(row).getByLabelText('Search topics')).toHaveValue('offer');
+    expect(within(row).getByTestId('month-label')).toHaveTextContent('March 2034');
+  });
+
+  it('one compact row: month ‹ › and All, calendar (with "No calendar"), type (this tab only), search', async () => {
+    show('/published?month=2034-03&page=2');
+    await screen.findByText('Campus reel');
+    const row = screen.getByTestId('filter-row');
+    expect(row.className).toContain('hidden sm:flex');
+    expect(Array.from((within(row).getByLabelText('Type') as HTMLSelectElement).options).map((o) => o.value)).toEqual(['', 'Reel', 'Static Post']);
+    expect(Array.from((within(row).getByLabelText('Calendar') as HTMLSelectElement).options).map((o) => o.value)).toContain('none');
+    fireEvent.change(within(row).getByLabelText('Calendar'), { target: { value: 'ads' } });
+    await waitFor(() => expect(location).toBe('?month=2034-03&calendar=ads'));
+    fireEvent.click(within(row).getByTestId('month-prev'));
+    await waitFor(() => expect(location).toBe('?month=2034-02&calendar=ads'));
+    fireEvent.click(within(row).getByTestId('month-all'));
+    await waitFor(() => expect(location).toBe('?month=all&calendar=ads'));
+    await waitFor(() => expect(calls.at(-1)).toBe('/api/published?tab=posted&month=all&calendar=ads&page=1'));
+  });
+
+  it('active filters show as removable chips; Clear filters keeps the month', async () => {
+    show('/published?month=2034-03&calendar=ads&type=Reel&q=offer');
+    await screen.findByText('Campus reel');
+    const chips = screen.getByTestId('active-filters');
+    expect(within(chips).getByRole('button', { name: 'Remove filter: Ads Calendar' })).toBeInTheDocument();
+    fireEvent.click(within(chips).getByRole('button', { name: 'Remove filter: Ads Calendar' }));
+    await waitFor(() => expect(location).toBe('?month=2034-03&type=Reel&q=offer'));
+    fireEvent.click(within(screen.getByTestId('active-filters')).getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(location).toBe('?month=2034-03'));
+  });
+
+  it('search is written after a short pause', async () => {
     show();
     await screen.findByText('Campus reel');
-    expect(screen.getAllByText('Reel · Full').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('SM Calendar').length).toBeGreaterThan(0);
-    expect(screen.getAllByText(/Posted 16 Mar/).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('list', { name: 'Credits' })[0]).toHaveTextContent('Edit: Ravi Editor');
-    expect(screen.getAllByRole('list', { name: 'Credits' })[0]).toHaveTextContent('Posted by: Sam Manager');
+    fireEvent.change(within(screen.getByTestId('filter-row')).getByLabelText('Search topics'), { target: { value: 'campus' } });
+    await waitFor(() => expect(location).toContain('q=campus'));
   });
 
+  it('on a phone a "Filters" button opens a bottom sheet with month, calendar and type', async () => {
+    show();
+    await screen.findByText('Campus reel');
+    const open = screen.getByTestId('open-filters');
+    expect(open.parentElement!.className).toContain('sm:hidden');
+    fireEvent.click(open);
+    const sheet = await screen.findByRole('dialog', { name: 'Filters' });
+    fireEvent.change(within(sheet).getByLabelText('Calendar'), { target: { value: 'none' } });
+    await waitFor(() => expect(location).toBe('?month=2034-03&calendar=none'));
+    expect(within(sheet).getByTestId('month-label')).toHaveTextContent('March 2034');
+    expect(screen.getByTestId('open-filters')).toHaveTextContent('Filters(1)');
+    fireEvent.click(within(sheet).getByTestId('filters-done'));
+    expect(screen.queryByRole('dialog', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+});
+
+describe('Grid: equal cards, no embeds, never blank', () => {
+  it('no frames in the grid; every card has the same structure and a 4:5 picture', async () => {
+    show();
+    await screen.findByText('Campus reel');
+    expect(document.querySelectorAll('iframe')).toHaveLength(0);
+    expect(screen.getByTestId('published-grid').className).toContain('grid-cols-1 min-[560px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4');
+    const list = cards();
+    expect(list).toHaveLength(3);
+    expect(new Set(list.map((c) => c.className)).size).toBe(1);
+    for (const c of list) {
+      expect(c.className).toMatch(/flex flex-col/);
+      expect(c.className).toContain('h-full');
+      expect(within(c).getByTestId('thumb').className).toContain('aspect-[4/5]');
+      // The title always takes two lines of room, so long and short titles line up.
+      expect(c.querySelector('h2')!.className).toContain('line-clamp-2 min-h-[2.5rem]');
+    }
+  });
+
+  it('a YouTube link shows its thumbnail; others a placeholder with the type and platform; a broken thumbnail falls back', async () => {
+    show();
+    await screen.findByText('Campus reel');
+    const [reel, short, page] = cards();
+    expect(within(reel).getByTestId('thumb')).toHaveAttribute('data-kind', 'placeholder');
+    expect(within(reel).getByTestId('thumb')).toHaveTextContent('Reel');
+    expect(within(reel).getByTestId('platform-badge')).toHaveTextContent('Instagram');
+    expect(within(page).getByTestId('platform-badge')).toHaveTextContent('Link');
+    const img = short.querySelector('img')!;
+    expect(img).toHaveAttribute('src', 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+    // The placeholder stays under the image, so nothing is blank while it loads.
+    expect(within(short).getByTestId('thumb-placeholder')).toHaveTextContent('Reel');
+    for (const c of cards()) expect(within(c).getByTestId('thumb-placeholder').textContent).not.toBe('');
+    expect(within(short).getByTestId('platform-badge')).toHaveTextContent('YouTube');
+    fireEvent.error(img);
+    expect(within(short).getByTestId('thumb')).toHaveAttribute('data-kind', 'placeholder');
+    expect(short.querySelector('img')).toBeNull();
+    expect(within(short).getByTestId('thumb')).toHaveTextContent('Reel');
+  });
+
+  it('type · calendar in neutral text (no status colours), date with on time or late, Open live in a new tab', async () => {
+    show();
+    await screen.findByText('Campus reel');
+    const [reel, , page] = cards();
+    expect(within(reel).getByTestId('card-meta')).toHaveTextContent('Reel·SM Calendar');
+    expect(reel.innerHTML).not.toMatch(/status-(chip|not-started|in-progress)/);
+    expect(within(reel).getByTestId('item-date')).toHaveTextContent('Posted 16 Mar 2034 · on time');
+    expect(within(page).getByTestId('item-date')).toHaveTextContent('· late');
+    const open = within(reel).getByTestId('open-live');
+    expect(open).toHaveAttribute('href', 'https://www.instagram.com/reel/C8xYz12AbCd/');
+    expect(open).toHaveAttribute('target', '_blank');
+    expect(open).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('handed-over cards: "Handed over <date>", no Open live, no platform badge', async () => {
+    const poster = item({ id: 'h1', title: 'Admissions poster', type: 'Poster', typeLabel: 'Print Poster', calendar: '', calendarName: 'No calendar', liveUrl: '', platform: null, date: '2034-03-09T04:30:00.000Z' });
+    response = { ...response, tab: 'handed_over', items: [poster], total: 1, typeBreakdown: [{ type: 'Poster', label: 'Print Poster', count: 1 }], types: [{ type: 'Poster', label: 'Print Poster', count: 1 }] };
+    show('/published?month=2034-03&tab=handed_over');
+    await screen.findByText('Admissions poster');
+    const [c] = cards();
+    expect(within(c).getByTestId('item-date')).toHaveTextContent('Handed over 9 Mar 2034 · on time');
+    expect(within(c).queryByTestId('open-live')).not.toBeInTheDocument();
+    expect(within(c).queryByTestId('platform-badge')).not.toBeInTheDocument();
+    expect(within(c).getByTestId('thumb')).toHaveTextContent('Print Poster');
+    expect(within(c).getByTestId('card-meta')).toHaveTextContent('No calendar');
+    expect(screen.getByTestId('published-summary').textContent).toMatch(/^1 handed over( · March 2034)? · Print Poster 1$/);
+  });
+
+  it('the ⋯ menu: Copy link, Edit live link only when the item allows it, Open work', async () => {
+    response.items = response.items.map((i) => (i.id === 'p1' ? { ...i, canEditLiveLink: true } : i));
+    show();
+    await screen.findByText('Campus reel');
+    const [reel, short] = cards();
+    fireEvent.click(within(reel).getByTestId('item-menu'));
+    const menu = within(reel).getByRole('menu');
+    expect(within(menu).getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Copy link', 'Edit live link', 'Open work']);
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Copy link' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://www.instagram.com/reel/C8xYz12AbCd/'));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(within(short).getByTestId('item-menu'));
+    expect(within(within(short).getByRole('menu')).queryByRole('menuitem', { name: 'Edit live link' })).not.toBeInTheDocument();
+  });
+
+  it('a read-only viewer still gets Copy link in the menu', async () => {
+    mockUser = { _id: 'u1', role: 'viewer', name: 'Viewer' };
+    show();
+    await screen.findByText('Campus reel');
+    fireEvent.click(within(cards()[0]).getByTestId('item-menu'));
+    const names = within(screen.getByRole('menu')).getAllByRole('menuitem').map((m) => m.textContent);
+    expect(names).toContain('Copy link');
+  });
+});
+
+describe('List view', () => {
+  it('Grid | List in the URL; rows with a 48px picture, title, type, calendar, date, platform and Open live', async () => {
+    show();
+    await screen.findByText('Campus reel');
+    fireEvent.click(screen.getByTestId('view-list'));
+    await waitFor(() => expect(location).toBe('?month=2034-03&view=list'));
+    const rows = await screen.findAllByTestId('published-row');
+    expect(rows).toHaveLength(3);
+    expect(within(rows[0]).getByTestId('thumb').className).toContain('w-12');
+    expect(rows[0]).toHaveTextContent('Campus reel');
+    expect(rows[0]).toHaveTextContent('SM Calendar');
+    expect(rows[0]).toHaveTextContent('Instagram');
+    expect(within(rows[0]).getByTestId('item-date')).toHaveTextContent('Posted 16 Mar 2034 · on time');
+    expect(within(rows[0]).getByTestId('open-live')).toHaveAttribute('href', 'https://www.instagram.com/reel/C8xYz12AbCd/');
+    expect(document.querySelectorAll('iframe')).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('view-grid'));
+    await waitFor(() => expect(location).toBe('?month=2034-03'));
+  });
+});
+
+describe('Side panel', () => {
+  it('opens from a card into ?item=, shows details at once, and closes with Close (back to the list URL)', async () => {
+    show();
+    fireEvent.click(await screen.findByRole('button', { name: 'Campus reel' }));
+    await waitFor(() => expect(location).toBe('?month=2034-03&item=p1'));
+    const panel = await screen.findByRole('dialog', { name: 'Campus reel' });
+    await within(panel).findByTestId('panel-dates');
+    expect(within(panel).getByTestId('panel-dates')).toHaveTextContent('Planned20 Mar 2034');
+    expect(within(panel).getByTestId('panel-dates')).toHaveTextContent('Posted16 Mar 2034 · on time');
+    expect(within(panel).getByTestId('panel-caption')).toHaveTextContent('Winter on campus');
+    expect(within(panel).getByTestId('panel-caption')).toHaveTextContent('#haca');
+    expect(within(panel).getByTestId('panel-credits')).toHaveTextContent('Edit: Ravi Editor');
+    expect(within(panel).getByTestId('panel-credits')).toHaveTextContent('Posted by: Sam Manager');
+    expect(within(panel).getByTestId('panel-link-changes')).toHaveTextContent('Live link changed 2 times');
+    expect(within(panel).getByTestId('panel-open-original')).toHaveAttribute('href', 'https://www.instagram.com/reel/C8xYz12AbCd/');
+    fireEvent.click(within(panel).getByTestId('panel-close'));
+    await waitFor(() => expect(screen.queryByTestId('published-panel')).not.toBeInTheDocument());
+    await waitFor(() => expect(location).toBe('?month=2034-03'));
+  });
+
+  it('a shared link (?item=) opens it; Escape closes and removes the parameter', async () => {
+    show('/published?month=2034-03&item=p2');
+    const panel = await screen.findByRole('dialog', { name: 'Offer short' });
+    expect(panel).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(location).toBe('?month=2034-03'));
+    expect(screen.queryByTestId('published-panel')).not.toBeInTheDocument();
+  });
+
+  it('the preview loads only on "Load preview"; the link card shows if it does not load', async () => {
+    show('/published?month=2034-03&item=p1');
+    const panel = await screen.findByRole('dialog', { name: 'Campus reel' });
+    const load = await within(panel).findByTestId('load-preview');
+    expect(document.querySelectorAll('iframe')).toHaveLength(0);
+    expect(within(panel).getByTestId('thumb')).toBeInTheDocument();
+    vi.useFakeTimers();
+    fireEvent.click(load);
+    const frame = document.querySelector('iframe')!;
+    expect(frame).toHaveAttribute('src', 'https://www.instagram.com/reel/C8xYz12AbCd/embed');
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox');
+    act(() => {
+      vi.advanceTimersByTime(EMBED_LOAD_TIMEOUT_MS + 10);
+    });
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(within(panel).getByTestId('link-card')).toHaveTextContent('The post could not be shown here.');
+    // The live link and Open original stay.
+    expect(within(panel).getByTestId('panel-open-original')).toBeInTheDocument();
+  });
+
+  it('no "Load preview" for a link that does not embed; the final design shows as a link when allowed', async () => {
+    details.p3 = { ...details.p3, finalOutput: { url: 'https://drive.google.com/file/d/1FinalDesignAbCdEf/view', label: 'Final design' } };
+    show('/published?month=2034-03&item=p3');
+    const panel = await screen.findByRole('dialog', { name: /Partner page/ });
+    await within(panel).findByTestId('panel-dates');
+    expect(within(panel).queryByTestId('load-preview')).not.toBeInTheDocument();
+    expect(within(panel).getByRole('link', { name: /Final design/ })).toHaveAttribute('href', 'https://drive.google.com/file/d/1FinalDesignAbCdEf/view');
+    expect(within(panel).getByTestId('panel-dates')).toHaveTextContent('late');
+  });
+
+  it('a final Drive asset loads on demand with its label and Drive note', async () => {
+    details.p3 = {
+      ...details.p3,
+      preview: { source: 'final', label: 'Final design', embed: { ...toEmbed('https://drive.google.com/file/d/1FinalDesignAbCdEf/view'), aspect: '4:5' } },
+    };
+    show('/published?month=2034-03&item=p3');
+    const panel = await screen.findByRole('dialog', { name: /Partner page/ });
+    const load = await within(panel).findByTestId('load-preview');
+    expect(within(panel).getByText(/Final design: Google Drive file · Plays only if the file is shared with you/)).toBeInTheDocument();
+    fireEvent.click(load);
+    expect(document.querySelector('iframe')).toHaveAttribute('src', 'https://drive.google.com/file/d/1FinalDesignAbCdEf/preview');
+    expect(within(panel).getByTestId('preview-caption')).toHaveTextContent('Final design');
+    expect(within(panel).getByTestId('drive-note')).toBeInTheDocument();
+  });
+
+  it('copy the live link and the caption', async () => {
+    show('/published?month=2034-03&item=p1');
+    const panel = await screen.findByRole('dialog', { name: 'Campus reel' });
+    fireEvent.click(await within(panel).findByTestId('copy-live-link'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://www.instagram.com/reel/C8xYz12AbCd/'));
+    await waitFor(() => expect(within(panel).getByTestId('copy-live-link')).toHaveTextContent('Copied'));
+    fireEvent.click(within(panel).getByTestId('copy-caption'));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Winter on campus\n\n#haca'));
+  });
+
+  it('an unavailable item says so, with no retry', async () => {
+    show('/published?month=2034-03&item=gone');
+    const panel = await screen.findByRole('dialog', { name: 'Not available' });
+    expect(within(panel).getByTestId('panel-error')).toHaveTextContent('This item is not available.');
+    expect(within(panel).queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  });
+
+  it('Open work for roles that may open the work page', async () => {
+    show('/published?month=2034-03&item=p1');
+    const panel = await screen.findByRole('dialog', { name: 'Campus reel' });
+    expect(await within(panel).findByTestId('panel-open-work')).toHaveAttribute('href', '/work/w1');
+  });
+});
+
+describe('Edit live link: only with the permission', () => {
+  for (const [role, canEdit] of [['sm_manager', true], ['admin', true], ['creative_lead', false], ['growth_lead', false], ['creative_head', false], ['production_head', false], ['executive', false], ['viewer', false]] as const) {
+    it(`${role} ${canEdit ? 'sees it' : 'does not'} in the panel and the menu`, async () => {
+      mockUser = { _id: 'u1', role, name: 'User' };
+      // The API sets canEditLiveLink from publish.edit_live_link; the page follows it.
+      response.items = response.items.map((i) => ({ ...i, canEditLiveLink: canEdit }));
+      details.p1 = { ...details.p1, canEditLiveLink: canEdit };
+      show('/published?month=2034-03&item=p1');
+      const panel = await screen.findByRole('dialog', { name: 'Campus reel' });
+      await within(panel).findByTestId('panel-dates');
+      expect(Boolean(within(panel).queryByTestId('panel-edit-live-link'))).toBe(canEdit);
+    });
+  }
+
+  it('the dialog applies the posting rule, saves, and reloads the list and the panel', async () => {
+    mockUser = { _id: 'u1', role: 'sm_manager', name: 'Sam' };
+    details.p1 = { ...details.p1, canEditLiveLink: true };
+    show('/published?month=2034-03&item=p1');
+    const panel = await screen.findByRole('dialog', { name: 'Campus reel' });
+    fireEvent.click(await within(panel).findByTestId('panel-edit-live-link'));
+    const dlg = await screen.findByRole('dialog', { name: 'Edit live link' });
+    const input = within(dlg).getByLabelText('Live post link');
+    expect(input).toHaveValue('https://www.instagram.com/reel/C8xYz12AbCd/');
+    fireEvent.change(input, { target: { value: 'https://www.instagram.com/' } });
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Save link' }));
+    expect(within(dlg).getByText('Paste the link to the post itself, not the site homepage.')).toBeInTheDocument();
+    expect(calls.some((c) => c.startsWith('PUT'))).toBe(false);
+    fireEvent.change(input, { target: { value: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view' } });
+    expect(within(dlg).getByTestId('embed-preview')).toHaveTextContent('Google Drive file detected');
+    const lists = calls.filter((c) => c.startsWith('/api/published?')).length;
+    const panels = calls.filter((c) => c === '/api/published/p1').length;
+    fireEvent.click(within(dlg).getByRole('button', { name: 'Save link' }));
+    await waitFor(() => expect(calls).toContain('PUT /api/published/p1/live-link {"liveUrl":"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view"}'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit live link' })).not.toBeInTheDocument());
+    await waitFor(() => expect(calls.filter((c) => c.startsWith('/api/published?')).length).toBe(lists + 1));
+    await waitFor(() => expect(calls.filter((c) => c === '/api/published/p1').length).toBe(panels + 1));
+  });
+});
+
+describe('Loading, error and empty states', () => {
+  it('skeleton cards while the first page loads', async () => {
+    let release!: () => void;
+    listGate = new Promise((r) => (release = r));
+    show();
+    expect(await screen.findByTestId('published-skeleton')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByTestId('published-summary')).toHaveTextContent('Loading…');
+    await act(async () => release());
+    await screen.findByText('Campus reel');
+    expect(screen.queryByTestId('published-skeleton')).not.toBeInTheDocument();
+  });
+
+  it('an error with Retry', async () => {
+    listFailures = 1;
+    show();
+    const alert = await screen.findByTestId('published-error');
+    expect(alert).toHaveTextContent('Server unavailable');
+    fireEvent.click(within(alert).getByRole('button', { name: 'Retry' }));
+    await screen.findByText('Campus reel');
+    expect(screen.queryByTestId('published-error')).not.toBeInTheDocument();
+  });
+
+  it('empty by cause: the month, the tab, a search (with Clear filters), other filters', async () => {
+    response = { ...response, items: [], total: 0, typeBreakdown: [], counts: { posted: 0, handedOver: 0 } };
+    const { unmount } = show();
+    expect(await screen.findByTestId('published-empty')).toHaveTextContent('Nothing posted in March 2034');
+    unmount();
+    const second = show('/published?month=2034-03&tab=handed_over');
+    expect(await screen.findByTestId('published-empty')).toHaveTextContent('Nothing handed over in March 2034');
+    second.unmount();
+    const third = show('/published?month=all&q=abc');
+    const empty = await screen.findByTestId('published-empty');
+    expect(empty).toHaveTextContent('No results for "abc"');
+    fireEvent.click(within(empty).getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => expect(location).toBe('?month=all'));
+    third.unmount();
+    show('/published?month=2034-03&calendar=ads');
+    expect(await screen.findByTestId('published-empty')).toHaveTextContent('Nothing matches these filters');
+  });
+});
+
+describe('Phone layout (360px)', () => {
+  it('one column, no fixed widths in the page, 44px targets, the filter row hidden for the sheet', async () => {
+    show();
+    await screen.findByText('Campus reel');
+    const page = screen.getByTestId('published-page');
+    expect(page.className).toContain('min-w-0');
+    expect(screen.getByTestId('published-grid').className).toMatch(/^grid grid-cols-1 /);
+    // Every control on a card is at least 44px tall.
+    for (const c of cards()) {
+      expect(within(c).getByTestId('item-menu').className).toContain('h-11 w-11');
+      const open = within(c).queryByTestId('open-live');
+      if (open) expect(open.className).toContain('min-h-[44px]');
+    }
+    expect(screen.getByTestId('open-filters').className).toContain('h-11');
+    // The panel is full screen on a phone.
+    fireEvent.click(screen.getByRole('button', { name: 'Campus reel' }));
+    const panel = await screen.findByRole('dialog', { name: 'Campus reel' });
+    expect(panel.className).toContain('w-full');
+    expect(panel.parentElement!.className).toContain('w-full sm:max-w-xl');
+  });
+});
+
+describe('EmbedFrame (side panel preview)', () => {
   it('never frames a URL toEmbed did not produce', () => {
-    render(<EmbedFrame embed={{ kind: 'youtube', embedUrl: 'https://evil.com/embed/dQw4w9WgXcQ', aspect: '16:9', label: 'YouTube video' }} liveUrl="https://evil.com/x" title="X" eager />);
+    render(<EmbedFrame embed={{ kind: 'youtube', embedUrl: 'https://evil.com/embed/dQw4w9WgXcQ', aspect: '16:9', label: 'YouTube video' }} liveUrl="https://evil.com/x" title="X" />);
     expect(document.querySelector('iframe')).toBeNull();
     expect(screen.getByTestId('link-card')).toBeInTheDocument();
   });
@@ -154,61 +544,22 @@ describe('Cards', () => {
     expect(screen.queryByRole('link')).not.toBeInTheDocument();
     expect(screen.getByText('No link to open.')).toBeInTheDocument();
   });
-});
 
-describe('Card layout', () => {
-  it('one "Open original" per card, last in the card, opening the live link in a new tab', async () => {
-    show();
-    await screen.findByText('Campus reel');
-    const cards = within(screen.getByRole('list', { name: 'Published posts' })).getAllByRole('listitem').filter((li) => li.parentElement?.getAttribute('aria-label') === 'Published posts');
-    expect(cards).toHaveLength(3);
-    for (const li of cards) {
-      const opens = within(li).getAllByRole('link', { name: /Open original/ });
-      expect(opens).toHaveLength(1);
-      expect(li.lastElementChild).toBe(opens[0]);
-      expect(opens[0]).toHaveAttribute('target', '_blank');
-      expect(opens[0]).toHaveAttribute('rel', 'noopener noreferrer');
-      expect(opens[0].className).toContain('mt-auto');
-      // The card is a flex column, so the footer sits at the bottom of a stretched card.
-      expect(li.className).toMatch(/flex flex-col/);
-      expect(li.className).toContain('h-full');
-    }
-  });
-
-  it('every kind fills the same fixed media box: Instagram, YouTube, Drive, final asset and link card', async () => {
-    response = {
-      items: [
-        item({}),
-        item({ id: 'p2', title: 'Short', liveUrl: 'https://youtube.com/shorts/dQw4w9WgXcQ', embed: toEmbed('https://youtube.com/shorts/dQw4w9WgXcQ') }),
-        item({ id: 'p3', title: 'Drive', liveUrl: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view', embed: toEmbed('https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view') }),
-        item({ id: 'p4', title: 'Final', liveUrl: 'https://www.instagram.com/', embed: toEmbed('https://www.instagram.com/'), preview: { source: 'final', label: 'Final video', embed: { ...toEmbed('https://drive.google.com/file/d/1FinalCutAbCdEfGh/view'), aspect: '9:16' } } }),
-        item({ id: 'p5', title: 'Link', liveUrl: 'https://example.org/x', embed: toEmbed('https://example.org/x') }),
-      ],
-      total: 5,
-      page: 1,
-      pages: 1,
-    };
-    show();
-    await screen.findByText('Link');
-    await scrollUntilFrames(4);
-    const boxes = screen.getAllByTestId('media-box');
-    expect(boxes).toHaveLength(5);
-    expect(new Set(boxes.map((b) => b.className)).size).toBe(1);
-    expect(boxes[0].className).toContain('h-[480px] sm:h-[520px] xl:h-[560px]');
-    expect(boxes[0].className).toContain('overflow-hidden');
-    // Each box holds exactly one thing: a frame, or the link card.
-    expect(boxes.map((b) => (b.querySelector('iframe') ? 'frame' : b.querySelector('[data-testid="link-card"]') ? 'link' : '?'))).toEqual(['frame', 'frame', 'frame', 'frame', 'link']);
-    expect(document.querySelectorAll('iframe[scrolling="no"]')).toHaveLength(4);
-  });
-
-  it('Instagram is sized to its full embed height for the box width, and follows the height Instagram reports', async () => {
-    expect(instagramEmbedHeight(400)).toBe(54 + 500 + 212);
-    expect(instagramEmbedHeight(900)).toBe(instagramEmbedHeight(540)); // Instagram embeds are at most 540px wide
-    render(<EmbedFrame embed={toEmbed('https://www.instagram.com/p/C8xYz12AbCd/')} liveUrl="https://www.instagram.com/p/C8xYz12AbCd/" title="Post" eager />);
+  it('one fixed box; players at their aspect ratio, sandboxed, never scrolling', () => {
+    render(<EmbedFrame embed={toEmbed('https://youtube.com/shorts/dQw4w9WgXcQ')} liveUrl="https://youtube.com/shorts/dQw4w9WgXcQ" title="Short" />);
+    expect(screen.getByTestId('media-box').className).toContain(MEDIA_BOX_HEIGHT);
     const frame = document.querySelector('iframe')!;
     expect(frame.getAttribute('scrolling')).toBe('no');
+    expect(frame.getAttribute('sandbox')).toContain('allow-presentation');
+    expect(frame.parentElement).toHaveStyle({ aspectRatio: '0.5625' });
+  });
+
+  it('Instagram is sized to its full embed height for the box width, and follows the height Instagram reports', () => {
+    expect(instagramEmbedHeight(400)).toBe(54 + 500 + 212);
+    expect(instagramEmbedHeight(900)).toBe(instagramEmbedHeight(540));
+    render(<EmbedFrame embed={toEmbed('https://www.instagram.com/p/C8xYz12AbCd/')} liveUrl="https://www.instagram.com/p/C8xYz12AbCd/" title="Post" />);
+    const frame = document.querySelector('iframe')!;
     expect(frame.style.height).toBe(`${instagramEmbedHeight(360)}px`);
-    // A measure message from another window is ignored; Instagram's own frame sets the height.
     act(() => {
       window.dispatchEvent(new MessageEvent('message', { origin: 'https://evil.example', data: JSON.stringify({ type: 'MEASURE', details: { height: 999 } }) }));
     });
@@ -219,20 +570,10 @@ describe('Card layout', () => {
     expect(frame.style.height).toBe('812px');
   });
 
-  it('the larger view uses the same media rules at a larger size', async () => {
-    show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open larger view: Campus reel' }));
-    const dlg = await screen.findByRole('dialog', { name: 'Campus reel' });
-    expect(within(dlg).getByTestId('media-box').className).toContain('h-[min(78vh,720px)]');
-    expect(within(dlg).getByTitle('Instagram reel: Campus reel')).toHaveAttribute('scrolling', 'no');
-  });
-});
-
-describe('Fallback when an embed does not load', () => {
   it('shows the link card after the time limit; a loaded embed stays', () => {
     vi.useFakeTimers();
     const embed = toEmbed('https://www.instagram.com/p/C8xYz12AbCd/');
-    const { unmount } = render(<EmbedFrame embed={embed} liveUrl="https://www.instagram.com/p/C8xYz12AbCd/" title="Private post" eager />);
+    const { unmount } = render(<EmbedFrame embed={embed} liveUrl="https://www.instagram.com/p/C8xYz12AbCd/" title="Private post" />);
     expect(document.querySelector('iframe')).not.toBeNull();
     act(() => {
       vi.advanceTimersByTime(EMBED_LOAD_TIMEOUT_MS + 10);
@@ -240,70 +581,12 @@ describe('Fallback when an embed does not load', () => {
     expect(document.querySelector('iframe')).toBeNull();
     expect(screen.getByTestId('link-card')).toHaveTextContent('The post could not be shown here.');
     unmount();
-
-    render(<EmbedFrame embed={embed} liveUrl="https://www.instagram.com/p/C8xYz12AbCd/" title="Public post" eager />);
+    render(<EmbedFrame embed={embed} liveUrl="https://www.instagram.com/p/C8xYz12AbCd/" title="Public post" />);
     fireEvent.load(document.querySelector('iframe')!);
     act(() => {
       vi.advanceTimersByTime(EMBED_LOAD_TIMEOUT_MS + 10);
     });
     expect(document.querySelector('iframe')).not.toBeNull();
-  });
-});
-
-describe('Larger view', () => {
-  it('opens with the embed and "Open original" in a new tab', async () => {
-    show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Open larger view: Campus reel' }));
-    const dlg = await screen.findByRole('dialog', { name: 'Campus reel' });
-    expect(within(dlg).getByTitle('Instagram reel: Campus reel')).toHaveAttribute('src', 'https://www.instagram.com/reel/C8xYz12AbCd/embed');
-    const open = within(dlg).getByRole('link', { name: /Open original/ });
-    expect(open).toHaveAttribute('href', 'https://www.instagram.com/reel/C8xYz12AbCd/');
-    expect(open).toHaveAttribute('target', '_blank');
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-  });
-
-  it('the title opens it too', async () => {
-    show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Offer short' }));
-    expect(await screen.findByRole('dialog', { name: 'Offer short' })).toBeInTheDocument();
-  });
-});
-
-describe('Filters live in the URL', () => {
-  it('reads them from the URL into the API query', async () => {
-    show('/published?month=2034-03&calendar=ads&type=Reel&workflow=edit_only&q=offer&page=2');
-    await screen.findByText('Campus reel');
-    expect(calls.find((c) => c.startsWith('/api/published'))).toBe('/api/published?month=2034-03&calendar=ads&type=Reel&workflow=edit_only&q=offer&page=2');
-    expect(screen.getByLabelText('Calendar')).toHaveValue('ads');
-    expect(screen.getByLabelText('Workflow')).toHaveValue('edit_only');
-    expect(screen.getByLabelText('Search')).toHaveValue('offer');
-  });
-
-  it('writes changes back to the URL (page resets), and "All" months drops the month', async () => {
-    show('/published?month=2034-03&page=2');
-    await screen.findByText('Campus reel');
-    fireEvent.change(screen.getByLabelText('Calendar'), { target: { value: 'ads' } });
-    await waitFor(() => expect(location).toBe('?month=2034-03&calendar=ads'));
-    fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'Reel' } });
-    await waitFor(() => expect(location).toBe('?month=2034-03&calendar=ads&type=Reel'));
-    fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    await waitFor(() => expect(location).toBe('?month=all&calendar=ads&type=Reel'));
-    await waitFor(() => expect(calls.at(-1)).toBe('/api/published?calendar=ads&type=Reel&page=1'));
-  });
-
-  it('search is written after a short pause', async () => {
-    show();
-    await screen.findByText('Campus reel');
-    fireEvent.change(screen.getByLabelText('Search'), { target: { value: 'campus' } });
-    await waitFor(() => expect(location).toContain('q=campus'));
-  });
-
-  it('empty state for the month', async () => {
-    response = { items: [], total: 0, page: 1, pages: 1 };
-    show();
-    expect(await screen.findByText('Nothing published yet for this month')).toBeInTheDocument();
-    expect(screen.getByTestId('published-count')).toHaveTextContent('0 posts');
   });
 });
 
@@ -356,68 +639,6 @@ describe('Sidebar item "Published", right after Creative Calendar', () => {
       expect(hrefs[cal + 1]).toBe('/published');
     });
   }
-});
-
-describe('Live view fixes: final asset fallback, Drive note, Edit live link', () => {
-  const finalReel = () =>
-    item({
-      id: 'p9',
-      title: 'Homepage reel',
-      liveUrl: 'https://www.instagram.com/',
-      embed: toEmbed('https://www.instagram.com/'),
-      preview: { source: 'final', label: 'Final video', embed: { ...toEmbed('https://drive.google.com/file/d/1FinalCutAbCdEfGh/view'), aspect: '9:16' } },
-    });
-
-  it('a card whose live link does not embed shows the final video, labelled, with the Drive note; Open original stays the live link', async () => {
-    response = { items: [finalReel()], total: 1, page: 1, pages: 1 };
-    show();
-    await screen.findByText('Homepage reel');
-    await scrollUntilFrames(1);
-    const frame = document.querySelector('iframe')!;
-    expect(frame).toHaveAttribute('src', 'https://drive.google.com/file/d/1FinalCutAbCdEfGh/preview');
-    expect(frame.getAttribute('sandbox')).toContain('allow-presentation');
-    expect(frame.parentElement).toHaveStyle({ aspectRatio: '0.5625' });
-    expect(screen.getByTestId('preview-caption')).toHaveTextContent('Final video');
-    expect(screen.getByTestId('drive-note')).toHaveTextContent('Plays only if the file is shared with you.');
-    expect(screen.getByRole('link', { name: /Open original/ })).toHaveAttribute('href', 'https://www.instagram.com/');
-  });
-
-  it('without a final asset the card stays a link card', async () => {
-    response = { items: [item({ id: 'p8', title: 'Nothing to show', liveUrl: 'https://example.org/x', embed: toEmbed('https://example.org/x'), preview: { source: 'live', embed: toEmbed('https://example.org/x') } })], total: 1, page: 1, pages: 1 };
-    show();
-    await screen.findByText('Nothing to show');
-    expect(screen.getByTestId('link-card')).toBeInTheDocument();
-    expect(screen.queryByTestId('preview-caption')).not.toBeInTheDocument();
-  });
-
-  for (const [role, canEdit] of [['sm_manager', true], ['admin', true], ['creative_lead', false], ['growth_lead', false], ['creative_head', false], ['production_head', false], ['executive', false]] as const) {
-    it(`Edit live link on the card: ${role} ${canEdit ? 'sees it' : 'does not'}`, async () => {
-      mockUser = { _id: 'u1', role, name: 'User' };
-      show();
-      await screen.findByText('Campus reel');
-      expect(Boolean(screen.queryByRole('button', { name: 'Edit live link: Campus reel' }))).toBe(canEdit);
-    });
-  }
-
-  it('the dialog applies the posting rule and preview line, saves, and reloads the list', async () => {
-    mockUser = { _id: 'u1', role: 'sm_manager', name: 'Sam' };
-    show();
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit live link: Partner page' }));
-    const dlg = await screen.findByRole('dialog', { name: 'Edit live link' });
-    const input = within(dlg).getByLabelText('Live post link');
-    expect(input).toHaveValue('https://example.org/haca/post-1');
-    fireEvent.change(input, { target: { value: 'https://www.instagram.com/' } });
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Save link' }));
-    expect(within(dlg).getByText('Paste the link to the post itself, not the site homepage.')).toBeInTheDocument();
-    expect(calls.some((c) => c.startsWith('PUT'))).toBe(false);
-    fireEvent.change(input, { target: { value: 'https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view' } });
-    expect(within(dlg).getByTestId('embed-preview')).toHaveTextContent('Google Drive file detected');
-    const before = calls.filter((c) => c.startsWith('/api/published')).length;
-    fireEvent.click(within(dlg).getByRole('button', { name: 'Save link' }));
-    await waitFor(() => expect(calls).toContain('PUT /api/published/p3/live-link {"liveUrl":"https://drive.google.com/file/d/1AbCdEfGhIjKlMnOp/view"}'));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    await waitFor(() => expect(calls.filter((c) => c.startsWith('/api/published')).length).toBe(before + 1));
-  });
 });
 
 describe('Tracker row: Edit live link', () => {

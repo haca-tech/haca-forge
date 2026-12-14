@@ -6,13 +6,11 @@ import { isTrustedEmbedUrl, type EmbedAspect, type EmbedInfo } from '@mmp/shared
 export const EMBED_LOAD_TIMEOUT_MS = 10000;
 
 /**
- * The media box: the same fixed height on every card, whatever it holds (an embed, a Drive or
- * final-asset preview, or a link card): 480px on a phone, 520px on a tablet, 560px on a desktop.
- * The larger view uses a taller box. Rounded, clipped, and its own stacking context, so a frame
- * never paints outside it (or over the page header).
+ * The media box of the side panel preview: one fixed height whatever it holds (an embed, a Drive
+ * or final-asset preview, or a link card). Rounded, clipped, and its own stacking context, so a
+ * frame never paints outside it.
  */
-export const MEDIA_BOX_HEIGHT = { card: 'h-[480px] sm:h-[520px] xl:h-[560px]', large: 'h-[min(78vh,720px)]' } as const;
-export type MediaSize = keyof typeof MEDIA_BOX_HEIGHT;
+export const MEDIA_BOX_HEIGHT = 'h-[min(70vh,640px)]';
 
 /** Width over height for each aspect. */
 const RATIO: Record<EmbedAspect, number> = { '9:16': 9 / 16, '4:5': 4 / 5, '16:9': 16 / 9, '1:1': 1 };
@@ -49,18 +47,18 @@ function hostOf(url: string): string {
 }
 
 /** The fixed-height box every preview fills. */
-export const MediaBox: React.FC<{ size?: MediaSize; children: React.ReactNode; boxRef?: React.Ref<HTMLDivElement> }> = ({ size = 'card', children, boxRef }) => (
+export const MediaBox: React.FC<{ children: React.ReactNode; boxRef?: React.Ref<HTMLDivElement> }> = ({ children, boxRef }) => (
   <div
     ref={boxRef}
     data-testid="media-box"
-    className={`relative isolate w-full overflow-hidden rounded-ui-card border border-ui-line bg-white/40 ${MEDIA_BOX_HEIGHT[size]}`}
+    className={`relative isolate w-full overflow-hidden rounded-ui-card border border-ui-line bg-white/40 ${MEDIA_BOX_HEIGHT}`}
     style={{ containerType: 'size' }}
   >
     {children}
   </div>
 );
 
-/** The fallback: the site's name, centred in the box. The card footer has "Open original". */
+/** The fallback: the site's name, centred in the box. The panel has "Open original" below it. */
 export const LinkCard: React.FC<{ liveUrl: string; reason?: string }> = ({ liveUrl, reason }) => (
   <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-white/60" data-testid="link-card">
     <Link2 className="w-7 h-7 text-ui-muted" aria-hidden="true" />
@@ -74,27 +72,23 @@ interface Props {
   embed: EmbedInfo;
   liveUrl: string;
   title: string;
-  /** Load straight away (the larger view), instead of when scrolled into view. */
-  eager?: boolean;
-  /** Shown under the box, e.g. "Final video" when the card falls back to the approved output. */
+  /** Shown under the box, e.g. "Final video" when the preview is the approved output. */
   caption?: string;
-  size?: MediaSize;
 }
 
 /** Drive files play only for people the file is shared with. */
 export const DRIVE_NOTE = 'Plays only if the file is shared with you.';
 
 /**
- * An official embed in the fixed media box, loaded only when scrolled into view, sandboxed,
- * never scrolling inside. Instagram is sized to its full embed height for the box width, centred,
+ * An official embed in the fixed media box of the side panel, mounted only when the viewer asks
+ * for the preview ("Load preview"), sandboxed, never scrolling inside. Instagram is sized to its full embed height for the box width, centred,
  * with anything taller clipped at the bottom; the other players are centred at their aspect
  * ratio. Frames only an embed URL of the exact shape toEmbed produces; anything else, or an
  * embed that has not loaded in time, shows the link card.
  */
-export const EmbedFrame: React.FC<Props> = ({ embed, liveUrl, title, eager = false, caption, size = 'card' }) => {
+export const EmbedFrame: React.FC<Props> = ({ embed, liveUrl, title, caption }) => {
   const holder = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const [visible, setVisible] = useState(eager);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [boxWidth, setBoxWidth] = useState(360);
@@ -103,30 +97,10 @@ export const EmbedFrame: React.FC<Props> = ({ embed, liveUrl, title, eager = fal
   const isInstagram = embed.kind === 'instagram_reel' || embed.kind === 'instagram_post';
 
   useEffect(() => {
-    if (!trusted || visible) return;
-    const el = holder.current;
-    if (!el || typeof IntersectionObserver === 'undefined') {
-      setVisible(true);
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisible(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: '200px' }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [trusted, visible]);
-
-  useEffect(() => {
-    if (!visible || loaded || failed || !trusted) return;
+    if (loaded || failed || !trusted) return;
     const t = setTimeout(() => setFailed(true), EMBED_LOAD_TIMEOUT_MS);
     return () => clearTimeout(t);
-  }, [visible, loaded, failed, trusted]);
+  }, [loaded, failed, trusted]);
 
   // Instagram: follow the box width, and take the height Instagram reports for its own frame.
   useEffect(() => {
@@ -165,7 +139,7 @@ export const EmbedFrame: React.FC<Props> = ({ embed, liveUrl, title, eager = fal
   if (!trusted || failed) {
     return (
       <>
-        <MediaBox size={size}>
+        <MediaBox>
           <LinkCard liveUrl={liveUrl} reason={failed ? 'The post could not be shown here.' : undefined} />
         </MediaBox>
         {below}
@@ -177,7 +151,6 @@ export const EmbedFrame: React.FC<Props> = ({ embed, liveUrl, title, eager = fal
     ref: frameRef,
     src: embed.embedUrl,
     title: `${embed.label}: ${title}`,
-    loading: 'lazy' as const,
     sandbox: sandboxFor(embed.kind),
     referrerPolicy: 'strict-origin-when-cross-origin' as const,
     allow: 'encrypted-media; picture-in-picture; fullscreen',
@@ -189,12 +162,10 @@ export const EmbedFrame: React.FC<Props> = ({ embed, liveUrl, title, eager = fal
 
   return (
     <>
-      <MediaBox size={size} boxRef={holder}>
+      <MediaBox boxRef={holder}>
         {/* "safe center": centred when it fits, top-aligned (clipped at the bottom) when taller. */}
         <div className="absolute inset-0 flex justify-center" style={{ alignItems: 'safe center' }} data-testid="media-stage">
-          {!visible ? (
-            <div className="self-center text-xs text-ui-muted">{embed.label}</div>
-          ) : isInstagram ? (
+          {isInstagram ? (
             <iframe
               {...frameProps}
               className="block shrink-0 border-0 bg-white"

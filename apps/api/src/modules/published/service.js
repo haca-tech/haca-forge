@@ -1,34 +1,47 @@
 import {
   CALENDAR_KEYS,
-  ROW_WORKFLOWS,
+  CALENDARS,
+  dateKeyOf,
+  deliverableTypeLabel,
   isMonthKey,
-  istDateKey,
-  isWorker,
+  istDayStart,
+  livePlatformOf,
   livePostUrlError,
   normalizeRole,
   toEmbed,
-  workflowFromFlags,
-  workflowLabel,
+  youtubeThumbnailUrl,
 } from '@mmp/shared';
 import { ContentPiece } from '../calendar/contentPiece.model.js';
 import mongoose from 'mongoose';
 import { WorkItem } from '../workItems/model.js';
+import { ActivityEvent } from '../activity/model.js';
 import { approvedOutputOf, canSeeStepOutput } from '../workItems/access.js';
 import { outputItems } from '../workItems/handoff.js';
 import { logActivity } from '../activity/service.js';
 import { hasPermission, isOwnScope } from '../../lib/roleAccess.js';
 
 /**
- * Published page: every posted piece with its live link, newest first. Read-only.
- * Posted date: the piece's publishedAt, else its Post step's postedAt; live link: the piece's
- * liveUrl, else the Post step's publishedUrl. Leadership, admin and the SM Manager see every
- * piece; a worker (executive) sees only pieces where they owned a step. Credits carry step
- * names and owner names only (no contact details). Nothing is sorted, grouped or counted by person.
+ * Published page: what went live and what was handed over. Read-only (except Edit live link).
+ *
+ * Membership follows the report engine's Completed rule (shared reports.ts, completionOf):
+ * - Posted: a live (not skipped) Post step with status Published. Date: the step's postedAt, else
+ *   the piece's publishedAt (IST day). Live link: the piece's liveUrl, else the step's publishedUrl.
+ * - Handed over: no live Post step, and the last live step (by stage order) is finished (Approved
+ *   or Published). Date: that step's approvedAt (IST day).
+ * On time: the date (IST) is on or before the planned publish date; no date counts as on time.
+ *
+ * Filtering, search, counting and paging run in the database: a fixed number of queries per
+ * request whatever the number of items (no per-item queries). Leadership, admin and the SM Manager
+ * see every piece; a worker (executive) only pieces where they owned a step. Names only.
  */
 
 const FINISHED = ['Approved', 'Published'];
 export const PUBLISHED_PAGE_SIZE = 24;
 const MAX_PAGE_SIZE = 60;
+export const PUBLISHED_TABS = ['posted', 'handed_over'];
+/** Calendar filter value for pieces saved without a calendar. */
+export const NO_CALENDAR = 'none';
+const NO_CALENDAR_NAME = 'No calendar';
 
 function badRequest(message, field) {
   const error = new Error(message);
@@ -38,104 +51,183 @@ function badRequest(message, field) {
   return error;
 }
 
+function httpError(status, code, message) {
+  const error = new Error(message);
+  error.statusCode = status;
+  error.code = code;
+  return error;
+}
+
+const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const nextMonthKey = (month) => {
+  const [y, m] = month.split('-').map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+};
+/** The IST month as a time range: [00:00 IST on the 1st, 00:00 IST on the next 1st). */
+const monthRange = (month) => ({ $gte: istDayStart(`${month}-01`), $lt: istDayStart(`${nextMonthKey(month)}-01`) });
+const userIdOf = (user) => String(user._id || user.userId || user.id || '');
+export const calendarNameOf = (key) => (key ? CALENDARS[key]?.name || key : NO_CALENDAR_NAME);
+
 /** Filters from the query string; throws 400 on a malformed one. */
 export function parsePublishedQuery(query = {}) {
   const str = (v) => (typeof v === 'string' ? v.trim() : '');
+  const tab = str(query.tab) || 'posted';
   const month = str(query.month);
   const calendar = str(query.calendar);
-  const type = str(query.type);
-  const workflow = str(query.workflow);
+  const type = str(query.type).slice(0, 60);
   const q = str(query.q || query.search).slice(0, 100);
-  if (month && !isMonthKey(month)) throw badRequest('Month must be YYYY-MM.', 'month');
-  if (calendar && !CALENDAR_KEYS.includes(calendar)) throw badRequest(`Unknown calendar "${calendar}".`, 'calendar');
-  if (workflow && !ROW_WORKFLOWS.includes(workflow)) throw badRequest(`Unknown workflow "${workflow}".`, 'workflow');
+  if (!PUBLISHED_TABS.includes(tab)) throw badRequest(`Unknown tab "${tab}".`, 'tab');
+  if (month && month !== 'all' && !isMonthKey(month)) throw badRequest('Month must be YYYY-MM.', 'month');
+  if (calendar && calendar !== NO_CALENDAR && !CALENDAR_KEYS.includes(calendar)) throw badRequest(`Unknown calendar "${calendar}".`, 'calendar');
   const page = Math.max(1, Math.floor(Number(query.page) || 1));
   const limit = Math.min(MAX_PAGE_SIZE, Math.max(1, Math.floor(Number(query.limit) || PUBLISHED_PAGE_SIZE)));
-  return { month, calendar, type, workflow, q, page, limit };
+  return { tab, month: month === 'all' ? '' : month, calendar, type, q, page, limit };
+}
+
+/** Workers: the pieces where they owned a step (one query). Null for everyone else. */
+async function scopeOf(user) {
+  if (!isOwnScope(normalizeRole(user.role))) return null;
+  return WorkItem.distinct('contentPieceId', { ownerId: userIdOf(user), contentPieceId: { $ne: null } });
+}
+
+const PIECE_PROJECT = { topic: 1, contentType: 1, calendar: 1, postingDate: 1, publishedAt: 1, liveUrl: 1 };
+const lookupPiece = [
+  { $lookup: { from: ContentPiece.collection.name, localField: '_id', foreignField: '_id', as: 'piece' } },
+  { $unwind: '$piece' },
+  { $project: { date: 1, postedAt: 1, publishedUrl: 1, stepId: 1, 'piece._id': 1, ...Object.fromEntries(Object.keys(PIECE_PROJECT).map((k) => [`piece.${k}`, 1])) } },
+];
+
+/**
+ * One aggregation per tab: one row per piece with { _id (piece), date, stepId, publishedUrl, piece }.
+ * Posted: live Post steps that are Published. Handed over: finished non-Post steps that are the
+ * last live step of a piece with no live Post step.
+ */
+function tabPipeline(tab, f, scope) {
+  const range = f.month ? monthRange(f.month) : null;
+  const scoped = scope ? { contentPieceId: { $in: scope } } : { contentPieceId: { $ne: null } };
+  let head;
+  if (tab === 'posted') {
+    head = [
+      { $match: { ...scoped, stageKey: 'Post', status: 'Published', isSkipped: { $ne: true }, ...(range ? { $or: [{ postedAt: range }, { postedAt: null }] } : {}) } },
+      { $sort: { contentPieceId: 1, stageOrder: 1 } },
+      { $group: { _id: '$contentPieceId', postedAt: { $max: '$postedAt' }, publishedUrl: { $last: '$publishedUrl' }, stepId: { $last: '$_id' } } },
+      ...lookupPiece,
+      { $addFields: { date: { $ifNull: ['$postedAt', '$piece.publishedAt'] } } },
+      ...(range ? [{ $match: { date: range } }] : []),
+    ];
+  } else {
+    head = [
+      { $match: { ...scoped, stageKey: { $ne: 'Post' }, status: { $in: FINISHED }, isSkipped: { $ne: true }, ...(range ? { approvedAt: range } : {}) } },
+      {
+        $lookup: {
+          from: WorkItem.collection.name,
+          let: { pieceId: '$contentPieceId' },
+          as: 'live',
+          pipeline: [
+            { $match: { $expr: { $eq: ['$contentPieceId', '$$pieceId'] }, isSkipped: { $ne: true } } },
+            { $project: { stageKey: 1, stageOrder: 1 } },
+          ],
+        },
+      },
+      {
+        $match: {
+          $expr: {
+            $and: [
+              { $not: [{ $in: ['Post', '$live.stageKey'] }] },
+              { $eq: [{ $ifNull: ['$stageOrder', 0] }, { $max: { $map: { input: '$live', in: { $ifNull: ['$$this.stageOrder', 0] } } } }] },
+            ],
+          },
+        },
+      },
+      { $sort: { contentPieceId: 1, _id: 1 } },
+      { $group: { _id: '$contentPieceId', date: { $last: '$approvedAt' }, stepId: { $last: '$_id' } } },
+      ...lookupPiece,
+    ];
+  }
+  const match = {};
+  if (f.calendar === NO_CALENDAR) match['piece.calendar'] = { $in: [null, ''] };
+  else if (f.calendar) match['piece.calendar'] = f.calendar;
+  if (f.q) match['piece.topic'] = { $regex: escapeRegex(f.q), $options: 'i' };
+  return Object.keys(match).length ? [...head, { $match: match }] : head;
+}
+
+const onTimeOf = (date, postingDate) => {
+  const done = dateKeyOf(date);
+  const planned = dateKeyOf(postingDate);
+  return !(done && planned && done > planned);
+};
+
+function listItem(row, tab, canEdit, workId = null) {
+  const p = row.piece;
+  const liveUrl = tab === 'posted' ? p.liveUrl || row.publishedUrl || '' : '';
+  const calendar = p.calendar || '';
+  return {
+    id: String(p._id),
+    title: p.topic || '',
+    type: p.contentType || '',
+    typeLabel: deliverableTypeLabel(p.contentType),
+    calendar,
+    calendarName: calendarNameOf(calendar),
+    date: row.date || null,
+    plannedDate: dateKeyOf(p.postingDate),
+    onTime: onTimeOf(row.date, p.postingDate),
+    liveUrl,
+    platform: livePlatformOf(liveUrl),
+    thumbnailUrl: youtubeThumbnailUrl(liveUrl),
+    canEditLiveLink: tab === 'posted' && canEdit,
+    // "Open work": the Post step (posted) or the final step (handed over); a worker's own latest step.
+    workId: workId || (row.stepId ? String(row.stepId) : null),
+  };
+}
+
+/** A worker's own latest step on each listed piece, in one query for the page. */
+async function ownStepsOf(pieceIds, user) {
+  if (!pieceIds.length) return new Map();
+  const steps = await WorkItem.find({ contentPieceId: { $in: pieceIds }, ownerId: userIdOf(user) }).select('contentPieceId stageOrder').sort({ stageOrder: 1 }).lean();
+  return new Map(steps.map((s) => [String(s.contentPieceId), String(s._id)]));
 }
 
 export async function listPublished(query, user) {
   const f = parsePublishedQuery(query);
   const role = normalizeRole(user.role);
-  const userId = String(user._id || user.userId || user.id || '');
+  const canEdit = hasPermission(role, 'publish.edit_live_link');
+  const scope = await scopeOf(user);
+  const other = f.tab === 'posted' ? 'handed_over' : 'posted';
+  const typeMatch = f.type ? [{ $match: { 'piece.contentType': f.type } }] : [];
 
-  // Posted Post steps: the fallback date and link, and pieces posted only through the step.
-  const postSteps = await WorkItem.find({ stageKey: 'Post', postedAt: { $ne: null }, contentPieceId: { $ne: null } })
-    .select('contentPieceId postedAt publishedUrl')
-    .lean();
-  const postByPiece = new Map(postSteps.map((s) => [String(s.contentPieceId), s]));
+  // The tab: its types (without the type filter), its page and total (with it). The other tab:
+  // its total, by the same month, calendar and search (the type lists differ between tabs).
+  const [[main], [otherCount]] = await Promise.all([
+    WorkItem.aggregate([
+      ...tabPipeline(f.tab, f, scope),
+      {
+        $facet: {
+          types: [{ $group: { _id: '$piece.contentType', count: { $sum: 1 } } }, { $sort: { count: -1, _id: 1 } }],
+          total: [...typeMatch, { $count: 'n' }],
+          items: [...typeMatch, { $sort: { date: -1, _id: -1 } }, { $skip: (f.page - 1) * f.limit }, { $limit: f.limit }],
+        },
+      },
+    ]),
+    WorkItem.aggregate([...tabPipeline(other, f, scope), { $count: 'n' }]),
+  ]);
 
-  const pieceQuery = { $or: [{ publishedAt: { $ne: null } }, { _id: { $in: postSteps.map((s) => s.contentPieceId) } }] };
-  if (isOwnScope(role)) {
-    // Workers: only pieces where they owned a step.
-    const mine = await WorkItem.distinct('contentPieceId', { ownerId: userId, contentPieceId: { $ne: null } });
-    pieceQuery._id = { $in: mine };
-  }
-  if (f.type) pieceQuery.contentType = f.type;
-  if (f.calendar) {
-    pieceQuery.$and = [
-      f.calendar === 'sm' ? { $or: [{ calendar: 'sm' }, { calendar: null }, { calendar: '' }, { calendar: { $exists: false } }] } : { calendar: f.calendar },
-    ];
-  }
-  const pieces = await ContentPiece.find(pieceQuery)
-    .select('topic contentType calendar publishedAt liveUrl needsScript needsShoot needsContent')
-    .lean();
-
-  const needle = f.q.toLowerCase();
-  const rows = [];
-  for (const piece of pieces) {
-    const step = postByPiece.get(String(piece._id));
-    const postedAt = piece.publishedAt || step?.postedAt || null;
-    if (!postedAt) continue;
-    if (f.month && (istDateKey(postedAt) || '').slice(0, 7) !== f.month) continue;
-    if (f.workflow && workflowFromFlags(piece.contentType, piece) !== f.workflow) continue;
-    if (needle && !String(piece.topic || '').toLowerCase().includes(needle)) continue;
-    rows.push({ piece, postedAt: new Date(postedAt), liveUrl: piece.liveUrl || step?.publishedUrl || '' });
-  }
-  rows.sort((a, b) => b.postedAt - a.postedAt || String(b.piece._id).localeCompare(String(a.piece._id)));
-
-  const total = rows.length;
-  const pages = Math.max(1, Math.ceil(total / f.limit));
-  const slice = rows.slice((f.page - 1) * f.limit, f.page * f.limit);
-
-  // Credits: each finished step and its owner's name.
-  const steps = slice.length
-    ? await WorkItem.find({ contentPieceId: { $in: slice.map((r) => r.piece._id) }, status: { $in: FINISHED }, isSkipped: { $ne: true } })
-        .select('contentPieceId stageKey stageOrder ownerId')
-        .populate('ownerId', 'name')
-        .sort({ stageOrder: 1 })
-        .lean()
-    : [];
-  const creditsByPiece = new Map();
-  for (const s of steps) {
-    const key = String(s.contentPieceId);
-    if (!creditsByPiece.has(key)) creditsByPiece.set(key, []);
-    creditsByPiece.get(key).push({ step: s.stageKey, name: s.ownerId?.name || 'Unassigned' });
-  }
-
-  const previews = new Map();
-  for (const { piece, liveUrl } of slice) previews.set(String(piece._id), await previewFor(piece, liveUrl, user, role));
-
+  const types = (main?.types || []).map((t) => ({ type: t._id || '', label: deliverableTypeLabel(t._id), count: t.count }));
+  const total = main?.total?.[0]?.n || 0;
+  const otherTotal = otherCount?.n || 0;
+  const rows = main?.items || [];
+  const own = scope ? await ownStepsOf(rows.map((r) => r._id), user) : null;
   return {
-    items: slice.map(({ piece, postedAt, liveUrl }) => ({
-      id: String(piece._id),
-      title: piece.topic || '',
-      type: piece.contentType || '',
-      workflow: workflowFromFlags(piece.contentType, piece) || null,
-      workflowLabel: workflowLabel(piece.contentType, piece),
-      calendar: piece.calendar || 'sm',
-      postedAt,
-      liveUrl,
-      embed: toEmbed(liveUrl),
-      // What the card shows: the live post when it embeds, else the approved final output.
-      preview: previews.get(String(piece._id)),
-      credits: creditsByPiece.get(String(piece._id)) || [],
-    })),
+    tab: f.tab,
+    items: rows.map((row) => listItem(row, f.tab, canEdit, own ? own.get(String(row._id)) || null : null)),
     total,
     page: f.page,
-    pages,
+    pages: Math.max(1, Math.ceil(total / f.limit)),
     limit: f.limit,
-    filters: { month: f.month, calendar: f.calendar, type: f.type, workflow: f.workflow, q: f.q },
+    counts: f.tab === 'posted' ? { posted: total, handedOver: otherTotal } : { posted: otherTotal, handedOver: total },
+    // The tab's types with all filters (the summary line); `types` ignores the type filter (the Type list).
+    typeBreakdown: f.type ? types.filter((t) => t.type === f.type) : types,
+    types,
+    filters: { tab: f.tab, month: f.month || 'all', calendar: f.calendar, type: f.type, q: f.q },
   };
 }
 
@@ -144,36 +236,90 @@ const isReel = (piece) => piece.contentType === 'Reel';
 const withAspect = (embed, piece) => (embed.kind === 'drive' ? { ...embed, aspect: isReel(piece) ? '9:16' : '4:5' } : embed);
 
 /**
- * The card preview. The live post when it embeds; otherwise the piece's approved final
- * output (Edit for reels, Design for posts, its first Drive file) when the viewer may see it
- * under the Phase 3 rules: leadership always, a worker only for their own step or a step
- * before their furthest one. "Open original" keeps pointing to the live link.
+ * The approved final output (first Drive file) of a step, when the viewer may see it under the
+ * Phase 3 rules: leadership always, a worker only for their own step or a step before their
+ * furthest one. Null otherwise.
  */
-async function previewFor(piece, liveUrl, user, role) {
-  const live = toEmbed(liveUrl);
-  if (live.kind !== 'link') return { source: 'live', embed: withAspect(live, piece) };
-  const finalStage = isReel(piece) ? 'Edit' : 'Design';
-  const step = await WorkItem.findOne({ contentPieceId: piece._id, stageKey: finalStage, isSkipped: { $ne: true } })
-    .select('_id ownerId stageOrder status stageKey')
-    .lean();
-  if (!step) return { source: 'live', embed: live };
+async function finalOutputOf(step, piece, steps, user, role) {
+  if (!step) return null;
   if (isOwnScope(role)) {
-    const userId = String(user._id || user.userId || user.id || '');
-    const owned = await WorkItem.find({ contentPieceId: piece._id, ownerId: userId }).select('stageOrder').lean();
-    const orders = owned.map((s) => s.stageOrder || 0);
-    if (!canSeeStepOutput(step, { userId, latestOwnedOrder: orders.length ? Math.max(...orders) : null })) return { source: 'live', embed: live };
+    const userId = userIdOf(user);
+    const orders = steps.filter((s) => String(s.ownerId?._id || s.ownerId || '') === userId).map((s) => s.stageOrder || 0);
+    if (!canSeeStepOutput(step, { userId, latestOwnedOrder: orders.length ? Math.max(...orders) : null })) return null;
   }
   const output = await approvedOutputOf(step);
   const file = outputItems(output).find((i) => i.kind === 'drive' && toEmbed(i.url).kind === 'drive');
-  if (!file) return { source: 'live', embed: live };
-  return { source: 'final', label: isReel(piece) ? 'Final video' : 'Final design', embed: withAspect(toEmbed(file.url), piece) };
+  if (!file) return null;
+  return { url: file.url, label: isReel(piece) ? 'Final video' : 'Final design', embed: withAspect(toEmbed(file.url), piece) };
 }
 
-function httpError(status, code, message) {
-  const error = new Error(message);
-  error.statusCode = status;
-  error.code = code;
-  return error;
+/**
+ * The side panel: everything on the card, plus caption and hashtags (Post step), the planned
+ * publish date, credits (finished steps in order, with owner names), the preview (the live post
+ * when it embeds, else the approved final output when allowed, else a link card), the final
+ * output link when allowed, and how many times the live link was changed. 404 when the piece is
+ * not posted or handed over, or is outside the viewer's scope.
+ */
+export async function getPublished(pieceId, user) {
+  if (!mongoose.isValidObjectId(pieceId)) throw httpError(404, 'NOT_FOUND', 'Not found');
+  const role = normalizeRole(user.role);
+  const userId = userIdOf(user);
+  const [piece, steps] = await Promise.all([
+    ContentPiece.findById(pieceId).select(PIECE_PROJECT).lean(),
+    WorkItem.find({ contentPieceId: pieceId })
+      .select('stageKey stageOrder status isSkipped ownerId postedAt approvedAt publishedUrl postCaption postHashtags')
+      .populate('ownerId', 'name')
+      .sort({ stageOrder: 1 })
+      .lean(),
+  ]);
+  if (!piece) throw httpError(404, 'NOT_FOUND', 'Not found');
+  if (isOwnScope(role) && !steps.some((s) => String(s.ownerId?._id || s.ownerId || '') === userId)) throw httpError(404, 'NOT_FOUND', 'Not found');
+
+  const live = steps.filter((s) => !s.isSkipped);
+  const post = live.find((s) => s.stageKey === 'Post');
+  const last = live[live.length - 1];
+  let tab = null;
+  let row = null;
+  if (post && post.status === 'Published') {
+    tab = 'posted';
+    row = { piece, date: post.postedAt || piece.publishedAt || null, publishedUrl: post.publishedUrl, stepId: post._id };
+  } else if (!post && last && FINISHED.includes(last.status)) {
+    tab = 'handed_over';
+    row = { piece, date: last.approvedAt || null, stepId: last._id };
+  }
+  if (!tab) throw httpError(404, 'NOT_FOUND', 'Not found');
+
+  // "Open work": a worker opens their own latest step; others the Post step or the final step.
+  const mine = steps.filter((s) => String(s.ownerId?._id || s.ownerId || '') === userId);
+  const item = listItem(row, tab, hasPermission(role, 'publish.edit_live_link'), isOwnScope(role) ? String(mine[mine.length - 1]?._id || '') : null);
+  // The final output: the Edit step for a reel and the Design step for a post (as before); the
+  // last live step for handed-over work.
+  const finalStep = tab === 'posted' ? live.find((s) => s.stageKey === (isReel(piece) ? 'Edit' : 'Design')) : last;
+  const [finalOutput, liveLinkChanges] = await Promise.all([
+    finalOutputOf(finalStep, piece, steps, user, role),
+    tab === 'posted'
+      ? ActivityEvent.countDocuments({ action: 'live_link.changed', entityId: { $in: [post._id, piece._id, String(post._id), String(piece._id)] } })
+      : 0,
+  ]);
+  const liveEmbed = toEmbed(item.liveUrl);
+  const preview =
+    liveEmbed.kind !== 'link'
+      ? { source: 'live', embed: withAspect(liveEmbed, piece) }
+      : finalOutput
+        ? { source: 'final', label: finalOutput.label, embed: finalOutput.embed }
+        : { source: 'live', embed: liveEmbed };
+  return {
+    ...item,
+    tab,
+    caption: post?.postCaption || '',
+    hashtags: post?.postHashtags || '',
+    credits: live
+      .filter((s) => FINISHED.includes(s.status))
+      .map((s) => ({ step: s.stageKey, name: s.ownerId?.name || 'Unassigned' })),
+    preview,
+    finalOutput: finalOutput ? { url: finalOutput.url, label: finalOutput.label } : null,
+    liveLinkChanges,
+  };
 }
 
 /**
