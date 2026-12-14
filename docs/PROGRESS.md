@@ -5383,3 +5383,12 @@ Workers (role key `executive`, the brief's "team_member") can link Telegram, get
 2. **Local dev (polling):** `TELEGRAM_ENABLED=true`, `TELEGRAM_MODE=polling`. The API removes the bot's webhook on start and polls. **Use a separate dev bot:** polling removes the webhook of whatever bot the token belongs to, so a shared token would stop production.
 3. **Production (webhook):** set the variables on the host with `TELEGRAM_MODE=webhook`, deploy, then run `node scripts/telegram-set-webhook.js --url https://<api-host>` (dry run), check, and run again with `--confirm`.
 4. Workers open their profile, press **Connect Telegram**, then **Start** in Telegram within 10 minutes.
+
+### Polling fix (`af18d5a`)
+
+Polling started last in `startServer`, so a later boot step that failed (retried every 3 s) left the bot silent, and a disabled bot logged nothing. Now `startTelegramForBoot` runs right after the database connects and logs `telegram polling started bot=@<name>` or `telegram polling off reason=<…>` (never in tests, never the token). One poller per process; shutdown aborts the open `getUpdates`; a 409 is logged as another poller on the same token. Tests: `apps/api/test/telegram_polling.test.js` (5).
+
+### Gate
+
+- On `9a83e09`: one failure, `phase9_reset_seed` timed out at 15 s (it spawns the reset script; it passed alone, 9/9 in about 8 s, and ran while a manual reset was running on the same machine). Everything else passed.
+- On `af18d5a` (working tree clean from start to end; this entry is the only edit after it): shared build, typecheck and web build pass; API **2357/2357** (149 files); web **918/918** (98 files); date tests under `TZ=UTC` and `TZ=Asia/Kolkata` **314/314** each; clock-shift tests (both TZ) **129/129** each. Total API + web: **3275**. `@mmp/shared` has no tests.
