@@ -230,6 +230,42 @@ describe('Phase TG1: Telegram bot for workers', () => {
       expect(await chatOf('unlinked')).toBeNull();
     });
 
+    it('2c. after Disconnect the same chat links again with a new code, to the same or another worker', async () => {
+      await link('editor');
+      expect((await request(app).delete('/api/me/telegram').set(as('editor'))).status).toBe(200);
+      const gone = await Person.findById(P.editor._id).select('+telegramChatId +telegramLinkCode +telegramLinkExpiresAt +telegramPending').lean();
+      for (const field of ['telegramChatId', 'telegramLinkCode', 'telegramLinkExpiresAt', 'telegramPending']) expect(field in gone, field).toBe(false);
+      expect((await request(app).get('/api/me/telegram').set(as('editor'))).body.data).toEqual({ eligible: true, available: true, connected: false });
+      // Unlinked chat: the bot asks to connect.
+      await say('editor', '/mywork');
+      expect(lastTo('editor').text).toMatch(/connect from your HACA profile/);
+
+      // Same worker, same chat, new code.
+      await link('editor');
+      expect((await request(app).get('/api/me/telegram').set(as('editor'))).body.data.connected).toBe(true);
+
+      // Disconnect again; the same chat now links to another worker (the unique index allows it).
+      await request(app).delete('/api/me/telegram').set(as('editor'));
+      const code = new URL((await request(app).post('/api/me/telegram/link-code').set(as('stranger'))).body.data.url).searchParams.get('start');
+      await handleUpdate({ update_id: ++uid, message: { message_id: 1, chat: { id: CHAT.editor, type: 'private' }, text: `/start ${code}` } });
+      expect(await Person.findById(P.stranger._id).select('+telegramChatId').lean().then((p) => p.telegramChatId)).toBe(String(CHAT.editor));
+      expect(await chatOf('editor')).toBeNull();
+      expect(await Person.countDocuments({ telegramChatId: String(CHAT.editor) })).toBe(1);
+      await request(app).delete('/api/me/telegram').set(as('stranger'));
+    });
+
+    it('2d. the unique chat index is in place and does not block linking a chat freed by Disconnect', async () => {
+      const indexes = await Person.collection.indexes();
+      const chatIndex = indexes.find((i) => i.key?.telegramChatId === 1);
+      expect(chatIndex).toMatchObject({ unique: true, sparse: true });
+      await link('editor');
+      await request(app).delete('/api/me/telegram').set(as('editor'));
+      // Many unlinked people at once: the sparse unique index ignores missing values.
+      expect(await Person.countDocuments({ email: EMAIL, telegramChatId: { $exists: false } })).toBeGreaterThan(5);
+      await link('editor');
+      await request(app).delete('/api/me/telegram').set(as('editor'));
+    });
+
     it('3. suspension and a role change away from worker clear the link; a calendar-limit change does not', async () => {
       await link('leaver');
       await link('mover');

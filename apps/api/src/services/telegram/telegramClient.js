@@ -12,7 +12,7 @@ let testEnabled = null;
 /** True when the bot is switched on and has a token. Tests switch it with setTelegramEnabledForTests. */
 export function telegramEnabled() {
   if (testEnabled !== null) return testEnabled;
-  return env.TELEGRAM_ENABLED === 'true' && Boolean(String(env.TELEGRAM_BOT_TOKEN || '').trim());
+  return env.TELEGRAM_ENABLED === 'true' && Boolean(String(env.HACA_TELEGRAM_BOT_TOKEN || '').trim());
 }
 
 /** Tests only: turn the bot on or off (null returns to the settings). The client itself is mocked there. */
@@ -26,7 +26,7 @@ const TOKEN_SHAPE = /\d{5,}:[A-Za-z0-9_-]{30,}/g;
 
 /** The text with the bot token (the configured one, and anything shaped like one) taken out. */
 export function withoutToken(text) {
-  const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+  const token = String(env.HACA_TELEGRAM_BOT_TOKEN || '').trim();
   const s = String(text ?? '');
   return (token ? s.split(token).join('<token>') : s).replace(TOKEN_SHAPE, '<token>');
 }
@@ -53,7 +53,7 @@ export async function callApi(method, body = {}, { timeoutMs = DEFAULT_TIMEOUT_M
   if (process.env.NODE_ENV === 'test') {
     throw new TelegramApiError(method, 'the real Telegram API is never called in tests', null);
   }
-  const token = String(env.TELEGRAM_BOT_TOKEN).trim();
+  const token = String(env.HACA_TELEGRAM_BOT_TOKEN).trim();
   const signals = [AbortSignal.timeout(timeoutMs), signal].filter(Boolean);
   let res;
   try {

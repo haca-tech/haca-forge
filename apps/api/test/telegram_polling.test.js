@@ -1,5 +1,5 @@
 // Phase TG1 fix: polling starts exactly once at API boot with TELEGRAM_ENABLED=true and
-// TELEGRAM_MODE=polling, only when getMe says the token belongs to TELEGRAM_BOT_USERNAME, logs
+// TELEGRAM_MODE=polling, only when getMe says the token belongs to HACA_TELEGRAM_BOT_USERNAME, logs
 // the real username (or why not), never in tests, and stops cleanly (the open getUpdates is
 // aborted, the loop ends, it can start again after a reload). The client is mocked.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -15,7 +15,7 @@ const { logger } = await import('../src/lib/logger.js');
 const polling = await import('../src/services/telegram/telegramPolling.js');
 
 const TOKEN = '123456:boot-test-token-not-real-abcdefghijkl';
-const ON = { TELEGRAM_ENABLED: 'true', TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_MODE: 'polling', TELEGRAM_BOT_USERNAME: 'HacaOpsBot' };
+const ON = { TELEGRAM_ENABLED: 'true', HACA_TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_MODE: 'polling', HACA_TELEGRAM_BOT_USERNAME: 'HacaOpsBot' };
 const logs = () => logger.info.mock.calls.map((c) => String(c.at(-1)));
 const methods = () => client.callApi.mock.calls.map((c) => c[0]);
 
@@ -47,13 +47,13 @@ describe('Telegram polling at boot', () => {
     expect(polling.telegramBootDecision(ON, 'production')).toEqual({ poll: true, reason: null });
     expect(polling.telegramBootDecision(ON, 'test')).toEqual({ poll: false, reason: 'test environment' });
     expect(polling.telegramBootDecision({ ...ON, TELEGRAM_ENABLED: 'false' }, 'development').reason).toBe('TELEGRAM_ENABLED is not true');
-    expect(polling.telegramBootDecision({ ...ON, TELEGRAM_BOT_TOKEN: ' ' }, 'development').reason).toBe('TELEGRAM_BOT_TOKEN is not set');
+    expect(polling.telegramBootDecision({ ...ON, HACA_TELEGRAM_BOT_TOKEN: ' ' }, 'development').reason).toBe('HACA_TELEGRAM_BOT_TOKEN is not set');
     expect(polling.telegramBootDecision({ ...ON, TELEGRAM_MODE: 'webhook' }, 'development').reason).toMatch(/^TELEGRAM_MODE is webhook/);
   });
 
   it('enabled + polling: getMe first, then starts once and logs the real username, never the token', async () => {
     longPoll('HacaOpsBot');
-    const first = polling.startTelegramForBoot({ ...ON, TELEGRAM_BOT_USERNAME: '@hacaopsbot' }, 'development');
+    const first = polling.startTelegramForBoot({ ...ON, HACA_TELEGRAM_BOT_USERNAME: '@hacaopsbot' }, 'development');
     // A boot retry while getMe is in flight does not start a second poller.
     expect(await polling.startTelegramForBoot(ON, 'development')).toBe(false);
     expect(await first).toBe(true);
@@ -70,12 +70,12 @@ describe('Telegram polling at boot', () => {
   it('getMe names a different bot (or none is configured): a warning, no poller', async () => {
     longPoll('SomeOtherBot');
     expect(await polling.startTelegramForBoot(ON, 'development')).toBe(false);
-    expect(await polling.startTelegramForBoot({ ...ON, TELEGRAM_BOT_USERNAME: '' }, 'development')).toBe(false);
+    expect(await polling.startTelegramForBoot({ ...ON, HACA_TELEGRAM_BOT_USERNAME: '' }, 'development')).toBe(false);
     expect(polling.telegramPollingRunning()).toBe(false);
     expect(methods()).toEqual(['getMe', 'getMe']);
     expect(logger.warn.mock.calls.map((c) => String(c.at(-1)))).toEqual([
-      'telegram polling not started: the token belongs to @SomeOtherBot, but TELEGRAM_BOT_USERNAME is @HacaOpsBot',
-      'telegram polling not started: the token belongs to @SomeOtherBot, but TELEGRAM_BOT_USERNAME is not set',
+      'telegram polling not started: the token belongs to @SomeOtherBot, but HACA_TELEGRAM_BOT_USERNAME is @HacaOpsBot',
+      'telegram polling not started: the token belongs to @SomeOtherBot, but HACA_TELEGRAM_BOT_USERNAME is not set',
     ]);
     expect(logs().some((l) => l.startsWith('telegram polling started'))).toBe(false);
   });

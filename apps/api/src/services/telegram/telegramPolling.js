@@ -29,7 +29,7 @@ const pause = (ms) =>
 export function telegramBootDecision(settings = appEnv, nodeEnv = process.env.NODE_ENV) {
   if (nodeEnv === 'test') return { poll: false, reason: 'test environment' };
   if (settings.TELEGRAM_ENABLED !== 'true') return { poll: false, reason: 'TELEGRAM_ENABLED is not true' };
-  if (!String(settings.TELEGRAM_BOT_TOKEN || '').trim()) return { poll: false, reason: 'TELEGRAM_BOT_TOKEN is not set' };
+  if (!String(settings.HACA_TELEGRAM_BOT_TOKEN || '').trim()) return { poll: false, reason: 'HACA_TELEGRAM_BOT_TOKEN is not set' };
   if (settings.TELEGRAM_MODE !== 'polling') return { poll: false, reason: `TELEGRAM_MODE is ${settings.TELEGRAM_MODE || 'not set'} (webhook receives updates)` };
   return { poll: true, reason: null };
 }
@@ -59,7 +59,7 @@ let booting = null;
 
 /**
  * Called by the API at boot. Off: logs why and resolves false. On: asks Telegram who the token
- * belongs to (getMe) and polls only if that username is TELEGRAM_BOT_USERNAME (case-insensitive);
+ * belongs to (getMe) and polls only if that username is HACA_TELEGRAM_BOT_USERNAME (case-insensitive);
  * otherwise, or when Telegram cannot be reached, logs a warning and does not poll. One poller per
  * process: a second call while booting or running resolves false. Never logs the token.
  */
@@ -80,9 +80,9 @@ export function startTelegramForBoot(settings = appEnv, nodeEnv = process.env.NO
         logger.warn('telegram polling not started: getMe failed 3 times (check the token and the network; restart the API to try again)');
         return false;
       }
-      const configured = cleanName(settings.TELEGRAM_BOT_USERNAME);
+      const configured = cleanName(settings.HACA_TELEGRAM_BOT_USERNAME);
       if (configured.toLowerCase() !== real.toLowerCase()) {
-        logger.warn(`telegram polling not started: the token belongs to @${real}, but TELEGRAM_BOT_USERNAME is ${configured ? `@${configured}` : 'not set'}`);
+        logger.warn(`telegram polling not started: the token belongs to @${real}, but HACA_TELEGRAM_BOT_USERNAME is ${configured ? `@${configured}` : 'not set'}`);
         return false;
       }
       const started = startTelegramPolling();

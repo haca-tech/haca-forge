@@ -39,7 +39,9 @@ export const TelegramConnectRow: React.FC = () => {
     if (status?.connected) setDeepLink(null);
   }, [status?.connected]);
 
-  if (!status?.eligible || (!status.available && !status.connected)) return null;
+  // Other roles never see the row. A worker always does: Connect, Connected, or not set up.
+  if (!status?.eligible) return null;
+  const canConnect = status.available && !status.connected;
 
   const connect = async () => {
     // Opened before the request, so the browser does not treat it as a pop-up.
@@ -65,6 +67,9 @@ export const TelegramConnectRow: React.FC = () => {
     setBusy(true);
     try {
       await apiFetch('/api/me/telegram', { method: 'DELETE' });
+      // Shown as disconnected at once; the reload below confirms it from the server.
+      setStatus((s) => (s ? { ...s, connected: false } : s));
+      setDeepLink(null);
       toast.success('Telegram disconnected.');
       await load();
     } catch (err: any) {
@@ -84,8 +89,10 @@ export const TelegramConnectRow: React.FC = () => {
             <p className="text-xs text-ui-text">
               <span className="font-semibold text-ui-ink">Connected ✓</span> You get step notices and can start and submit your steps from Telegram.
             </p>
-          ) : (
+          ) : status.available ? (
             <p className="text-xs text-ui-text">Get a message when a step is ready, and start or submit your steps from Telegram.</p>
+          ) : (
+            <p className="text-xs text-ui-text">Telegram isn't set up yet. Ask an admin.</p>
           )}
           {!status.connected && deepLink && (
             <p className="text-xs text-ui-muted">
@@ -101,7 +108,7 @@ export const TelegramConnectRow: React.FC = () => {
         <button type="button" onClick={disconnect} disabled={busy} className="ui-btn ui-btn-secondary h-11 self-start sm:self-center">
           Disconnect
         </button>
-      ) : (
+      ) : canConnect && (
         <button type="button" onClick={connect} disabled={busy} className="ui-btn ui-btn-primary h-11 self-start sm:self-center">
           <Send className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{busy ? 'Connecting…' : 'Connect Telegram'}</span>

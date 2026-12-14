@@ -54,8 +54,10 @@ const envSchema = z.object({
   // token is set. "polling" (local dev) asks Telegram for updates; "webhook" (production) receives
   // them on POST /api/webhooks/telegram with the secret header. The token is never logged.
   TELEGRAM_ENABLED: z.preprocess(blankToUndefined, z.enum(['true', 'false']).default('false')),
-  TELEGRAM_BOT_TOKEN: z.string().optional(),
-  TELEGRAM_BOT_USERNAME: z.string().optional(),
+  // HACA_ prefix: dotenv never overrides a variable already set, and a machine-wide
+  // TELEGRAM_BOT_TOKEN (another project's bot) would otherwise silently win over this .env.
+  HACA_TELEGRAM_BOT_TOKEN: z.string().optional(),
+  HACA_TELEGRAM_BOT_USERNAME: z.string().optional(),
   TELEGRAM_MODE: z.preprocess(blankToUndefined, z.enum(['polling', 'webhook']).default('webhook')),
   TELEGRAM_WEBHOOK_SECRET: z.string().optional(),
   // The portal's address, for the bot's Open buttons. Unset: FRONTEND_URL.

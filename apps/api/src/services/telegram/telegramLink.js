@@ -26,7 +26,7 @@ export function canUseTelegram(person) {
 }
 
 function botUsername() {
-  return String(env.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, '');
+  return String(env.HACA_TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, '');
 }
 
 /** Whether the profile page offers Telegram, and whether this person is connected. */

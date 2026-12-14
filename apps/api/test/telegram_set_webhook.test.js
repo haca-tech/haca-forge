@@ -29,7 +29,7 @@ describe('telegram-set-webhook script', () => {
   it('dry run: reads the current webhook, sets nothing, prints neither token nor secret', async () => {
     const { calls, fetchImpl } = fakeTelegram();
     const lines = [];
-    const code = await run({ argv: ['--url', 'https://api.example.com'], env: { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_WEBHOOK_SECRET: SECRET }, fetchImpl, log: (l) => lines.push(l) });
+    const code = await run({ argv: ['--url', 'https://api.example.com'], env: { HACA_TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_WEBHOOK_SECRET: SECRET }, fetchImpl, log: (l) => lines.push(l) });
     expect(code).toBe(0);
     expect(calls.map((c) => c.method)).toEqual(['getWebhookInfo']);
     expect(lines.join('\n')).toMatch(/Dry run/);
@@ -40,7 +40,7 @@ describe('telegram-set-webhook script', () => {
   it('--confirm sets the webhook with the secret and allowed updates', async () => {
     const { calls, fetchImpl } = fakeTelegram();
     const lines = [];
-    const code = await run({ argv: ['--url=https://api.example.com', '--confirm'], env: { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_WEBHOOK_SECRET: SECRET }, fetchImpl, log: (l) => lines.push(l) });
+    const code = await run({ argv: ['--url=https://api.example.com', '--confirm'], env: { HACA_TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_WEBHOOK_SECRET: SECRET }, fetchImpl, log: (l) => lines.push(l) });
     expect(code).toBe(0);
     expect(calls.map((c) => c.method)).toEqual(['getWebhookInfo', 'setWebhook', 'getWebhookInfo']);
     expect(calls[1].body).toEqual({ url: 'https://api.example.com/api/webhooks/telegram', secret_token: SECRET, allowed_updates: ALLOWED_UPDATES, drop_pending_updates: false });
@@ -52,8 +52,8 @@ describe('telegram-set-webhook script', () => {
     const { calls, fetchImpl } = fakeTelegram();
     const log = () => {};
     expect(await run({ argv: ['--url', 'https://a.example.com'], env: { TELEGRAM_WEBHOOK_SECRET: SECRET }, fetchImpl, log })).toBe(1);
-    expect(await run({ argv: ['--url', 'https://a.example.com'], env: { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_WEBHOOK_SECRET: 'short' }, fetchImpl, log })).toBe(1);
-    expect(await run({ argv: [], env: { TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_WEBHOOK_SECRET: SECRET }, fetchImpl, log })).toBe(1);
+    expect(await run({ argv: ['--url', 'https://a.example.com'], env: { HACA_TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_WEBHOOK_SECRET: 'short' }, fetchImpl, log })).toBe(1);
+    expect(await run({ argv: [], env: { HACA_TELEGRAM_BOT_TOKEN: TOKEN, TELEGRAM_WEBHOOK_SECRET: SECRET }, fetchImpl, log })).toBe(1);
     expect(calls).toHaveLength(0);
   });
 });

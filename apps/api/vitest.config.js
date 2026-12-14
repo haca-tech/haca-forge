@@ -55,8 +55,8 @@ export default defineConfig({
       // Tests never reach Telegram, whatever apps/api/.env says: the bot off, no token, webhook mode
       // (never polling). Telegram tests mock the client and switch the bot on for themselves.
       TELEGRAM_ENABLED: 'false',
-      TELEGRAM_BOT_TOKEN: '',
-      TELEGRAM_BOT_USERNAME: 'HacaTestBot',
+      HACA_TELEGRAM_BOT_TOKEN: '',
+      HACA_TELEGRAM_BOT_USERNAME: 'HacaTestBot',
       TELEGRAM_MODE: 'webhook',
       TELEGRAM_WEBHOOK_SECRET: 'test-only-telegram-webhook-secret',
       WEB_URL: 'https://portal.haca-forge.test',

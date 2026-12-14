@@ -5375,11 +5375,11 @@ Workers (role key `executive`, the brief's "team_member") can link Telegram, get
 
 ### Settings (`apps/api/.env`; names in `.env.example`)
 
-`TELEGRAM_ENABLED` (`true` to turn on), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (without @), `TELEGRAM_MODE` (`polling` or `webhook`), `TELEGRAM_WEBHOOK_SECRET` (16+ characters of A-Z, a-z, 0-9, _ or -), `WEB_URL` (portal address for Open buttons; defaults to `FRONTEND_URL`).
+`TELEGRAM_ENABLED` (`true` to turn on), `HACA_TELEGRAM_BOT_TOKEN`, `HACA_TELEGRAM_BOT_USERNAME` (without @), `TELEGRAM_MODE` (`polling` or `webhook`), `TELEGRAM_WEBHOOK_SECRET` (16+ characters of A-Z, a-z, 0-9, _ or -), `WEB_URL` (portal address for Open buttons; defaults to `FRONTEND_URL`).
 
 ### Setup
 
-1. **BotFather:** `/newbot`, pick a name and a username; copy the token into `TELEGRAM_BOT_TOKEN` and the username into `TELEGRAM_BOT_USERNAME`. Optional `/setcommands`: `mywork - your steps`, `cancel - stop the current question`.
+1. **BotFather:** `/newbot`, pick a name and a username; copy the token into `HACA_TELEGRAM_BOT_TOKEN` and the username into `HACA_TELEGRAM_BOT_USERNAME`. Optional `/setcommands`: `mywork - your steps`, `cancel - stop the current question`.
 2. **Local dev (polling):** `TELEGRAM_ENABLED=true`, `TELEGRAM_MODE=polling`. The API removes the bot's webhook on start and polls. **Use a separate dev bot:** polling removes the webhook of whatever bot the token belongs to, so a shared token would stop production.
 3. **Production (webhook):** set the variables on the host with `TELEGRAM_MODE=webhook`, deploy, then run `node scripts/telegram-set-webhook.js --url https://<api-host>` (dry run), check, and run again with `--confirm`.
 4. Workers open their profile, press **Connect Telegram**, then **Start** in Telegram within 10 minutes.
@@ -5395,4 +5395,11 @@ Polling started last in `startServer`, so a later boot step that failed (retried
 
 ### getMe check before polling
 
-Before polling, the API calls `getMe` (up to 3 tries, 5 s apart, not delaying boot) and logs the real username: `telegram polling started bot=@<getMe.username>`. If that username is not `TELEGRAM_BOT_USERNAME` (case-insensitive, `@` optional), or `getMe` fails 3 times, it logs a warning and does not poll. Shutdown during `getMe` starts nothing. Error text is also cleaned of anything shaped like a bot token, not only the configured one. `telegram_polling.test.js`: 8 tests.
+Before polling, the API calls `getMe` (up to 3 tries, 5 s apart, not delaying boot) and logs the real username: `telegram polling started bot=@<getMe.username>`. If that username is not `HACA_TELEGRAM_BOT_USERNAME` (case-insensitive, `@` optional), or `getMe` fails 3 times, it logs a warning and does not poll. Shutdown during `getMe` starts nothing. Error text is also cleaned of anything shaped like a bot token, not only the configured one. `telegram_polling.test.js`: 8 tests.
+
+### Env rename and the Telegram row after Disconnect
+
+- **Root cause of "polling never starts":** a `TELEGRAM_BOT_TOKEN` set in the Windows user environment (another bot). dotenv never overrides an existing variable, so the API used that token instead of the one in `apps/api/.env`. The bot settings are now `HACA_TELEGRAM_BOT_TOKEN` and `HACA_TELEGRAM_BOT_USERNAME` (config, client, polling, webhook script, tests, `.env.example`, this file). `TELEGRAM_ENABLED`, `TELEGRAM_MODE`, `TELEGRAM_WEBHOOK_SECRET` and `WEB_URL` keep their names.
+- **Root cause of "no Connect button after Disconnect":** `apps/api/.env` already used the `HACA_` names while the code still read the old ones, so the username was empty and `GET /api/me/telegram` answered `available: false`. `TelegramConnectRow.tsx:42` hid the row when not available and not connected, which is exactly the state after Disconnect. Unlink itself was complete (`$unset` of the chat id, link code, expiry and pending question).
+- **Fix:** the rename; the row is always shown to a worker (Connect, Connected ✓, or "Telegram isn't set up yet. Ask an admin."), and shows Connect at once after Disconnect before the reload confirms it.
+- **Tests:** `telegram_bot.test.js` 2c (unlink clears every field; the same chat links again to the same worker and then to another worker) and 2d (the unique sparse index is in place and does not block it); `TelegramConnectRow.test.tsx`: connect → disconnect → Connect → a new link, and the "not set up" state.

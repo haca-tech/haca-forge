@@ -7,7 +7,7 @@
 //   node scripts/telegram-set-webhook.js --url https://api.example.com            (dry run)
 //   node scripts/telegram-set-webhook.js --url https://api.example.com --confirm  (apply)
 //
-// Reads TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET from apps/api/.env or the environment;
+// Reads HACA_TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET from apps/api/.env or the environment;
 // --url falls back to API_URL. Never prints the token or the secret.
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -37,12 +37,12 @@ export function webhookUrlFor(apiUrl) {
 
 /** Runs the script. Returns 0 on success, 1 on failure. `fetchImpl` and `log` are for tests. */
 export async function run({ argv = process.argv.slice(2), env = process.env, fetchImpl = fetch, log = console.log } = {}) {
-  const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+  const token = String(env.HACA_TELEGRAM_BOT_TOKEN || '').trim();
   const secret = String(env.TELEGRAM_WEBHOOK_SECRET || '').trim();
   const confirm = argv.includes('--confirm');
   const clean = (text) => (token ? String(text).split(token).join('<token>') : String(text));
   try {
-    if (!token) throw new Error('TELEGRAM_BOT_TOKEN is not set.');
+    if (!token) throw new Error('HACA_TELEGRAM_BOT_TOKEN is not set.');
     if (secret.length < 16 || !/^[A-Za-z0-9_-]+$/.test(secret)) {
       throw new Error('TELEGRAM_WEBHOOK_SECRET must be at least 16 characters of A-Z, a-z, 0-9, _ or -.');
     }

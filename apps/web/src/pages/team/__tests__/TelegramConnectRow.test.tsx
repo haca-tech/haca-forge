@@ -13,17 +13,22 @@ vi.mock('../../../lib/api', () => ({ apiFetch: vi.fn() }));
 const apiFetch = apiModule.apiFetch as unknown as ReturnType<typeof vi.fn>;
 const useAuth = authContext.useAuth as unknown as ReturnType<typeof vi.fn>;
 const DEEP_LINK = 'https://t.me/HacaOpsBot?start=abc123def456ghi789jk';
+const DEEP_LINK_2 = 'https://t.me/HacaOpsBot?start=second0code0for0reconnect';
 
 /** The API with a Telegram status; link-code and disconnect change it like the server does. */
 function mockTelegramApi(initial: { eligible: boolean; available: boolean; connected: boolean }, profile?: any) {
   let status = { ...initial };
+  let codes = 0;
   apiFetch.mockImplementation((url: string, init?: RequestInit) => {
     if (url === '/api/me/telegram' && init?.method === 'DELETE') {
       status = { ...status, connected: false };
       return Promise.resolve({ success: true, data: { connected: false } });
     }
     if (url === '/api/me/telegram') return Promise.resolve({ success: true, data: status });
-    if (url === '/api/me/telegram/link-code') return Promise.resolve({ success: true, data: { url: DEEP_LINK, expiresAt: '2026-12-14T10:10:00.000Z' } });
+    if (url === '/api/me/telegram/link-code') {
+      codes += 1;
+      return Promise.resolve({ success: true, data: { url: codes === 1 ? DEEP_LINK : DEEP_LINK_2, expiresAt: '2026-12-14T10:10:00.000Z' } });
+    }
     if (url.includes('/overview')) return Promise.resolve({ success: true, data: { rightNow: [], nextUp: [], loadTrend: [] } });
     return Promise.resolve({ success: true, data: profile });
   });
@@ -87,16 +92,39 @@ describe('Phase TG1: Telegram row on the profile', () => {
     expect(await screen.findByText('Telegram is not set up yet. Ask an admin.')).toBeInTheDocument();
   });
 
-  it('hidden for other roles (eligible: false), and when the bot is not set up', async () => {
+  it('connect → disconnect → Connect Telegram is back at once, and gives a new link', async () => {
+    const api = mockTelegramApi({ eligible: true, available: true, connected: false });
+    render(<TelegramConnectRow />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Connect Telegram' }));
+    await waitFor(() => expect(tab.location.href).toBe(DEEP_LINK));
+    api.connectNow();
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(await screen.findByText('Connected ✓')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    expect(await screen.findByRole('button', { name: 'Connect Telegram' })).toBeInTheDocument();
+    expect(screen.queryByText('Connected ✓')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open Telegram' })).not.toBeInTheDocument();
+
+    tab.location.href = 'about:blank';
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Telegram' }));
+    await waitFor(() => expect(tab.location.href).toBe(DEEP_LINK_2));
+    expect(screen.getByRole('link', { name: 'Open Telegram' })).toHaveAttribute('href', DEEP_LINK_2);
+    expect(apiFetch.mock.calls.filter(([url]) => url === '/api/me/telegram/link-code')).toHaveLength(2);
+  });
+
+  it('hidden for other roles (eligible: false); a worker sees "not set up" when the bot is off', async () => {
     mockTelegramApi({ eligible: false, available: false, connected: false });
     const { container, unmount } = render(<TelegramConnectRow />);
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/me/telegram'));
     expect(container).toBeEmptyDOMElement();
     unmount();
     mockTelegramApi({ eligible: true, available: false, connected: false });
-    const second = render(<TelegramConnectRow />);
-    await waitFor(() => expect(apiFetch).toHaveBeenCalledTimes(2));
-    expect(second.container).toBeEmptyDOMElement();
+    render(<TelegramConnectRow />);
+    expect(await screen.findByText("Telegram isn't set up yet. Ask an admin.")).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Connect Telegram' })).not.toBeInTheDocument();
   });
 
   describe('on the profile page', () => {
