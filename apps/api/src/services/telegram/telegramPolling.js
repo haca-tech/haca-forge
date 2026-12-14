@@ -1,7 +1,9 @@
 // Polling for local development (TELEGRAM_MODE=polling, Phase TG1): removes the webhook, then
-// asks Telegram for updates (long poll, 30 s) and hands each to handleUpdate. Stopped on shutdown.
+// asks Telegram for updates (long poll, 30 s) and hands each to handleUpdate. Started once at
+// API boot (startTelegramForBoot, right after the database connects) and stopped on shutdown.
 // Use a separate bot for development: removing the webhook here stops a production bot that
 // shares the same token from receiving updates.
+import { env as appEnv } from '../../config/env.js';
 import { logger } from '../../lib/logger.js';
 import { callApi, telegramEnabled, withoutToken } from './telegramClient.js';
 import { handleUpdate } from './telegramUpdateHandler.js';
@@ -20,6 +22,39 @@ const pause = (ms) =>
     }, { once: true });
   });
 
+/**
+ * Whether the API should poll at boot, and why not. Pure: reads the given settings only.
+ * Never in tests; only with TELEGRAM_ENABLED=true, a token and TELEGRAM_MODE=polling.
+ */
+export function telegramBootDecision(settings = appEnv, nodeEnv = process.env.NODE_ENV) {
+  if (nodeEnv === 'test') return { poll: false, reason: 'test environment' };
+  if (settings.TELEGRAM_ENABLED !== 'true') return { poll: false, reason: 'TELEGRAM_ENABLED is not true' };
+  if (!String(settings.TELEGRAM_BOT_TOKEN || '').trim()) return { poll: false, reason: 'TELEGRAM_BOT_TOKEN is not set' };
+  if (settings.TELEGRAM_MODE !== 'polling') return { poll: false, reason: `TELEGRAM_MODE is ${settings.TELEGRAM_MODE || 'not set'} (webhook receives updates)` };
+  return { poll: true, reason: null };
+}
+
+const botName = (settings) => {
+  const name = String(settings.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, '');
+  return name ? `@${name}` : '(TELEGRAM_BOT_USERNAME not set)';
+};
+
+/** Called once by the API at boot: starts polling or logs why not. Never logs the token. */
+export function startTelegramForBoot(settings = appEnv, nodeEnv = process.env.NODE_ENV) {
+  const { poll, reason } = telegramBootDecision(settings, nodeEnv);
+  if (!poll) {
+    logger.info(`telegram polling off reason=${reason}`);
+    return false;
+  }
+  const started = startTelegramPolling();
+  if (started) logger.info(`telegram polling started bot=${botName(settings)}`);
+  return started;
+}
+
+/** True while the polling loop runs. */
+export const telegramPollingRunning = () => running;
+
+/** Starts the loop. A second call while it runs does nothing (one poller per process). */
 export function startTelegramPolling() {
   if (running || !telegramEnabled()) return false;
   running = true;
@@ -28,20 +63,27 @@ export function startTelegramPolling() {
     let offset = 0;
     try {
       await callApi('deleteWebhook', { drop_pending_updates: false }, { signal: controller.signal });
-      logger.info('[Telegram] Polling for updates (TELEGRAM_MODE=polling)');
     } catch (err) {
-      logger.warn({ err: withoutToken(err?.message) }, '[Telegram] Could not remove the webhook before polling');
+      if (running) logger.warn({ err: withoutToken(err?.message) }, '[Telegram] Could not remove the webhook before polling');
     }
     while (running) {
       try {
         const updates = await callApi('getUpdates', { offset, timeout: 30, allowed_updates: ALLOWED_UPDATES }, { timeoutMs: 40_000, signal: controller.signal });
+        // The bot was switched off while running (tests): wait instead of spinning.
+        if (updates == null) await pause(1000);
         for (const update of updates || []) {
           offset = Math.max(offset, update.update_id + 1);
           await handleUpdate(update);
         }
       } catch (err) {
         if (!running) break;
-        logger.warn({ err: withoutToken(err?.message) }, '[Telegram] Polling failed; trying again in 5 s');
+        const conflict = err?.errorCode === 409;
+        logger.warn(
+          { err: withoutToken(err?.message) },
+          conflict
+            ? '[Telegram] Another process is polling with this token (409); trying again in 5 s'
+            : '[Telegram] Polling failed; trying again in 5 s'
+        );
         await pause(5000);
       }
     }
@@ -49,11 +91,13 @@ export function startTelegramPolling() {
   return true;
 }
 
+/** Stops the loop: aborts the open request and waits for the loop to end. Safe to call twice. */
 export async function stopTelegramPolling() {
   if (!running) return;
   running = false;
   controller?.abort();
   await loop?.catch(() => null);
   loop = null;
-  logger.info('[Telegram] Polling stopped');
+  controller = null;
+  logger.info('telegram polling stopped');
 }

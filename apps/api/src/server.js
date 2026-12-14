@@ -54,7 +54,7 @@ import clipsRouter, { attachWorkItemMediaRoutes } from "./modules/media/routes.j
 import { chatRouter } from "./modules/chat/routes.js";
 import publishedRoutes from "./modules/published/routes.js";
 import { telegramWebhookRouter, telegramMeRouter } from "./modules/telegram/routes.js";
-import { startTelegramPolling, stopTelegramPolling } from "./services/telegram/telegramPolling.js";
+import { startTelegramForBoot, stopTelegramPolling } from "./services/telegram/telegramPolling.js";
 import reviewHubRoutes from "./modules/reviewHub/routes.js";
 import accessAdminRoutes from "./modules/accessConfig/accessAdmin.routes.js";
 import { setupChatSocket, registerChatSocketIO } from "./modules/chat/socket.js";
@@ -295,14 +295,16 @@ app.use(errorHandler);
 // 9. Startup & Database
 export async function startServer() {
   await connectDB();
+  // Telegram (Phase TG1): polls in local dev (TELEGRAM_MODE=polling) or logs why not. Right after
+  // the database, so a later boot step that fails and retries never leaves the bot silent; a
+  // retry does not start a second poller.
+  startTelegramForBoot();
   await ensureBaselineUsers();
   await startScheduler();
   // Not awaited: a slow or failing SMTP check is logged and never delays or blocks startup.
   verifyEmailOnStartup();
   await ensureAutomationRules();
   initDomainEventListeners(io);
-  // Local development: the bot asks Telegram for updates (production uses the webhook).
-  if (env.TELEGRAM_MODE === "polling") startTelegramPolling();
 
   return listenWithRetry();
 }
