@@ -34,21 +34,64 @@ export function telegramBootDecision(settings = appEnv, nodeEnv = process.env.NO
   return { poll: true, reason: null };
 }
 
-const botName = (settings) => {
-  const name = String(settings.TELEGRAM_BOT_USERNAME || '').trim().replace(/^@/, '');
-  return name ? `@${name}` : '(TELEGRAM_BOT_USERNAME not set)';
-};
+const cleanName = (value) => String(value || '').trim().replace(/^@/, '');
 
-/** Called once by the API at boot: starts polling or logs why not. Never logs the token. */
+/** Tries getMe up to 3 times (5 s apart). Returns the bot's real username, or null. */
+async function realBotUsername(signal) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const me = await callApi('getMe', {}, { signal });
+      if (me?.username) return me.username;
+      throw new Error('getMe returned no username');
+    } catch (err) {
+      if (signal.aborted) return null;
+      logger.warn({ err: withoutToken(err?.message), attempt }, '[Telegram] getMe failed');
+      if (attempt < 3) await new Promise((resolve) => {
+        const t = setTimeout(resolve, 5000);
+        signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true });
+      });
+    }
+  }
+  return null;
+}
+
+let booting = null;
+
+/**
+ * Called by the API at boot. Off: logs why and resolves false. On: asks Telegram who the token
+ * belongs to (getMe) and polls only if that username is TELEGRAM_BOT_USERNAME (case-insensitive);
+ * otherwise, or when Telegram cannot be reached, logs a warning and does not poll. One poller per
+ * process: a second call while booting or running resolves false. Never logs the token.
+ */
 export function startTelegramForBoot(settings = appEnv, nodeEnv = process.env.NODE_ENV) {
   const { poll, reason } = telegramBootDecision(settings, nodeEnv);
   if (!poll) {
     logger.info(`telegram polling off reason=${reason}`);
-    return false;
+    return Promise.resolve(false);
   }
-  const started = startTelegramPolling();
-  if (started) logger.info(`telegram polling started bot=${botName(settings)}`);
-  return started;
+  if (running || booting) return Promise.resolve(false);
+  const abort = new AbortController();
+  booting = { abort };
+  return (async () => {
+    try {
+      const real = await realBotUsername(abort.signal);
+      if (abort.signal.aborted) return false;
+      if (!real) {
+        logger.warn('telegram polling not started: getMe failed 3 times (check the token and the network; restart the API to try again)');
+        return false;
+      }
+      const configured = cleanName(settings.TELEGRAM_BOT_USERNAME);
+      if (configured.toLowerCase() !== real.toLowerCase()) {
+        logger.warn(`telegram polling not started: the token belongs to @${real}, but TELEGRAM_BOT_USERNAME is ${configured ? `@${configured}` : 'not set'}`);
+        return false;
+      }
+      const started = startTelegramPolling();
+      if (started) logger.info(`telegram polling started bot=@${real}`);
+      return started;
+    } finally {
+      booting = null;
+    }
+  })();
 }
 
 /** True while the polling loop runs. */
@@ -93,6 +136,7 @@ export function startTelegramPolling() {
 
 /** Stops the loop: aborts the open request and waits for the loop to end. Safe to call twice. */
 export async function stopTelegramPolling() {
+  booting?.abort.abort();
   if (!running) return;
   running = false;
   controller?.abort();

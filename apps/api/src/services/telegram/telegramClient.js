@@ -21,11 +21,14 @@ export function setTelegramEnabledForTests(value) {
   testEnabled = value;
 }
 
-/** The text with the bot token taken out. */
+/** Anything shaped like a bot token (digits:secret), whichever bot it belongs to. */
+const TOKEN_SHAPE = /\d{5,}:[A-Za-z0-9_-]{30,}/g;
+
+/** The text with the bot token (the configured one, and anything shaped like one) taken out. */
 export function withoutToken(text) {
   const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
   const s = String(text ?? '');
-  return token ? s.split(token).join('<token>') : s;
+  return (token ? s.split(token).join('<token>') : s).replace(TOKEN_SHAPE, '<token>');
 }
 
 export class TelegramApiError extends Error {

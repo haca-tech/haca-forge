@@ -298,7 +298,8 @@ export async function startServer() {
   // Telegram (Phase TG1): polls in local dev (TELEGRAM_MODE=polling) or logs why not. Right after
   // the database, so a later boot step that fails and retries never leaves the bot silent; a
   // retry does not start a second poller.
-  startTelegramForBoot();
+  // Not awaited: getMe (and its retries) never delays the API start.
+  startTelegramForBoot().catch((err) => logger.warn({ err: err?.message }, "telegram polling not started"));
   await ensureBaselineUsers();
   await startScheduler();
   // Not awaited: a slow or failing SMTP check is logged and never delays or blocks startup.

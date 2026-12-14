@@ -5392,3 +5392,7 @@ Polling started last in `startServer`, so a later boot step that failed (retried
 
 - On `9a83e09`: one failure, `phase9_reset_seed` timed out at 15 s (it spawns the reset script; it passed alone, 9/9 in about 8 s, and ran while a manual reset was running on the same machine). Everything else passed.
 - On `af18d5a` (working tree clean from start to end; this entry is the only edit after it): shared build, typecheck and web build pass; API **2357/2357** (149 files); web **918/918** (98 files); date tests under `TZ=UTC` and `TZ=Asia/Kolkata` **314/314** each; clock-shift tests (both TZ) **129/129** each. Total API + web: **3275**. `@mmp/shared` has no tests.
+
+### getMe check before polling
+
+Before polling, the API calls `getMe` (up to 3 tries, 5 s apart, not delaying boot) and logs the real username: `telegram polling started bot=@<getMe.username>`. If that username is not `TELEGRAM_BOT_USERNAME` (case-insensitive, `@` optional), or `getMe` fails 3 times, it logs a warning and does not poll. Shutdown during `getMe` starts nothing. Error text is also cleaned of anything shaped like a bot token, not only the configured one. `telegram_polling.test.js`: 8 tests.
