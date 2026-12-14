@@ -110,6 +110,7 @@ export const ALLOW_UNGUARDED = {
   'POST /api/submissions/:id/approve': { check: 'modules/workItems/access.js#requireSubmissionAccess', reason: SUBMISSION },
   'POST /api/submissions/:id/request-revision': { check: 'modules/workItems/access.js#requireSubmissionAccess', reason: SUBMISSION },
   'GET /api/published': { check: 'modules/published/service.js#listPublished', reason: PUBLISHED },
+  'GET /api/published/:pieceId': { check: 'modules/published/service.js#getPublished', reason: PUBLISHED },
   'PUT /api/published/:pieceId/live-link': { check: 'modules/published/service.js#editLiveLink', reason: PUBLISHED },
   'GET /api/work/:id/draft': { check: 'modules/workItems/access.js#workItemParam', reason: WORK_STEP },
   'PUT /api/work/:id/draft': { check: 'modules/workItems/access.js#workItemParam', reason: WORK_STEP },

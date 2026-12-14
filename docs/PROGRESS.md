@@ -5310,3 +5310,42 @@ Three consecutive full runs on the final code (HEAD `a7da948`; working tree clea
 - API **2316/2316** (146 files);
 - date tests (`npm run test:dates`, 13 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **273/273** each;
 - `reports_engine_shared`, `dashboard_v2`, `h1_review_hub_v2` and `rework_tracking` under `CLOCK_SHIFT_DAYS=60` (both TZ): **129/129** each.
+
+## Published page rework: posted and handed-over gallery (2026-12-14)
+
+Access and Edit live link rules, the report engine, the publishing flow and the models are unchanged. No data migrated or removed. No new dependencies.
+
+- **Step 1 findings (line numbers as of `6e99497`):**
+  - `published/service.js:63` loaded every posted Post step and `:80` every matching piece with no limit. Month, workflow and search were filtered in JS (`:86-94`), then sorted and sliced (`:95-99`). Previews made 1–3 queries per item (`:116-117`, `previewFor` `:152-170`).
+  - Membership was `publishedAt` or a Post step `postedAt`. Non-postable work has no Post step and never listed, although the engine counts it as completed.
+  - Calendar `sm` also matched pieces with no calendar (`:77`). Local dev DB: 0 of 28 pieces have none. Production was not queried. The model defaults to `sm`.
+  - Engine Completed rule: `completionOf`, `packages/shared/src/reports.ts:335`. On time: `statusBucketOf` `:385`.
+  - Reused: the header and subtitle from `ReportsOverviewPage.tsx:23`, the drawer from `ReportWorkPanel.tsx:310`, the Dashboard skeleton (`DashboardPage.tsx:228`) and its react-query `keepPreviousData`, `ui-tabs`, `cal-dot`.
+  - Indexes used: WorkItem `{contentPieceId, stageOrder}` and `{contentPieceId, stageKey}`, and ContentPiece `_id`. No new index.
+- **API:**
+  - `GET /api/published?tab=posted|handed_over&month=&calendar=&type=&q=&page=&limit=`. Posted = a live Post step that is Published, dated by `postedAt`, else `publishedAt`. Handed over = no live Post step and the last live step finished, dated by its `approvedAt`.
+  - Two aggregations per request: the tab with a `$facet` (types, total, page), and the other tab's count. A worker adds the scope query and one query for their own steps on the page. The count is the same for 1 or 60 items, and a test checks it.
+  - Items: `id, title, type, typeLabel, calendar, calendarName, date, plannedDate, onTime, liveUrl, platform, thumbnailUrl, canEditLiveLink, workId`. The response also carries `counts {posted, handedOver}`, `typeBreakdown` (all filters) and `types` (no type filter).
+  - New `GET /api/published/:pieceId` for the side panel, allow-listed like the list route.
+  - Shared helpers: `livePlatformOf` and `youtubeThumbnailUrl`.
+  - Behaviour change: a piece with `publishedAt` whose Post step is not Published no longer lists as posted. Pieces with no calendar show as "No calendar" (`calendar=none`); Reports still counts them as SM.
+- **Web:**
+  - `PublishedPage.tsx`, `PublishedPanel.tsx` and `publishedKit.tsx`.
+  - Grid cards are equal at every width (1440: all 312×552; 360: all 328×574). The grid holds no frames.
+  - The thumbnail placeholder (type icon and name) always sits under a YouTube image, so a card is never blank.
+  - `EmbedFrame` lost its scroll-lazy path and card size. It now loads only after "Load preview" in the panel.
+- **Tests:**
+  - `apps/api/test/published_page.test.js`: 41 tests, now also in `test:dates`.
+  - `apps/web/src/pages/published/__tests__/PublishedPage.test.tsx`: 50 tests.
+- **Checked in the browser** on a local demo database (console email, scheduler off, ports 8091/5199, dropped afterwards), at 1440 px and 360 px: no sideways overflow on the grid, list, panel or filter sheet. One fix came out of it: a long calendar name in the list view now truncates.
+
+Gate on the final code (HEAD `b4f113f`; working tree clean from start to end; this entry is the only edit after it):
+- shared build, typecheck and web build pass;
+- API **2328/2328** (146 files);
+- date tests (`npm run test:dates`, 14 files) under `TZ=UTC` and `TZ=Asia/Kolkata`: **314/314** each;
+- `reports_engine_shared`, `dashboard_v2`, `h1_review_hub_v2` and `rework_tracking` under `CLOCK_SHIFT_DAYS=60` (both TZ): **129/129** each;
+- web: the first run was **911/912**, and the second run on the same commit **912/912** (97 files).
+  - The failure: `PlanGrid.test.tsx`, "simple view (the default)…", timed out at 5.4 s against the 5 s limit.
+  - Alone it takes 0.88 s, and 0.70 s with its own file. Nothing it imports changed.
+  - It is the first test of its file, so it pays for the first render of the plan grid, while 96 other files ran in parallel and the local dev servers were up.
+  - Nothing was changed for it.

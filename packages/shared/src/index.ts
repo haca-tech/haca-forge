@@ -1149,6 +1149,35 @@ export function isTrustedEmbedUrl(url: unknown): boolean {
   return typeof url === "string" && EMBED_URL_PATTERNS.some((re) => re.test(url));
 }
 
+export type LivePlatform = "instagram" | "youtube" | "linkedin" | "facebook" | "drive" | "x" | "other";
+const PLATFORM_HOSTS: Array<[LivePlatform, string[]]> = [
+  ["instagram", ["instagram.com", "www.instagram.com"]],
+  ["youtube", ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"]],
+  ["linkedin", ["linkedin.com", "www.linkedin.com"]],
+  ["facebook", ["facebook.com", "www.facebook.com", "m.facebook.com", "web.facebook.com", "fb.watch"]],
+  ["drive", ["drive.google.com"]],
+  ["x", ["x.com", "www.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com"]],
+];
+/** The site a live link points to, by its exact host; null for no link. Display only (badges). */
+export function livePlatformOf(liveUrl: unknown): LivePlatform | null {
+  if (typeof liveUrl !== "string" || !liveUrl.trim()) return null;
+  let host = "";
+  try {
+    host = new URL(liveUrl.trim()).hostname.toLowerCase();
+  } catch {
+    return "other";
+  }
+  return PLATFORM_HOSTS.find(([, hosts]) => hosts.includes(host))?.[0] || "other";
+}
+
+/** YouTube's public thumbnail for a YouTube video or Short link; null for anything else. */
+export function youtubeThumbnailUrl(liveUrl: unknown): string | null {
+  const e = toEmbed(liveUrl);
+  if (e.kind !== "youtube" && e.kind !== "youtube_short") return null;
+  const id = (e.embedUrl || "").split("/").pop() || "";
+  return YT_ID.test(id) ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : null;
+}
+
 /** The preview line in the posting dialog: "Instagram reel detected" or "Will show as a link". */
 export function embedPreviewText(liveUrl: unknown): string {
   const e = toEmbed(liveUrl);
