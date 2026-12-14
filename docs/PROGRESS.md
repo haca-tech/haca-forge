@@ -5349,3 +5349,37 @@ Gate on the final code (HEAD `b4f113f`; working tree clean from start to end; th
   - Alone it takes 0.88 s, and 0.70 s with its own file. Nothing it imports changed.
   - It is the first test of its file, so it pays for the first render of the plan grid, while 96 other files ran in parallel and the local dev servers were up.
   - Nothing was changed for it.
+
+## Phase TG1: Telegram bot for workers (2026-12-14)
+
+Workers (role key `executive`, the brief's "team_member") can link Telegram, get three notices, see `/mywork`, and Start, Submit, Start rework and Mark as posted from the chat. No new dependencies. Access rules, the review flow, delay-reason rules and the report engine are unchanged: every bot action goes through the existing services.
+
+- **Step 1 findings (line numbers as of `42024f6`):**
+  - User model `apps/api/src/modules/people/model.js` (fields added after `skills`).
+  - Start, owner submit and posting: `transitionWorkItem`, `workItems/transition.service.js:42` (start `:97`, posting `:362`, delay reason `:381-384`). Link submit: `submitStepLinks`, `submissions/service.js:451`. Saved-draft submit: `submitForApproval`, `:246`. Rework: `assertReworkStarted`, `submissions/reviewDecision.js:88`.
+  - `getAvailableActions`: `packages/shared/src/index.ts:2458` (keys `start`, `submit_for_approval`, `mark_as_posted`, …).
+  - My Work: `getMyWork`, `workItems/service.js:647`.
+  - Notices: `stage_unlocked` (`transition.service.js:695`, `contentPiece.service.js:553`, `plan.service.js:1377`), `stage_assigned` (`contentPiece.service.js:441`, `:621`, `planGrid.service.js:685`), `revision_requested` (`transition.service.js:430`, `submissions/service.js:977`, `media/service.js:983`), `submission_approved` (`reviewDecision.js:304`). Owner changes: `afterOwnerChange`, `workItems/pause.service.js:414`. Role and status: `changePersonAccess`, `accessConfig/personAccess.service.js`.
+  - **Not as briefed:** no BullMQ or Redis in the API (`lib/queue.js` is a stub); workspaces are locked (`WORKSPACES_LOCKED = true`), so nothing is saved in a workspace and workers submit links; Post steps belong only to SM Managers (`eligibleStepsFor`), so no worker owns one under the owner rule; late submits need a delay reason; a sent-back step needs Start rework before resubmitting; no CSRF middleware (the webhook just has no `authenticate`).
+- **Decisions (agreed with the user):** while workspaces are locked, Submit asks for the Drive link in the chat (Shoot, Edit and Design may reply "none"; Design may send several). When unlocked, Submit sends the saved draft ("Nothing saved yet" when empty). A late submit or post asks for the delay reason in the chat (category buttons, then a note). Without Redis, the "telegram" queue is in-process: 3 tries with exponential backoff, logged, never failing the action.
+- **API:**
+  - `services/telegram/`: `telegramClient.js` (native fetch; off unless `TELEGRAM_ENABLED=true` with a token; the token is cleaned out of every error; never calls the network in tests), `telegramLink.js`, `telegramUpdateHandler.js`, `telegramSteps.js`, `telegramNotify.js`, `telegramQueue.js`, `telegramPolling.js`.
+  - Routes (`modules/telegram/`): `POST /api/webhooks/telegram` (secret header, constant-time, else 401; 200 at once, then handled; repeated update ids handled once), `GET|DELETE /api/me/telegram`, `POST /api/me/telegram/link-code` (workers only, 403 otherwise; 503 when the bot is not set up). All allow-listed in `test/fixtures/unguarded_routes.js`.
+  - User fields (all `select: false`): `telegramChatId` (unique, sparse), `telegramLinkCode` (SHA-256 of the code), `telegramLinkExpiresAt`, `telegramPending`.
+  - Link cleared by `changePersonAccess` on suspension or a role other than worker (in the same transaction).
+  - Notices hook into `createNotification` (types above) and `afterOwnerChange` (new owner gets "ready"). Each job re-reads the person and step before sending; the same notice for the same step and person is sent once a minute. No reminders or timers.
+  - Messages never show elapsed time, day counts, ratings, ranks, other people's work, review notes or contact details. Local dev: Telegram refuses URL buttons to localhost, so the Open link is sent as text.
+  - `scripts/telegram-set-webhook.js`: dry run by default (prints getWebhookInfo), `--confirm` sets the webhook.
+- **Web:** `pages/team/TelegramConnectRow.tsx` on your own profile's Overview tab (workers only): Connect Telegram (opens the one-time link in a new tab, with a fallback link) or Connected ✓ with Disconnect. The state is read again when the tab regains focus.
+- **Tests:** `apps/api/test/telegram_bot.test.js` (20), `apps/api/test/telegram_set_webhook.test.js` (4), `apps/web/src/pages/team/__tests__/TelegramConnectRow.test.tsx` (6). `vitest.config.js` forces the bot off, no token and webhook mode for every test, whatever `apps/api/.env` says.
+
+### Settings (`apps/api/.env`; names in `.env.example`)
+
+`TELEGRAM_ENABLED` (`true` to turn on), `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (without @), `TELEGRAM_MODE` (`polling` or `webhook`), `TELEGRAM_WEBHOOK_SECRET` (16+ characters of A-Z, a-z, 0-9, _ or -), `WEB_URL` (portal address for Open buttons; defaults to `FRONTEND_URL`).
+
+### Setup
+
+1. **BotFather:** `/newbot`, pick a name and a username; copy the token into `TELEGRAM_BOT_TOKEN` and the username into `TELEGRAM_BOT_USERNAME`. Optional `/setcommands`: `mywork - your steps`, `cancel - stop the current question`.
+2. **Local dev (polling):** `TELEGRAM_ENABLED=true`, `TELEGRAM_MODE=polling`. The API removes the bot's webhook on start and polls. **Use a separate dev bot:** polling removes the webhook of whatever bot the token belongs to, so a shared token would stop production.
+3. **Production (webhook):** set the variables on the host with `TELEGRAM_MODE=webhook`, deploy, then run `node scripts/telegram-set-webhook.js --url https://<api-host>` (dry run), check, and run again with `--confirm`.
+4. Workers open their profile, press **Connect Telegram**, then **Start** in Telegram within 10 minutes.

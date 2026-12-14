@@ -6,6 +6,7 @@ import { withoutContact } from '../../lib/socketHub.js';
 import { enqueueEmail } from '../../lib/queue.js';
 import { eventBus, EVENTS } from '../../lib/events.js';
 import { recipientsFor } from '../../lib/accessResolver.js';
+import { telegramNoticeForNotification } from '../../services/telegram/telegramNotify.js';
 
 let ioInstance = null;
 
@@ -46,6 +47,10 @@ export async function createNotification({
   io = ioInstance,
 }) {
   try {
+    // Telegram (Phase TG1): step ready, changes requested, approved, for a linked worker. Its own
+    // switch: the in-app preference below does not turn it off. Never throws.
+    await telegramNoticeForNotification({ recipient, type, link, metadata });
+
     const category = resolveNotificationCategory(type);
 
     // Security notices cannot be turned off

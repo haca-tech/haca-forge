@@ -53,6 +53,8 @@ import submissionRoutes, { attachWorkItemSubmissionRoutes } from "./modules/subm
 import clipsRouter, { attachWorkItemMediaRoutes } from "./modules/media/routes.js";
 import { chatRouter } from "./modules/chat/routes.js";
 import publishedRoutes from "./modules/published/routes.js";
+import { telegramWebhookRouter, telegramMeRouter } from "./modules/telegram/routes.js";
+import { startTelegramPolling, stopTelegramPolling } from "./services/telegram/telegramPolling.js";
 import reviewHubRoutes from "./modules/reviewHub/routes.js";
 import accessAdminRoutes from "./modules/accessConfig/accessAdmin.routes.js";
 import { setupChatSocket, registerChatSocketIO } from "./modules/chat/socket.js";
@@ -201,6 +203,9 @@ app.use(redactContact);
 app.use(signFileUrls);
 app.use("/api", statusRoutes);
 app.use("/api/auth", authRoutes);
+// Telegram bot (Phase TG1): the webhook (its secret header, no session) and the own-account link routes.
+app.use("/api/webhooks/telegram", telegramWebhookRouter);
+app.use("/api/me/telegram", telegramMeRouter);
 app.use("/api/me", profileRoutes);
 app.use("/me", profileRoutes);
 app.use("/api/admin/access-requests", accessRoutes);
@@ -296,6 +301,8 @@ export async function startServer() {
   verifyEmailOnStartup();
   await ensureAutomationRules();
   initDomainEventListeners(io);
+  // Local development: the bot asks Telegram for updates (production uses the webhook).
+  if (env.TELEGRAM_MODE === "polling") startTelegramPolling();
 
   return listenWithRetry();
 }
@@ -351,6 +358,7 @@ const shutdown = (signal) => {
   shuttingDown = true;
   logger.info(`Received ${signal}. Closing HTTP server and stopping scheduler...`);
   stopScheduler();
+  stopTelegramPolling();
   // Release the port right away so a restarted process can bind immediately:
   // disconnect Socket.IO clients and drop idle/keep-alive HTTP connections.
   io.close();

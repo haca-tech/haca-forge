@@ -42,6 +42,7 @@ import { AvatarCropModal } from '../../components/AvatarCropModal';
 import { AdminAccountActions } from './AdminAccountActions';
 import { PeriodPicker, ReviewerCards, ReviewerCharts, type PeriodChoice } from './ProfileKpiViews';
 import { ProfileReportTab } from './ProfileReportTab';
+import { TelegramConnectRow } from './TelegramConnectRow';
 import { profileQuery, type ProfileKpiData } from './profileFigures';
 import {
   ROLE_LABELS,
@@ -910,6 +911,8 @@ export const WorkerProfilePage: React.FC = () => {
       {/* TAB 1: OVERVIEW */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
+          {/* Telegram bot (Phase TG1): your own profile, workers only. */}
+          {isSelf && isWorkerRole && <TelegramConnectRow />}
           {/* Operational summary for leadership roles */}
           {overviewData?.operationalSummary && (
             <div className="p-4 rounded-2xl bg-white/70 border border-ui-line space-y-2">
