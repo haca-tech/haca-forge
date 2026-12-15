@@ -67,7 +67,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
   const optional = !isPost && !stepRequiresLink(step.stageKey);
   // Shoot details: once the step has been started (the dialog opens only then).
   const hasShootDetails = stepHasShootDetails(step.stageKey) && step.status !== 'Not Started';
-  const shoot = useShootDetails(step.startedAt);
+  const shoot = useShootDetails(step.startedAt, hasShootDetails ? step._id : null);
   const { askSubmit, submitConfirm } = useSubmitConfirm();
   const [links, setLinks] = useState<string[]>([isPost ? step.publishedUrl || '' : '']);
   const [note, setNote] = useState('');
@@ -154,6 +154,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
           method: 'POST',
           body: JSON.stringify({ links: filled, note: note.trim() || undefined, delayReason, ...(hasShootDetails ? shoot.payload() : {}) }),
         });
+        if (hasShootDetails) shoot.clearDraft();
       }
       await onDone();
     } catch (err: any) {

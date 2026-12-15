@@ -46,7 +46,8 @@ interface ShootWorkspaceProps {
   scriptContent?: string;
   shotList?: Array<{ sceneNumber?: number; visual: string; audio?: string; shotRef?: string }>;
   shootDate?: string;
-  onSubmit?: (data?: any) => Promise<void>;
+  /** Resolves to false when the submission failed and the error was already shown. */
+  onSubmit?: (data?: any) => Promise<void | false>;
   isSubmitting?: boolean;
 }
 
@@ -95,7 +96,7 @@ export const ShootWorkspace: React.FC<ShootWorkspaceProps> = ({
   const { askSubmit, submitConfirm } = useSubmitConfirm();
   // OK shot codes and shoot done time: once the step (or its rework) has been started.
   const isStarted = workItem.status === 'In Progress';
-  const shoot = useShootDetails(workItem.startedAt);
+  const shoot = useShootDetails(workItem.startedAt, stageItemId);
 
   // Fetch clips and shot coverage from backend
   const [driveClipUrl, setDriveClipUrl] = useState('');
@@ -169,14 +170,16 @@ export const ShootWorkspace: React.FC<ShootWorkspaceProps> = ({
       setIsSubmitting(true);
       setErrorBanner(null);
       if (onSubmit) {
-        await onSubmit({
+        const sent = await onSubmit({
           videoUrls: clips.map((c) => c.url),
           notes: 'Clips submitted for review',
           ...details,
         });
+        if (sent === false) return;
       } else {
         await apiFetch(`/api/work/${stageItemId}/submit-clips`, { method: 'POST', body: JSON.stringify(details) });
       }
+      shoot.clearDraft();
       setSubmitSuccess(true);
       await fetchClips();
     } catch (err: any) {

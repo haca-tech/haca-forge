@@ -166,6 +166,128 @@ describe('The confirmation', () => {
   });
 });
 
+describe('Shoot draft (this browser only)', () => {
+  const KEY = 'haca:shootDraft:w1';
+  const CODES_LABEL = 'OK shot codes / camera file names';
+  let store: Record<string, string>;
+  const codesBox = () => screen.getByLabelText(CODES_LABEL) as HTMLTextAreaElement;
+  const doneAt = () => screen.getByLabelText('Shoot done at') as HTMLInputElement;
+  const type = (value: string) => fireEvent.change(codesBox(), { target: { value } });
+
+  beforeEach(() => {
+    store = {};
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store[k] ?? null, setItem: (k: string, v: string) => { store[k] = v; }, removeItem: (k: string) => { delete store[k]; } });
+  });
+
+  it('closing and reopening the dialog restores the codes and an edited time; nothing is sent', () => {
+    const first = openDialog({});
+    type(CODES);
+    fireEvent.change(doneAt(), { target: { value: '2026-11-20T14:05' } });
+    first.unmount();
+    expect(JSON.parse(store[KEY])).toEqual({ okShotCodes: CODES, shootDoneAt: '2026-11-20T14:05' });
+    openDialog({});
+    expect(codesBox()).toHaveValue(CODES);
+    expect(doneAt()).toHaveValue('2026-11-20T14:05');
+    expect(apiFetch.mock.calls.filter(([, o]: any[]) => o?.method && o.method !== 'GET')).toHaveLength(0);
+  });
+
+  it('saves shortly after the last change; an untouched time is not kept; emptied codes remove the draft', () => {
+    vi.useFakeTimers();
+    try {
+      openDialog({});
+      type('A001');
+      type('A001_C004');
+      expect(store[KEY]).toBeUndefined();
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(JSON.parse(store[KEY])).toEqual({ okShotCodes: 'A001_C004' });
+      type('');
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(store).toEqual({});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a successful submit clears the draft, also after closing; a failed one keeps it', async () => {
+    apiFetch.mockImplementation(async (url: string) => {
+      if (String(url).endsWith('/submit-link')) throw new Error('Server is busy');
+      return { data: {} };
+    });
+    const failed = openDialog({});
+    typeLink();
+    type(CODES);
+    press('Shoot done – Submit');
+    confirm();
+    expect(await screen.findByText('Server is busy')).toBeInTheDocument();
+    failed.unmount();
+    expect(JSON.parse(store[KEY]).okShotCodes).toBe(CODES);
+
+    apiFetch.mockReset().mockResolvedValue({ data: {} });
+    const onDone = vi.fn();
+    const sent = openDialog({}, { onDone });
+    typeLink();
+    press('Shoot done – Submit');
+    confirm();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(bodyOf()).toEqual({ links: [LINK], okShotCodes: CODES });
+    sent.unmount();
+    expect(store).toEqual({});
+    openDialog({});
+    expect(codesBox()).toHaveValue('');
+  });
+
+  it("another step's dialog does not show it", () => {
+    const first = openDialog({});
+    type(CODES);
+    first.unmount();
+    const other = openDialog({ _id: 'w2' });
+    expect(codesBox()).toHaveValue('');
+    other.unmount();
+    expect(Object.keys(store)).toEqual([KEY]);
+  });
+
+  it('Shoot workspace: the same draft, kept when the submit failed and cleared when it went through', async () => {
+    const clip = { _id: 'c1', stageItemId: 'w1', kind: 'video', url: LINK, title: 'Wide', status: 'uploaded', tags: [], order: 1 };
+    apiFetch.mockImplementation(async (url: string) => ({ data: url.endsWith('/clips') ? { clips: [clip] } : {} }));
+    const first = openDialog({});
+    type(CODES);
+    first.unmount();
+    // The page shows the error itself and answers false.
+    const onSubmit = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(undefined);
+    render(<ShootWorkspace workItem={{ id: 'w1', title: 'Spring reel - Shoot', stageKey: 'Shoot', status: 'In Progress' }} onSubmit={onSubmit} />);
+    await screen.findByText('1 clip ready');
+    expect(codesBox()).toHaveValue(CODES);
+    press('Submit for approval');
+    confirm();
+    await waitFor(() => expect(screen.queryByTestId('submit-confirm')).not.toBeInTheDocument());
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+    expect(store[KEY]).toBeDefined();
+    expect(screen.queryByText(/Footage submitted for review/)).not.toBeInTheDocument();
+    press('Submit for approval');
+    confirm();
+    expect(await screen.findByText(/Footage submitted for review/)).toBeInTheDocument();
+    expect(store).toEqual({});
+  });
+
+  it.each([
+    ['storage that throws', () => { const fail = () => { throw new Error('blocked'); }; return { getItem: fail, setItem: fail, removeItem: fail }; }],
+    ['no storage at all', () => undefined],
+    ['a damaged draft', () => ({ getItem: () => '{not json', setItem: () => {}, removeItem: () => {} })],
+  ])('%s: the dialog still opens and submits', async (_name, storage) => {
+    vi.stubGlobal('localStorage', storage());
+    const onDone = vi.fn();
+    const { unmount } = openDialog({}, { onDone });
+    expect(codesBox()).toHaveValue('');
+    typeLink();
+    type(CODES);
+    press('Shoot done – Submit');
+    confirm();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(bodyOf().okShotCodes).toBe(CODES);
+    expect(() => unmount()).not.toThrow();
+  });
+});
+
 describe('Shoot details', () => {
   it('hidden before Start and on other steps, shown after Start', () => {
     const { unmount } = openDialog({ status: 'Not Started' });

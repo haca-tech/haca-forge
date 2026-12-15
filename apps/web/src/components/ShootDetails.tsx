@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Clapperboard } from 'lucide-react';
 import { OK_SHOT_CODES_ERROR, OK_SHOT_CODES_MAX, formatShortDateTime, shootDoneAtError } from '@mmp/shared';
 
@@ -13,11 +13,83 @@ const IST_MS = 330 * 60000;
 const toInput = (d: Date) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 16);
 const fromInput = (v: string) => new Date(`${v}:00+05:30`);
 
-/** The two values, their errors, and what to send. An untouched time is not sent: the API records the submit time. */
-export function useShootDetails(startedAt?: string | null) {
-  const [codes, setCodes] = useState('');
+/**
+ * What was typed but not submitted yet, kept per step in this browser only. The time is the input's
+ * IST value, and only when it was edited. Storage may be blocked or full: then there is no draft.
+ */
+interface ShootDraft {
+  okShotCodes?: string;
+  shootDoneAt?: string;
+}
+const DRAFT_SAVE_MS = 400;
+const draftKey = (stepId: string) => `haca:shootDraft:${stepId}`;
+
+function readDraft(stepId?: string | null): ShootDraft {
+  if (!stepId) return {};
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(draftKey(stepId)) || '{}');
+    return {
+      okShotCodes: typeof saved?.okShotCodes === 'string' ? saved.okShotCodes : undefined,
+      shootDoneAt: /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(saved?.shootDoneAt) ? saved.shootDoneAt : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+function writeDraft(stepId: string, draft: ShootDraft) {
+  try {
+    if (draft.okShotCodes || draft.shootDoneAt) window.localStorage.setItem(draftKey(stepId), JSON.stringify(draft));
+    else window.localStorage.removeItem(draftKey(stepId));
+  } catch {
+    /* No draft then; the form works as usual. */
+  }
+}
+
+/** Saves shortly after the last change, and at once when the form closes. */
+function useDraftSaver(stepId?: string | null) {
+  const pending = useRef<{ stepId: string; draft: ShootDraft } | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const flush = () => {
+    window.clearTimeout(timer.current);
+    if (pending.current) writeDraft(pending.current.stepId, pending.current.draft);
+    pending.current = null;
+  };
+  useEffect(() => flush, []);
+  const save = (draft: ShootDraft) => {
+    if (!stepId) return;
+    pending.current = { stepId, draft };
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(flush, DRAFT_SAVE_MS);
+  };
+  const clear = () => {
+    window.clearTimeout(timer.current);
+    pending.current = null;
+    if (stepId) writeDraft(stepId, {});
+  };
+  return { save, clear };
+}
+
+/**
+ * The two values, their errors, and what to send. An untouched time is not sent: the API records the submit time.
+ * With a step id the values survive closing the form (a draft); call clearDraft once they were submitted.
+ */
+export function useShootDetails(startedAt?: string | null, stepId?: string | null) {
+  const [draft] = useState(() => readDraft(stepId));
+  const { save, clear: clearDraft } = useDraftSaver(stepId);
   const [openedAt] = useState(() => toInput(new Date()));
-  const [doneAt, setDoneAt] = useState(openedAt);
+  const [codes, setCodesValue] = useState(draft.okShotCodes ?? '');
+  const [doneAt, setDoneAtValue] = useState(draft.shootDoneAt ?? openedAt);
+  const saveValues = (nextCodes: string, nextDoneAt: string) =>
+    save({ okShotCodes: nextCodes || undefined, shootDoneAt: nextDoneAt && nextDoneAt !== openedAt ? nextDoneAt : undefined });
+  const setCodes = (value: string) => {
+    setCodesValue(value);
+    saveValues(value, doneAt);
+  };
+  const setDoneAt = (value: string) => {
+    setDoneAtValue(value);
+    saveValues(codes, value);
+  };
   const changed = Boolean(doneAt) && doneAt !== openedAt;
   const codesError = codes.trim().length > OK_SHOT_CODES_MAX ? OK_SHOT_CODES_ERROR : null;
   const doneAtError = changed ? shootDoneAtError(fromInput(doneAt), startedAt) : null;
@@ -31,6 +103,7 @@ export function useShootDetails(startedAt?: string | null) {
     startedAt,
     invalid: Boolean(codesError || doneAtError),
     codesMissing: !codes.trim(),
+    clearDraft,
     payload: () => ({
       okShotCodes: codes.trim() || undefined,
       shootDoneAt: changed ? fromInput(doneAt).toISOString() : undefined,

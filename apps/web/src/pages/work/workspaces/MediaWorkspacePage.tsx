@@ -269,7 +269,7 @@ export const MediaWorkspacePage: React.FC = () => {
     return getWorkspaceModeInfo(user, workItem, contentPiece);
   }, [workItem, user, contentPiece]);
 
-  // Submission handler for Shoot, Edit, Design
+  // Submission handler for Shoot, Edit, Design. False when it failed (the error is already shown).
   const handleSubmission = async (data: {
     fileUrl?: string;
     videoUrls?: string[];
@@ -278,8 +278,8 @@ export const MediaWorkspacePage: React.FC = () => {
     metadata?: Record<string, any>;
     okShotCodes?: string;
     shootDoneAt?: string;
-  }) => {
-    if (!workItem) return;
+  }): Promise<any> => {
+    if (!workItem) return false;
     try {
       setIsSubmitting(true);
       const pieceId = workItem.contentPieceId?._id || workItem.contentPieceId?.id || workItem.contentPieceId;
@@ -306,6 +306,7 @@ export const MediaWorkspacePage: React.FC = () => {
       navigate(`/work/${workItem._id || workItem.id}`);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to submit deliverable');
+      return false;
     } finally {
       setIsSubmitting(false);
     }

@@ -5431,9 +5431,17 @@ The Telegram bot (Phase TG1 and its follow-ups above) is no longer wanted. It wa
 - **Unchanged:** Script and Content still need a link, and Post still needs its live link, so those steps have no "Proceed without link". A workspace with a file, clip or document attached gets no link warning.
 - **Schemas:** the `submit-link` and `submit-clips` bodies now refuse unknown fields. `POST /api/work/:id/submit` still ignores them, because older callers send `deliverableType`.
 
+### SC1.1: draft of the Shoot details
+
+- **What:** the codes and an edited shoot done time are kept in `localStorage` under `haca:shootDraft:<stepId>`: saved 400 ms after the last change and at once when the form closes, restored when it reopens, removed after a successful submit. A failed submit keeps them. Nothing is sent to the server before submit.
+- **Storage errors:** every access is in a try/catch; without storage the form works with no draft.
+- **Also in the Shoot workspace (locked):** it uses the same draft. A failed submit there showed "Footage submitted for review!"; it no longer does, and keeps the draft.
+- **Tests:** 8 more in `SubmitConfirm.test.tsx` (32 in all).
+- **Gate:** typecheck 0 errors, web build clean, API 2336/2336, web 944/944, total 3280. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST.
+
 ### Known limits
 
-- Codes are saved on submit only; closing the dialog first loses them.
+- A draft stays in the browser where it was typed, also when the step is submitted from another one.
 - On a 360px phone the Shoot note leaves little room for the review area in Review Studio.
 
 ### Tests and gate
