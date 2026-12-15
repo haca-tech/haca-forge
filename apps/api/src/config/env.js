@@ -49,19 +49,6 @@ const envSchema = z.object({
   BUNNY_STORAGE_KEY: z.string().optional(),
   BUNNY_CDN_URL: z.string().optional(),
   BUNNY_TOKEN_KEY: z.string().optional(),
-
-  // Telegram bot for workers (Phase TG1, docs/PROGRESS.md). Off unless TELEGRAM_ENABLED=true and a
-  // token is set. "polling" (local dev) asks Telegram for updates; "webhook" (production) receives
-  // them on POST /api/webhooks/telegram with the secret header. The token is never logged.
-  TELEGRAM_ENABLED: z.preprocess(blankToUndefined, z.enum(['true', 'false']).default('false')),
-  // HACA_ prefix: dotenv never overrides a variable already set, and a machine-wide
-  // TELEGRAM_BOT_TOKEN (another project's bot) would otherwise silently win over this .env.
-  HACA_TELEGRAM_BOT_TOKEN: z.string().optional(),
-  HACA_TELEGRAM_BOT_USERNAME: z.string().optional(),
-  TELEGRAM_MODE: z.preprocess(blankToUndefined, z.enum(['polling', 'webhook']).default('webhook')),
-  TELEGRAM_WEBHOOK_SECRET: z.string().optional(),
-  // The portal's address, for the bot's Open buttons. Unset: FRONTEND_URL.
-  WEB_URL: z.preprocess(blankToUndefined, z.string().url().optional()),
 });
 
 /** With STORAGE_DRIVER=bunny every Bunny setting is required. Names only; values are never printed. */

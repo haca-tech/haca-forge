@@ -5403,3 +5403,14 @@ Before polling, the API calls `getMe` (up to 3 tries, 5 s apart, not delaying bo
 - **Root cause of "no Connect button after Disconnect":** `apps/api/.env` already used the `HACA_` names while the code still read the old ones, so the username was empty and `GET /api/me/telegram` answered `available: false`. `TelegramConnectRow.tsx:42` hid the row when not available and not connected, which is exactly the state after Disconnect. Unlink itself was complete (`$unset` of the chat id, link code, expiry and pending question).
 - **Fix:** the rename; the row is always shown to a worker (Connect, Connected ✓, or "Telegram isn't set up yet. Ask an admin."), and shows Connect at once after Disconnect before the reload confirms it.
 - **Tests:** `telegram_bot.test.js` 2c (unlink clears every field; the same chat links again to the same worker and then to another worker) and 2d (the unique sparse index is in place and does not block it); `TelegramConnectRow.test.tsx`: connect → disconnect → Connect → a new link, and the "not set up" state.
+
+## TG-REMOVE: Telegram feature removed (2026-12-15)
+
+The Telegram bot (Phase TG1 and its follow-ups above) is no longer wanted. It was never pushed or deployed. The entries above stay as history; nothing they describe is in the code any more.
+
+- **Method:** `git revert --no-commit` of the five Telegram-only commits (`0e03883`, `989d08c`, `356044a`, `af18d5a`, `9a83e09`), keeping this file's history, in one commit. Apart from this file and the cleanup script, the tree is identical to `42024f6`, the last commit before Telegram.
+- **Removed:** the client, link, queue, polling, notice and update-handler services, the webhook and `/api/me/telegram` routes, the webhook script, the four user fields and two indexes, the profile row, the settings (`TELEGRAM_*`, `HACA_TELEGRAM_*`, and `WEB_URL`, which only the bot used), and their tests.
+- **Shared code:** `server.js`, `notifications/service.js`, `pause.service.js`, `personAccess.service.js`, `people/model.js`, `config/env.js` and `WorkerProfilePage.tsx` are back to their earlier versions. Nothing else needed the Telegram additions.
+- **Stored data:** `apps/api/scripts/remove-telegram-fields.js` unsets the four fields on all users and drops the two indexes. Dry run by default, `--confirm` to apply; it refuses `NODE_ENV=production` and any host that is not local. Dry run on the local `marketing_portal`: 15 users, 0 with Telegram fields, 2 indexes to drop (`telegramChatId_1`, `telegramLinkCode_1`).
+- **Checked:** the API boots with no Telegram log line and `POST /api/webhooks/telegram` answers 404. `rg -i telegram apps packages` finds only the cleanup script.
+- **Gate:** typecheck 0 errors, web build clean, API 2328/2328 (146 files), web 912/912 (97 files), total 3240. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST. Compared with `0e03883`, the only tests gone are the Telegram ones: 34 API, 7 web.

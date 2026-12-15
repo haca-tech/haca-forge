@@ -23,8 +23,6 @@ const SUBMISSION = 'Service checks: requireParticipant (owner or a role that see
 const RATINGS = 'Service checks: own ratings without team.profile.view (404 otherwise); edits need the rater/admin, never on own work, review.decide on the calendar.';
 const QUEUE = 'Service check: decisionCalendarFilter limits the queue to the calendars the user reviews; workers see their own submissions.';
 const PUBLISHED = 'Service checks: workers see only pieces they worked on; editing a live link needs publish.edit_live_link.';
-const TELEGRAM_WEBHOOK = 'Telegram only: X-Telegram-Bot-Api-Secret-Token must equal TELEGRAM_WEBHOOK_SECRET (constant-time), else 401; no session. Each update then acts only for the person linked to its private chat, through the existing services.';
-const TELEGRAM_OWN = 'Own account only (authenticate): the signed-in person\'s Telegram link; a new link code is for workers only (403 for other roles).';
 const WORK_STEP = 'Work item router: router.param(id/stageItemId) runs workItemParam (owner, or a role that sees all; workers 404 elsewhere), then the service checks the step owner.';
 
 export const ALLOW_UNGUARDED = {
@@ -43,10 +41,6 @@ export const ALLOW_UNGUARDED = {
   'GET /api/auth/direct-token': { check: 'middleware/auth.js#authenticate', reason: 'Short-lived socket/upload token for the signed-in user (lib/directTokens.js); any signed-in user may have one for their own session.' },
   'POST /api/auth/change-password': { check: 'middleware/auth.js#authenticate', reason: SESSION },
   'GET /api/me/profile': { check: 'middleware/auth.js#authenticate', reason: OWN_ACCOUNT },
-  'GET /api/me/telegram': { check: 'middleware/auth.js#authenticate', reason: TELEGRAM_OWN },
-  'POST /api/me/telegram/link-code': { check: 'middleware/auth.js#authenticate', reason: TELEGRAM_OWN },
-  'DELETE /api/me/telegram': { check: 'middleware/auth.js#authenticate', reason: TELEGRAM_OWN },
-  'POST /api/webhooks/telegram': { check: 'modules/telegram/webhook.js#verifyTelegramSecret', reason: TELEGRAM_WEBHOOK },
   'PATCH /api/me/profile': { check: 'middleware/auth.js#authenticate', reason: OWN_ACCOUNT },
   'POST /api/me/phone-otp/send': { check: 'middleware/auth.js#authenticate', reason: OWN_ACCOUNT },
   'POST /api/me/phone-otp/verify': { check: 'middleware/auth.js#authenticate', reason: OWN_ACCOUNT },

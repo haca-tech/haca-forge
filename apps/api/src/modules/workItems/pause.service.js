@@ -18,7 +18,6 @@ import { WorkItem } from './model.js';
 import { PauseRequest } from './pauseRequest.model.js';
 import { assertDecidesOn, calendarOf, decidersFor, decisionCalendarFilter } from './deciders.js';
 import { Person } from '../people/model.js';
-import { telegramNoticeForOwnerChange } from '../../services/telegram/telegramNotify.js';
 import { logActivity } from '../activity/service.js';
 import { createNotification } from '../notifications/service.js';
 import { logger } from '../../lib/logger.js';
@@ -415,8 +414,6 @@ function itemView(r, user, decides) {
 export async function afterOwnerChange(workItemIds, actor) {
   const ids = (workItemIds || []).filter(Boolean);
   if (!ids.length) return 0;
-  // Telegram (Phase TG1): the new owner of an open, unlocked step gets the "ready" notice.
-  await telegramNoticeForOwnerChange(ids);
   const pending = await PauseRequest.find({ workItemId: { $in: ids }, status: 'pending' }).lean();
   let cancelled = 0;
   for (const r of pending) {

@@ -230,37 +230,6 @@ const personSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
-    // Telegram bot (Phase TG1, workers only). Never sent in any response: read with select('+…').
-    // The chat this person linked (/start <code>); unset (never null) when unlinked, for the sparse index.
-    telegramChatId: {
-      type: String,
-      select: false,
-    },
-    // SHA-256 of the one-time link code from the profile page, and when it stops working (10 minutes).
-    telegramLinkCode: {
-      type: String,
-      select: false,
-    },
-    telegramLinkExpiresAt: {
-      type: Date,
-      select: false,
-    },
-    // A question the bot is waiting on (the link to submit, the live post URL, a delay note).
-    telegramPending: {
-      type: {
-        _id: false,
-        kind: { type: String, enum: ['link', 'post', 'reason', 'reason_note'] },
-        // What the answers are for: link submit, post, or the saved draft (workspaces unlocked).
-        action: { type: String, enum: ['link', 'post', 'draft'] },
-        stepId: { type: mongoose.Schema.Types.ObjectId },
-        expiresAt: { type: Date },
-        links: { type: [String], default: undefined },
-        publishedUrl: { type: String },
-        category: { type: String },
-      },
-      default: undefined,
-      select: false,
-    },
     notificationPreferences: {
       email: {
         requestUpdates: { type: Boolean, default: true },
@@ -287,10 +256,6 @@ const personSchema = new mongoose.Schema(
     toObject: { virtuals: true },
   }
 );
-
-// One person per Telegram chat; people without a chat have no value (sparse).
-personSchema.index({ telegramChatId: 1 }, { unique: true, sparse: true });
-personSchema.index({ telegramLinkCode: 1 }, { sparse: true });
 
 personSchema.virtual('capacity').get(function () {
   return this.weeklyCapacityHours || 40;

@@ -3,7 +3,6 @@ import { CALENDAR_KEYS, ROLE_KEYS, normalizeRole } from '@mmp/shared';
 import { Person } from '../people/model.js';
 import { AccessChange } from './accessChange.model.js';
 import { getSocketServer, disconnectUserSockets } from '../../lib/socketHub.js';
-import { clearTelegramUnlessWorker } from '../../services/telegram/telegramLink.js';
 
 /**
  * The ONE way to change a person's role, status or calendar limit (Phase C4). It validates,
@@ -79,8 +78,6 @@ export async function changePersonAccess(personOrId, changes = {}, actor = null,
   person.status = after.status;
   person.calendarScope = after.calendarScope || undefined;
   await person.save({ session }); // the last-active-admin guard runs here
-  // Suspended, or no longer a worker: the Telegram bot link goes (Phase TG1).
-  if (changed.includes('role') || changed.includes('status')) await clearTelegramUnlessWorker(person._id, after, { session });
 
   const actorId = actor?._id || actor?.id || actor?.userId || null;
   await AccessChange.insertMany(
