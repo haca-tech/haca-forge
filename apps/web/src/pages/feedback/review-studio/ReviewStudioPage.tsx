@@ -26,6 +26,7 @@ import { ReviewStudioSidebar } from './ReviewStudioSidebar';
 import { OwnerReviewBar, OwnerReviewHeader, revisionRequestComments, useOwnerTimeline } from './OwnerReview';
 import { DecisionBar, RootCause } from './DecisionBar';
 import { DelayReasonNote } from '../../../components/DelayReasonNote';
+import { ShootDetailsNote } from '../../../components/ShootDetails';
 import { ShootReviewView } from '../../work/workspaces/ShootReviewView';
 import { ShareToChatModal } from '../../chat/ShareToChatModal';
 import { DRIVE_LINK_HINT, isAppUploadPath } from '@mmp/shared';
@@ -1090,6 +1091,9 @@ export const ReviewStudioPage: React.FC = () => {
       </div>
 
       {ownerMode && activeSubmission && <OwnerReviewBar timeline={ownerTimeline.data} onChanged={reloadOwnerView} revisionComments={revisionComments} onShowComment={showComment} />}
+
+      {/* A Shoot version: its OK shot codes and shoot done time, read-only. */}
+      {activeSubmission && <ShootDetailsNote okShotCodes={activeSubmission.okShotCodes} shootDoneAt={activeSubmission.shootDoneAt} className="mx-3 md:mx-4 mb-2" />}
 
       {/* A late version: its delay reason, read-only, above the decision bar. */}
       {activeSubmission?.delayReason && <DelayReasonNote reason={activeSubmission.delayReason} className="mx-3 md:mx-4 mb-2" />}

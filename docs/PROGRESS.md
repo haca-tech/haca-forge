@@ -5349,3 +5349,103 @@ Gate on the final code (HEAD `b4f113f`; working tree clean from start to end; th
   - Alone it takes 0.88 s, and 0.70 s with its own file. Nothing it imports changed.
   - It is the first test of its file, so it pays for the first render of the plan grid, while 96 other files ran in parallel and the local dev servers were up.
   - Nothing was changed for it.
+
+## Phase TG1: Telegram bot for workers (2026-12-14)
+
+Workers (role key `executive`, the brief's "team_member") can link Telegram, get three notices, see `/mywork`, and Start, Submit, Start rework and Mark as posted from the chat. No new dependencies. Access rules, the review flow, delay-reason rules and the report engine are unchanged: every bot action goes through the existing services.
+
+- **Step 1 findings (line numbers as of `42024f6`):**
+  - User model `apps/api/src/modules/people/model.js` (fields added after `skills`).
+  - Start, owner submit and posting: `transitionWorkItem`, `workItems/transition.service.js:42` (start `:97`, posting `:362`, delay reason `:381-384`). Link submit: `submitStepLinks`, `submissions/service.js:451`. Saved-draft submit: `submitForApproval`, `:246`. Rework: `assertReworkStarted`, `submissions/reviewDecision.js:88`.
+  - `getAvailableActions`: `packages/shared/src/index.ts:2458` (keys `start`, `submit_for_approval`, `mark_as_posted`, …).
+  - My Work: `getMyWork`, `workItems/service.js:647`.
+  - Notices: `stage_unlocked` (`transition.service.js:695`, `contentPiece.service.js:553`, `plan.service.js:1377`), `stage_assigned` (`contentPiece.service.js:441`, `:621`, `planGrid.service.js:685`), `revision_requested` (`transition.service.js:430`, `submissions/service.js:977`, `media/service.js:983`), `submission_approved` (`reviewDecision.js:304`). Owner changes: `afterOwnerChange`, `workItems/pause.service.js:414`. Role and status: `changePersonAccess`, `accessConfig/personAccess.service.js`.
+  - **Not as briefed:** no BullMQ or Redis in the API (`lib/queue.js` is a stub); workspaces are locked (`WORKSPACES_LOCKED = true`), so nothing is saved in a workspace and workers submit links; Post steps belong only to SM Managers (`eligibleStepsFor`), so no worker owns one under the owner rule; late submits need a delay reason; a sent-back step needs Start rework before resubmitting; no CSRF middleware (the webhook just has no `authenticate`).
+- **Decisions (agreed with the user):** while workspaces are locked, Submit asks for the Drive link in the chat (Shoot, Edit and Design may reply "none"; Design may send several). When unlocked, Submit sends the saved draft ("Nothing saved yet" when empty). A late submit or post asks for the delay reason in the chat (category buttons, then a note). Without Redis, the "telegram" queue is in-process: 3 tries with exponential backoff, logged, never failing the action.
+- **API:**
+  - `services/telegram/`: `telegramClient.js` (native fetch; off unless `TELEGRAM_ENABLED=true` with a token; the token is cleaned out of every error; never calls the network in tests), `telegramLink.js`, `telegramUpdateHandler.js`, `telegramSteps.js`, `telegramNotify.js`, `telegramQueue.js`, `telegramPolling.js`.
+  - Routes (`modules/telegram/`): `POST /api/webhooks/telegram` (secret header, constant-time, else 401; 200 at once, then handled; repeated update ids handled once), `GET|DELETE /api/me/telegram`, `POST /api/me/telegram/link-code` (workers only, 403 otherwise; 503 when the bot is not set up). All allow-listed in `test/fixtures/unguarded_routes.js`.
+  - User fields (all `select: false`): `telegramChatId` (unique, sparse), `telegramLinkCode` (SHA-256 of the code), `telegramLinkExpiresAt`, `telegramPending`.
+  - Link cleared by `changePersonAccess` on suspension or a role other than worker (in the same transaction).
+  - Notices hook into `createNotification` (types above) and `afterOwnerChange` (new owner gets "ready"). Each job re-reads the person and step before sending; the same notice for the same step and person is sent once a minute. No reminders or timers.
+  - Messages never show elapsed time, day counts, ratings, ranks, other people's work, review notes or contact details. Local dev: Telegram refuses URL buttons to localhost, so the Open link is sent as text.
+  - `scripts/telegram-set-webhook.js`: dry run by default (prints getWebhookInfo), `--confirm` sets the webhook.
+- **Web:** `pages/team/TelegramConnectRow.tsx` on your own profile's Overview tab (workers only): Connect Telegram (opens the one-time link in a new tab, with a fallback link) or Connected ✓ with Disconnect. The state is read again when the tab regains focus.
+- **Tests:** `apps/api/test/telegram_bot.test.js` (20), `apps/api/test/telegram_set_webhook.test.js` (4), `apps/web/src/pages/team/__tests__/TelegramConnectRow.test.tsx` (6). `vitest.config.js` forces the bot off, no token and webhook mode for every test, whatever `apps/api/.env` says.
+
+### Settings (`apps/api/.env`; names in `.env.example`)
+
+`TELEGRAM_ENABLED` (`true` to turn on), `HACA_TELEGRAM_BOT_TOKEN`, `HACA_TELEGRAM_BOT_USERNAME` (without @), `TELEGRAM_MODE` (`polling` or `webhook`), `TELEGRAM_WEBHOOK_SECRET` (16+ characters of A-Z, a-z, 0-9, _ or -), `WEB_URL` (portal address for Open buttons; defaults to `FRONTEND_URL`).
+
+### Setup
+
+1. **BotFather:** `/newbot`, pick a name and a username; copy the token into `HACA_TELEGRAM_BOT_TOKEN` and the username into `HACA_TELEGRAM_BOT_USERNAME`. Optional `/setcommands`: `mywork - your steps`, `cancel - stop the current question`.
+2. **Local dev (polling):** `TELEGRAM_ENABLED=true`, `TELEGRAM_MODE=polling`. The API removes the bot's webhook on start and polls. **Use a separate dev bot:** polling removes the webhook of whatever bot the token belongs to, so a shared token would stop production.
+3. **Production (webhook):** set the variables on the host with `TELEGRAM_MODE=webhook`, deploy, then run `node scripts/telegram-set-webhook.js --url https://<api-host>` (dry run), check, and run again with `--confirm`.
+4. Workers open their profile, press **Connect Telegram**, then **Start** in Telegram within 10 minutes.
+
+### Polling fix (`af18d5a`)
+
+Polling started last in `startServer`, so a later boot step that failed (retried every 3 s) left the bot silent, and a disabled bot logged nothing. Now `startTelegramForBoot` runs right after the database connects and logs `telegram polling started bot=@<name>` or `telegram polling off reason=<…>` (never in tests, never the token). One poller per process; shutdown aborts the open `getUpdates`; a 409 is logged as another poller on the same token. Tests: `apps/api/test/telegram_polling.test.js` (5).
+
+### Gate
+
+- On `9a83e09`: one failure, `phase9_reset_seed` timed out at 15 s (it spawns the reset script; it passed alone, 9/9 in about 8 s, and ran while a manual reset was running on the same machine). Everything else passed.
+- On `af18d5a` (working tree clean from start to end; this entry is the only edit after it): shared build, typecheck and web build pass; API **2357/2357** (149 files); web **918/918** (98 files); date tests under `TZ=UTC` and `TZ=Asia/Kolkata` **314/314** each; clock-shift tests (both TZ) **129/129** each. Total API + web: **3275**. `@mmp/shared` has no tests.
+
+### getMe check before polling
+
+Before polling, the API calls `getMe` (up to 3 tries, 5 s apart, not delaying boot) and logs the real username: `telegram polling started bot=@<getMe.username>`. If that username is not `HACA_TELEGRAM_BOT_USERNAME` (case-insensitive, `@` optional), or `getMe` fails 3 times, it logs a warning and does not poll. Shutdown during `getMe` starts nothing. Error text is also cleaned of anything shaped like a bot token, not only the configured one. `telegram_polling.test.js`: 8 tests.
+
+### Env rename and the Telegram row after Disconnect
+
+- **Root cause of "polling never starts":** a `TELEGRAM_BOT_TOKEN` set in the Windows user environment (another bot). dotenv never overrides an existing variable, so the API used that token instead of the one in `apps/api/.env`. The bot settings are now `HACA_TELEGRAM_BOT_TOKEN` and `HACA_TELEGRAM_BOT_USERNAME` (config, client, polling, webhook script, tests, `.env.example`, this file). `TELEGRAM_ENABLED`, `TELEGRAM_MODE`, `TELEGRAM_WEBHOOK_SECRET` and `WEB_URL` keep their names.
+- **Root cause of "no Connect button after Disconnect":** `apps/api/.env` already used the `HACA_` names while the code still read the old ones, so the username was empty and `GET /api/me/telegram` answered `available: false`. `TelegramConnectRow.tsx:42` hid the row when not available and not connected, which is exactly the state after Disconnect. Unlink itself was complete (`$unset` of the chat id, link code, expiry and pending question).
+- **Fix:** the rename; the row is always shown to a worker (Connect, Connected ✓, or "Telegram isn't set up yet. Ask an admin."), and shows Connect at once after Disconnect before the reload confirms it.
+- **Tests:** `telegram_bot.test.js` 2c (unlink clears every field; the same chat links again to the same worker and then to another worker) and 2d (the unique sparse index is in place and does not block it); `TelegramConnectRow.test.tsx`: connect → disconnect → Connect → a new link, and the "not set up" state.
+
+## TG-REMOVE: Telegram feature removed (2026-12-15)
+
+The Telegram bot (Phase TG1 and its follow-ups above) is no longer wanted. It was never pushed or deployed. The entries above stay as history; nothing they describe is in the code any more.
+
+- **Method:** `git revert --no-commit` of the five Telegram-only commits (`0e03883`, `989d08c`, `356044a`, `af18d5a`, `9a83e09`), keeping this file's history, in one commit. Apart from this file and the cleanup script, the tree is identical to `42024f6`, the last commit before Telegram.
+- **Removed:** the client, link, queue, polling, notice and update-handler services, the webhook and `/api/me/telegram` routes, the webhook script, the four user fields and two indexes, the profile row, the settings (`TELEGRAM_*`, `HACA_TELEGRAM_*`, and `WEB_URL`, which only the bot used), and their tests.
+- **Shared code:** `server.js`, `notifications/service.js`, `pause.service.js`, `personAccess.service.js`, `people/model.js`, `config/env.js` and `WorkerProfilePage.tsx` are back to their earlier versions. Nothing else needed the Telegram additions.
+- **Stored data:** `apps/api/scripts/remove-telegram-fields.js` unsets the four fields on all users and drops the two indexes. Dry run by default, `--confirm` to apply; it refuses `NODE_ENV=production` and any host that is not local. Dry run on the local `marketing_portal`: 15 users, 0 with Telegram fields, 2 indexes to drop (`telegramChatId_1`, `telegramLinkCode_1`).
+- **Checked:** the API boots with no Telegram log line and `POST /api/webhooks/telegram` answers 404. `rg -i telegram apps packages` finds only the cleanup script.
+- **Gate:** typecheck 0 errors, web build clean, API 2328/2328 (146 files), web 912/912 (97 files), total 3240. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST. Compared with `0e03883`, the only tests gone are the Telegram ones: 34 API, 7 web.
+
+## SC1: OK shot codes, shoot done time and submit confirmations (2026-12-15)
+
+### Shoot details
+
+- **What:** a Shoot submission records `okShotCodes` (optional, trimmed, up to 2000 characters) and `shootDoneAt` (defaults to the submit time) on its version, so each round keeps its own. The fields are in the submit dialog, after Start.
+- **Rules:** the time can't be in the future or before the step started (compared by the minute). The API checks both (`INVALID_SHOOT_DONE_AT`) and refuses the fields on any other step (`SHOOT_FIELDS_ONLY`).
+- **Shown read-only:** Review Studio, "From earlier steps" on Work Detail, the Edit workspace and the earlier outputs viewer. Access rules are unchanged: people not on the piece get a 404.
+- **Display only:** no deadline, lateness, work-time or report code reads `shootDoneAt`; a test lists the API files allowed to mention it.
+- **Code:** `packages/shared/src/index.ts`, `apps/api/src/modules/submissions/shootDetails.js`, `apps/web/src/components/ShootDetails.tsx`.
+
+### Submit confirmation
+
+- **What:** every step submission asks "Submit <Step> for <Topic>?" first, through one component, `apps/web/src/components/SubmitConfirm.tsx`. With no link it warns and offers Add link / Proceed without link; a Shoot with no codes is warned too (Proceed anyway). It sends once, and the buttons are disabled while sending.
+- **Unchanged:** Script and Content still need a link, and Post still needs its live link, so those steps have no "Proceed without link". A workspace with a file, clip or document attached gets no link warning.
+- **Schemas:** the `submit-link` and `submit-clips` bodies now refuse unknown fields. `POST /api/work/:id/submit` still ignores them, because older callers send `deliverableType`.
+
+### SC1.1: draft of the Shoot details
+
+- **What:** the codes and an edited shoot done time are kept in `localStorage` under `haca:shootDraft:<stepId>`: saved 400 ms after the last change and at once when the form closes, restored when it reopens, removed after a successful submit. A failed submit keeps them. Nothing is sent to the server before submit.
+- **Storage errors:** every access is in a try/catch; without storage the form works with no draft.
+- **Also in the Shoot workspace (locked):** it uses the same draft. A failed submit there showed "Footage submitted for review!"; it no longer does, and keeps the draft.
+- **Tests:** 8 more in `SubmitConfirm.test.tsx` (32 in all).
+- **Gate:** typecheck 0 errors, web build clean, API 2336/2336, web 944/944, total 3280. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST.
+
+### Known limits
+
+- A draft stays in the browser where it was typed, also when the step is submitted from another one.
+- On a 360px phone the Shoot note leaves little room for the review area in Review Studio.
+
+### Tests and gate
+
+- **New:** `apps/api/test/shoot_details.test.js` (8), `apps/web/src/components/__tests__/SubmitConfirm.test.tsx` (24).
+- **Changed, only to press the new confirm button:** `DelayReason`, `NoLinkSteps`, `ReviewDecisionFlows`, `Workspaces`, `Phase5dPostCaption`.
+- **Gate:** typecheck 0 errors, web build clean, API 2336/2336 (147 files), web 936/936 (98 files), total 3272. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST. This entry is the only edit after the gate.

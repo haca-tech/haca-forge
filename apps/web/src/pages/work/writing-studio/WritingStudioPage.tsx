@@ -7,6 +7,7 @@ import { statusClass, statusTone } from '../../../lib/statusTone';
 import { useAuth } from '../../../context/AuthContext';
 import { getWorkspaceModeInfo } from '@mmp/shared';
 import { DriveLinkInput, driveLinkError } from '../../../components/DriveLinkInput';
+import { useSubmitConfirm } from '../../../components/SubmitConfirm';
 import { WritingStudioRibbon, type RibbonTab } from './WritingStudioRibbon';
 import { WritingStudioCanvas } from './WritingStudioCanvas';
 import { WritingStudioSidebar, type SidebarTab, type CommentItem } from './WritingStudioSidebar';
@@ -85,6 +86,7 @@ export const WritingStudioPage: React.FC = () => {
   useDialogFocus(linkFallbackDialogRef, showLinkFallbackModal, () => setShowLinkFallbackModal(false));
   const [fallbackLinkUrl, setFallbackLinkUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const { askSubmit, submitConfirm } = useSubmitConfirm();
 
   // Comments
   const [comments, setComments] = useState<CommentItem[]>([]);
@@ -325,12 +327,17 @@ export const WritingStudioPage: React.FC = () => {
   const driveLinkValid = Boolean(driveLink) && !driveLinkError(driveLink);
 
   // Submit for Approval Handler
-  const handleSubmitForApproval = async () => {
+  const handleSubmitForApproval = () => {
     if (!id || !editor || isDocumentEmpty || isReadOnly) return;
     if (driveLink && !driveLinkValid) {
       toast.error(driveLinkError(driveLink));
       return;
     }
+    askSubmit({ stageKey: workItem?.stageKey, title: workItem?.title, run: sendDocument });
+  };
+
+  const sendDocument = async () => {
+    if (!id || !editor) return;
 
     try {
       setSubmitting(true);
@@ -377,12 +384,16 @@ export const WritingStudioPage: React.FC = () => {
   };
 
   // Fallback Link Submission (Task 6)
-  const handleFallbackLinkSubmit = async () => {
+  const handleFallbackLinkSubmit = () => {
     if (!id || !driveLink) return;
     if (!driveLinkValid) {
       toast.error(driveLinkError(driveLink));
       return;
     }
+    askSubmit({ stageKey: workItem?.stageKey, title: workItem?.title, run: sendDriveLink });
+  };
+
+  const sendDriveLink = async () => {
 
     try {
       setSubmitting(true);
@@ -871,6 +882,8 @@ export const WritingStudioPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      {submitConfirm}
     </div>
   );
 };

@@ -36,6 +36,7 @@ describe('Submit dialog: delay reason', () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/work/w1/delay-context'));
     expect(screen.queryByTestId('delay-reason-section')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Edit done – Submit' }));
+    fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(sent('/submit-link')).toEqual({ links: [] });
   });
@@ -61,6 +62,7 @@ describe('Submit dialog: delay reason', () => {
 
     fireEvent.change(within(section).getByLabelText(/What happened/), { target: { value: '  The laptop crashed twice  ' } });
     fireEvent.click(submit);
+    fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(sent('/submit-link')).toEqual({ links: [], delayReason: { category: 'Technical issue', note: 'The laptop crashed twice' } });
   });
@@ -102,6 +104,7 @@ describe('Submit dialog: delay reason', () => {
     fireEvent.change(within(section).getByLabelText('Reason'), { target: { value: 'Leave / personal' } });
     fireEvent.change(within(section).getByLabelText(/What happened/), { target: { value: 'I was on leave on Monday' } });
     fireEvent.click(screen.getByRole('button', { name: 'Mark as posted' }));
+    fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(sent('/transition')).toEqual({ toStatus: 'Published', publishedUrl: 'https://www.instagram.com/reel/abc/', delayReason: { category: 'Leave / personal', note: 'I was on leave on Monday' } });
   });
@@ -115,6 +118,7 @@ describe('Submit dialog: delay reason', () => {
     await waitFor(() => expect(apiFetch).toHaveBeenCalledWith('/api/work/w1/delay-context'));
     fireEvent.change(screen.getByLabelText('Link'), { target: { value: DRIVE } });
     fireEvent.click(screen.getByRole('button', { name: 'Submit for approval' }));
+    fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     expect(await screen.findByTestId('delay-late-line')).toHaveTextContent('1 day after the deadline');
   });
 });

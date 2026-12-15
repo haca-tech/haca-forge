@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
 } from 'lucide-react';
+import { ShootDetailsNote } from '../../../components/ShootDetails';
 
 export interface StageOutput {
   id: string;
@@ -23,6 +24,9 @@ export interface StageOutput {
   contentUrl?: string;
   textContent?: string;
   metadata?: Record<string, any>;
+  /** Shoot only: recorded with the approved version. */
+  okShotCodes?: string;
+  shootDoneAt?: string | null;
 }
 
 interface EarlierOutputsViewerProps {
@@ -129,6 +133,8 @@ export const EarlierOutputsViewer: React.FC<EarlierOutputsViewerProps> = ({
                   </button>
                 </div>
               )}
+
+              <ShootDetailsNote okShotCodes={out.okShotCodes} shootDoneAt={out.shootDoneAt} className="mt-2.5" />
 
               {/* File / Link previews */}
               <div className="mt-3 flex flex-wrap items-center gap-2 pt-2 border-t border-ui-line">

@@ -14,6 +14,7 @@ import {
 import { ResumableUploadTask } from '../../../lib/uploadManager';
 import { AssetLinks, AssetItem } from '../../../components/AssetLinks';
 import { DriveLinkInput, driveLinkError } from '../../../components/DriveLinkInput';
+import { useSubmitConfirm } from '../../../components/SubmitConfirm';
 import { LIVE_URL_ERROR, isLivePostUrl, livePostUrlError } from '@mmp/shared';
 
 interface PostWorkspaceProps {
@@ -46,6 +47,7 @@ export const PostWorkspace: React.FC<PostWorkspaceProps> = ({
   isPosting = false,
 }) => {
   const isPending = isSubmitting || isPosting;
+  const { askSubmit, submitConfirm } = useSubmitConfirm();
   // A Post step is marked posted with its live link only.
   const isPosted = workItem.status === 'Published';
 
@@ -110,7 +112,7 @@ export const PostWorkspace: React.FC<PostWorkspaceProps> = ({
 
   const allChecked = Object.values(checklist).every(Boolean);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!publishedUrl.trim()) {
       setErrorMsg('Please enter the live published social post URL / reference link.');
@@ -123,12 +125,13 @@ export const PostWorkspace: React.FC<PostWorkspaceProps> = ({
     }
 
     setErrorMsg(null);
-    await onMarkAsPosted({
+    const post = {
       publishedUrl: publishedUrl.trim(),
       publishedAt: new Date(publishedAt).toISOString(),
       deliverableUrl: uploadedFileUrl.trim() || undefined,
       notes: postNotes.trim() || undefined,
-    });
+    };
+    askSubmit({ stageKey: 'Post', title: workItem.title, run: () => onMarkAsPosted(post) });
   };
 
   return (
@@ -432,6 +435,7 @@ export const PostWorkspace: React.FC<PostWorkspaceProps> = ({
           </div>
         </form>
       </div>
+      {submitConfirm}
     </div>
   );
 };

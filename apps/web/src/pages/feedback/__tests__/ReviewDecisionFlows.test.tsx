@@ -166,10 +166,11 @@ describe('My Work submit button', () => {
   };
 
   const DRIVE = 'https://drive.google.com/file/d/cut/view';
-  const fillAndSend = async (value: string) => {
+  const fillAndSend = async (value: string, confirm = true) => {
     const dialog = await screen.findByTestId('step-submit-dialog');
     fireEvent.change(within(dialog).getAllByRole('textbox')[0], { target: { value } });
     fireEvent.submit(dialog.querySelector('form')!);
+    if (confirm) fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     return dialog;
   };
 
@@ -222,13 +223,14 @@ describe('My Work submit button', () => {
   it('an invalid link is refused in the dialog and nothing is sent', async () => {
     show('Edit');
     fireEvent.click(await screen.findByRole('button', { name: 'Edit done – Submit' }));
-    const dialog = await fillAndSend('http://example.test/cut');
+    const dialog = await fillAndSend('http://example.test/cut', false);
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('valid https link');
     expect(within(dialog).getByText(/shared with HACA reviewers/)).toBeInTheDocument();
     expect(posts('/submit-link')).toHaveLength(0);
     fireEvent.change(within(dialog).getAllByRole('textbox')[0], { target: { value: DRIVE } });
     fireEvent.change(within(dialog).getByLabelText(/Note to the reviewer/), { target: { value: 'First cut' } });
     fireEvent.submit(dialog.querySelector('form')!);
+    fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     await waitFor(() => expect(posts('/submit-link')).toHaveLength(1));
     expect(JSON.parse(posts('/submit-link')[0][1].body)).toEqual({ links: [DRIVE], note: 'First cut' });
   });
@@ -242,6 +244,7 @@ describe('My Work submit button', () => {
     fireEvent.change(boxes[0], { target: { value: 'https://drive.google.com/file/d/slide-1/view' } });
     fireEvent.change(boxes[1], { target: { value: 'https://drive.google.com/file/d/slide-2/view' } });
     fireEvent.submit(dialog.querySelector('form')!);
+    fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     await waitFor(() => expect(posts('/submit-link')).toHaveLength(1));
     expect(JSON.parse(posts('/submit-link')[0][1].body).links).toEqual(['https://drive.google.com/file/d/slide-1/view', 'https://drive.google.com/file/d/slide-2/view']);
   });
@@ -267,6 +270,7 @@ describe('My Work submit button', () => {
     expect(posts('/transition')).toHaveLength(0);
     fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'https://www.instagram.com/reel/abc/' } });
     fireEvent.submit(dialog.querySelector('form')!);
+    fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     await waitFor(() => expect(posts('/transition')).toHaveLength(1));
     expect(JSON.parse(posts('/transition')[0][1].body)).toEqual({ toStatus: 'Published', publishedUrl: 'https://www.instagram.com/reel/abc/' });
   });
@@ -338,6 +342,7 @@ describe('Work Detail', () => {
     expect(screen.queryByRole('button', { name: /Workspace|Writing Studio/ })).not.toBeInTheDocument();
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Link (optional)' }), { target: { value: 'https://drive.google.com/drive/folders/footage' } });
     fireEvent.submit(dialog.querySelector('form')!);
+    fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     await waitFor(() => expect(posts('/submit-link')).toHaveLength(1));
     expect(posts('/transition')).toHaveLength(0);
   });

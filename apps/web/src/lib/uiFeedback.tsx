@@ -122,7 +122,7 @@ export function resetUiFeedback() {
  * Esc and Tab are handled here in the capture phase and stopped, so the modal underneath
  * neither closes on the same Esc nor pulls focus back with its own Tab trap.
  */
-function useTopLayerKeys(ref: React.RefObject<HTMLElement | null>, onCancel: () => void) {
+export function useTopLayerKeys(ref: React.RefObject<HTMLElement | null>, onCancel: () => void) {
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
   useEffect(() => {

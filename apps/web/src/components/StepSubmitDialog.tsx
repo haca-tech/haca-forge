@@ -10,12 +10,15 @@ import {
   isWebLink,
   embedPreviewText,
   livePostUrlError,
+  stepHasShootDetails,
   stepAllowsManyLinks,
   stepRequiresLink,
 } from '@mmp/shared';
 import { submitButtonLabel } from '../lib/stepLinks';
 import { apiFetch } from '../lib/api';
 import { useDialogFocus } from '../lib/useDialogFocus';
+import { ShootDetailsFields, useShootDetails } from './ShootDetails';
+import { useSubmitConfirm } from './SubmitConfirm';
 
 /** GET /api/work/:id/delay-context: is a submission now late (IST days), and why it may be. */
 export interface DelayContext {
@@ -35,6 +38,8 @@ export interface StepSubmitTarget {
   title?: string;
   stageKey?: string | null;
   publishedUrl?: string;
+  status?: string;
+  startedAt?: string | null;
 }
 
 interface StepSubmitDialogProps {
@@ -52,12 +57,18 @@ interface StepSubmitDialogProps {
  * - Shoot, Edit: one https link, optional ("Shoot done – Submit": the approver verifies in person).
  * - Design: optional, one or more https links (one per slide or file).
  * - Post: the live post link only, then the step is marked posted.
+ * Shoot also asks for the OK shot codes and the shoot done time. Nothing is sent until the
+ * submit confirmation is accepted.
  */
 export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubmit = false, onClose, onDone }) => {
   const isPost = step.stageKey === 'Post';
   const many = stepAllowsManyLinks(step.stageKey);
   // Shoot, Edit, Design: the link is optional (verified in person by the approver).
   const optional = !isPost && !stepRequiresLink(step.stageKey);
+  // Shoot details: once the step has been started (the dialog opens only then).
+  const hasShootDetails = stepHasShootDetails(step.stageKey) && step.status !== 'Not Started';
+  const shoot = useShootDetails(step.startedAt, hasShootDetails ? step._id : null);
+  const { askSubmit, submitConfirm } = useSubmitConfirm();
   const [links, setLinks] = useState<string[]>([isPost ? step.publishedUrl || '' : '']);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -114,11 +125,22 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
 
   const setLink = (i: number, value: string) => setLinks((prev) => prev.map((l, idx) => (idx === i ? value : l)));
 
-  const submit = async (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent) => {
     e.preventDefault();
     setShowErrors(true);
     setError(null);
-    if (invalid || delayError) return;
+    if (invalid || delayError || (hasShootDetails && shoot.invalid)) return;
+    askSubmit({
+      stageKey: step.stageKey,
+      title: step.title,
+      linkMissing: filled.length === 0,
+      codesMissing: hasShootDetails && shoot.codesMissing,
+      onAddLink: () => document.getElementById('step-submit-link-0')?.focus(),
+      run: send,
+    });
+  };
+
+  const send = async () => {
     setBusy(true);
     const delayReason = isLate ? { category: delayCategory, note: delayNote.trim() } : undefined;
     try {
@@ -130,8 +152,9 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
       } else {
         await apiFetch(`/api/work/${step._id}/submit-link`, {
           method: 'POST',
-          body: JSON.stringify({ links: filled, note: note.trim() || undefined, delayReason }),
+          body: JSON.stringify({ links: filled, note: note.trim() || undefined, delayReason, ...(hasShootDetails ? shoot.payload() : {}) }),
         });
+        if (hasShootDetails) shoot.clearDraft();
       }
       await onDone();
     } catch (err: any) {
@@ -237,6 +260,8 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
             </p>
           </div>
 
+          {hasShootDetails && <ShootDetailsFields details={shoot} idPrefix="step-submit-shoot" />}
+
           {!isPost && (
             <div>
               <label htmlFor="step-submit-note" className="block text-[13px] font-medium text-ui-muted mb-1.5">
@@ -331,6 +356,7 @@ export const StepSubmitDialog: React.FC<StepSubmitDialogProps> = ({ step, resubm
           </div>
         </form>
       </div>
+      {submitConfirm}
     </div>
   );
 };

@@ -19,6 +19,8 @@ import { ClipCard } from './ClipCard';
 import { VideoPlayer } from './VideoPlayer';
 import { MediaThread } from './MediaThread';
 import { DriveLinkInput, driveLinkError } from '../../../components/DriveLinkInput';
+import { useSubmitConfirm } from '../../../components/SubmitConfirm';
+import { ShootDetailsFields, useShootDetails } from '../../../components/ShootDetails';
 import { toast } from '../../../lib/uiFeedback';
 
 import { DataLoader } from '../../../components/DataLoader';
@@ -28,6 +30,7 @@ interface ShootWorkspaceProps {
     title: string;
     stageKey?: string;
     status?: string;
+    startedAt?: string | null;
     targetDate?: string;
     description?: string;
     revisions?: number;
@@ -43,7 +46,8 @@ interface ShootWorkspaceProps {
   scriptContent?: string;
   shotList?: Array<{ sceneNumber?: number; visual: string; audio?: string; shotRef?: string }>;
   shootDate?: string;
-  onSubmit?: (data?: any) => Promise<void>;
+  /** Resolves to false when the submission failed and the error was already shown. */
+  onSubmit?: (data?: any) => Promise<void | false>;
   isSubmitting?: boolean;
 }
 
@@ -89,6 +93,10 @@ export const ShootWorkspace: React.FC<ShootWorkspaceProps> = ({
   // Submission state
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitSuccess, setSubmitSuccess] = useState<boolean>(false);
+  const { askSubmit, submitConfirm } = useSubmitConfirm();
+  // OK shot codes and shoot done time: once the step (or its rework) has been started.
+  const isStarted = workItem.status === 'In Progress';
+  const shoot = useShootDetails(workItem.startedAt, stageItemId);
 
   // Fetch clips and shot coverage from backend
   const [driveClipUrl, setDriveClipUrl] = useState('');
@@ -151,19 +159,27 @@ export const ShootWorkspace: React.FC<ShootWorkspaceProps> = ({
   const isSubmitValid = !submitDisabledReason && !isSubmitting && !propIsSubmitting;
 
   // Handle Submit for Approval
-  const handleSubmitForApproval = async () => {
-    if (!isSubmitValid) return;
+  const handleSubmitForApproval = () => {
+    if (!isSubmitValid || (isStarted && shoot.invalid)) return;
+    askSubmit({ stageKey: 'Shoot', title: workItem.title, codesMissing: isStarted && shoot.codesMissing, run: sendClips });
+  };
+
+  const sendClips = async () => {
+    const details = isStarted ? shoot.payload() : {};
     try {
       setIsSubmitting(true);
       setErrorBanner(null);
       if (onSubmit) {
-        await onSubmit({
+        const sent = await onSubmit({
           videoUrls: clips.map((c) => c.url),
           notes: 'Clips submitted for review',
+          ...details,
         });
+        if (sent === false) return;
       } else {
-        await apiFetch(`/api/work/${stageItemId}/submit-clips`, { method: 'POST' });
+        await apiFetch(`/api/work/${stageItemId}/submit-clips`, { method: 'POST', body: JSON.stringify(details) });
       }
+      shoot.clearDraft();
       setSubmitSuccess(true);
       await fetchClips();
     } catch (err: any) {
@@ -316,6 +332,8 @@ export const ShootWorkspace: React.FC<ShootWorkspaceProps> = ({
         </div>
       )}
 
+      {submitConfirm}
+
       {/* Main Workspace Body */}
       <div className="flex-1 flex flex-col md:flex-row overflow-hidden">
         {/* Left Column: Upload Manager + Clip Cards Grid + Persistent Submit Bar */}
@@ -398,6 +416,12 @@ export const ShootWorkspace: React.FC<ShootWorkspaceProps> = ({
               </div>
             )}
           </section>
+
+          {isStarted && (
+            <section className="p-4 rounded-2xl bg-white/60 border border-ui-line">
+              <ShootDetailsFields details={shoot} idPrefix="shoot-workspace" />
+            </section>
+          )}
 
           {/* Persistent Submit Bar at Bottom of Left Panel */}
           <div className="mt-auto pt-4 border-t border-ui-line flex flex-wrap items-center justify-between gap-3 bg-ui-canvas sticky bottom-0 py-3 z-10">

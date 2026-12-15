@@ -32,6 +32,7 @@ export const MediaWorkspacePage: React.FC = () => {
   const [finalAssets, setFinalAssets] = useState<AssetItem[]>([]);
   const [approvedCopy, setApprovedCopy] = useState<any>({});
   const [rawFootageClips, setRawFootageClips] = useState<any[]>([]);
+  const [shootDetails, setShootDetails] = useState<{ okShotCodes?: string; shootDoneAt?: string | null } | undefined>();
   const [revisionComments, setRevisionComments] = useState<any[]>([]);
   const [pastVersions, setPastVersions] = useState<any[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -225,12 +226,14 @@ export const MediaWorkspacePage: React.FC = () => {
         }
       }
 
-      setEarlierOutputs(outputsList);
       setRawFootageClips(footageClips);
 
       // Phase 5 handoff: the latest approved outputs of the finished steps before this one.
       const handoff: any[] = Array.isArray(item.handoff) ? item.handoff : [];
       const shootEntry = handoff.find((e) => e.stageKey === 'Shoot');
+      const details = shootEntry && { okShotCodes: shootEntry.okShotCodes, shootDoneAt: shootEntry.shootDoneAt };
+      setShootDetails(details);
+      setEarlierOutputs(outputsList.map((o) => (o.stageKey === 'Shoot' ? { ...o, ...details } : o)));
       if (shootEntry) {
         setRawFootageClips(
           (shootEntry.clips || []).map((c: any) => ({ id: c._id, name: c.title, url: c.url, kind: c.kind }))
@@ -266,15 +269,17 @@ export const MediaWorkspacePage: React.FC = () => {
     return getWorkspaceModeInfo(user, workItem, contentPiece);
   }, [workItem, user, contentPiece]);
 
-  // Submission handler for Shoot, Edit, Design
+  // Submission handler for Shoot, Edit, Design. False when it failed (the error is already shown).
   const handleSubmission = async (data: {
     fileUrl?: string;
     videoUrls?: string[];
     contentUrl?: string;
     notes?: string;
     metadata?: Record<string, any>;
-  }) => {
-    if (!workItem) return;
+    okShotCodes?: string;
+    shootDoneAt?: string;
+  }): Promise<any> => {
+    if (!workItem) return false;
     try {
       setIsSubmitting(true);
       const pieceId = workItem.contentPieceId?._id || workItem.contentPieceId?.id || workItem.contentPieceId;
@@ -287,6 +292,8 @@ export const MediaWorkspacePage: React.FC = () => {
           fileUrl: data.fileUrl || (data.videoUrls && data.videoUrls[0]),
           contentUrl: data.contentUrl,
           notes: data.notes,
+          okShotCodes: data.okShotCodes,
+          shootDoneAt: data.shootDoneAt,
           metadata: {
             ...data.metadata,
             videoUrls: data.videoUrls,
@@ -299,6 +306,7 @@ export const MediaWorkspacePage: React.FC = () => {
       navigate(`/work/${workItem._id || workItem.id}`);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to submit deliverable');
+      return false;
     } finally {
       setIsSubmitting(false);
     }
@@ -450,6 +458,7 @@ export const MediaWorkspacePage: React.FC = () => {
               }}
               scriptContent={scriptContent}
               rawFootage={rawFootageClips}
+              shootDetails={shootDetails}
               revisionComments={revisionComments}
               versions={pastVersions}
               activeVideoUrl={activeVideoUrl}
@@ -551,6 +560,7 @@ export const MediaWorkspacePage: React.FC = () => {
                 title: workItem.title,
                 stageKey: workItem.stageKey,
                 status: workItem.status,
+                startedAt: workItem.startedAt,
                 targetDate: workItem.deadline,
                 description: workItem.description,
                 revisions: workItem.revisions,
@@ -579,6 +589,7 @@ export const MediaWorkspacePage: React.FC = () => {
             }}
             scriptContent={scriptContent}
             rawFootage={rawFootageClips}
+            shootDetails={shootDetails}
             revisionComments={revisionComments}
             versions={pastVersions}
             activeVideoUrl={activeVideoUrl}

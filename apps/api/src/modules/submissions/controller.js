@@ -228,6 +228,8 @@ export async function createOrSubmitHandler(req, res, next) {
       kind,
       files: explicitFiles,
       linkUrl: explicitLinkUrl,
+      okShotCodes,
+      shootDoneAt,
     } = req.body;
 
     if (!workItemId) {
@@ -263,6 +265,8 @@ export async function createOrSubmitHandler(req, res, next) {
         files,
         linkUrl,
         notes,
+        okShotCodes,
+        shootDoneAt,
         autoStart: true,
         metadata: {
           ...metadata,

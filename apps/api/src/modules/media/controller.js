@@ -1,3 +1,4 @@
+import { clipsSubmitSchema } from '@mmp/shared';
 import * as mediaService from './service.js';
 
 export async function createClipHandler(req, res, next) {
@@ -115,7 +116,8 @@ export async function reviewClipHandler(req, res, next) {
 export async function submitClipsHandler(req, res, next) {
   try {
     const { stageItemId } = req.params;
-    const result = await mediaService.submitClipsForApproval(stageItemId, req.user, { delayReason: req.body?.delayReason });
+    const body = clipsSubmitSchema.parse(req.body ?? {});
+    const result = await mediaService.submitClipsForApproval(stageItemId, req.user, body);
     res.status(200).json(result);
   } catch (err) {
     next(err);

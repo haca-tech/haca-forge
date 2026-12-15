@@ -39,6 +39,7 @@ describe('Owner submit dialog', () => {
       expect(within(dialog).getByRole('heading', { name: `${stageKey} done` })).toBeInTheDocument();
       expect(within(dialog).getByLabelText(stageKey === 'Design' ? 'Link 1 (optional)' : 'Link (optional)')).toBeInTheDocument();
       fireEvent.click(within(dialog).getByRole('button', { name: `${stageKey} done – Submit` }));
+      fireEvent.click(screen.getByTestId('submit-confirm-ok'));
       await waitFor(() => expect(onDone).toHaveBeenCalled());
       const [url, opts] = apiFetch.mock.calls.find(([u]: any[]) => String(u).endsWith('/submit-link'))!;
       expect(url).toBe('/api/work/w1/submit-link');
