@@ -7,6 +7,7 @@ import { hasTimeLabel, formatDuration, reworkTimeMs, stepReviewState, stepStatus
 import { workspacesLocked } from '../../lib/workspaceLock';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
 import { DelayReasonNote, type DelayReasonView } from '../../components/DelayReasonNote';
+import { ShootDetailsNote } from '../../components/ShootDetails';
 import { dueDayKey, dueDayText } from '../../lib/dueDay';
 import { InPersonWarning, NO_LINK_SUBMITTED_TEXT, NO_LINK_VERIFIED_TEXT, NoLinkNote, isNoLinkVersion, submitButtonLabel } from '../../lib/stepLinks';
 import { statusClass, statusTone } from '../../lib/statusTone';
@@ -189,6 +190,9 @@ interface WorkItemDetail {
     version?: number | null;
     items?: Array<{ url: string; name?: string | null; kind?: 'upload' | 'drive' | 'link' }>;
     clips?: Array<{ _id: string; title?: string; url: string; kind?: 'upload' | 'drive' | 'link' }>;
+    /** Shoot only: recorded with the approved version. */
+    okShotCodes?: string;
+    shootDoneAt?: string | null;
   }>;
   rounds?: any[];
   draftSubmission?: any;
@@ -1447,6 +1451,7 @@ export const WorkDetailPage: React.FC = () => {
                           {entry.version ? `, approved version ${entry.version}` : ''}
                         </p>
                         <AssetLinks items={links} emptyText={entry.version ? NO_LINK_VERIFIED_TEXT : 'No links on the approved version.'} testId={`earlier-links-${entry.stageKey}`} />
+                        <ShootDetailsNote okShotCodes={entry.okShotCodes} shootDoneAt={entry.shootDoneAt} />
                       </div>
                     );
                   })}

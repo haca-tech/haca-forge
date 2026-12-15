@@ -27,6 +27,8 @@ import { useSocket } from '../../../hooks/useSocket';
 import { useAuth } from '../../../context/AuthContext';
 import { ShareToChatModal } from '../../chat/ShareToChatModal';
 import { DriveLinkInput, driveLinkError } from '../../../components/DriveLinkInput';
+import { ShootDetailsNote } from '../../../components/ShootDetails';
+import { useSubmitConfirm } from '../../../components/SubmitConfirm';
 import { safeUrl } from '../../../lib/safeUrl';
 import { toast } from '../../../lib/uiFeedback';
 import { makeAccess, accessFromUser, roleAccess } from '../../../lib/access';
@@ -74,6 +76,8 @@ interface EditWorkspaceProps {
   };
   scriptContent?: string;
   rawFootage?: FootageClip[];
+  /** Recorded with the approved Shoot version. */
+  shootDetails?: { okShotCodes?: string; shootDoneAt?: string | null };
   revisionComments?: RevisionComment[];
   versions?: VersionItem[];
   activeVideoUrl?: string;
@@ -99,6 +103,7 @@ export const EditWorkspace: React.FC<EditWorkspaceProps> = ({
   workItem,
   scriptContent: propScriptContent,
   rawFootage: propRawFootage,
+  shootDetails,
   revisionComments: propRevisionComments,
   versions = [],
   activeVideoUrl: propActiveVideoUrl = '',
@@ -107,6 +112,7 @@ export const EditWorkspace: React.FC<EditWorkspaceProps> = ({
   isSubmitting = false,
   readOnly = false,
 }) => {
+  const { askSubmit, submitConfirm } = useSubmitConfirm();
   let user: any = null;
   try {
     const auth = useAuth();
@@ -425,7 +431,7 @@ export const EditWorkspace: React.FC<EditWorkspaceProps> = ({
     task.start();
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (fallbackUrl.trim() && driveLinkError(fallbackUrl)) {
       setErrorMsg(driveLinkError(fallbackUrl));
@@ -442,7 +448,7 @@ export const EditWorkspace: React.FC<EditWorkspaceProps> = ({
     }
 
     setErrorMsg(null);
-    await onSubmit({
+    const submission = {
       fileUrl: finalUrl,
       contentUrl: fallbackUrl.trim() || finalUrl,
       notes: editNotes.trim(),
@@ -454,7 +460,8 @@ export const EditWorkspace: React.FC<EditWorkspaceProps> = ({
         resolvedChecklist: checkedComments,
         warningsAcknowledged: warnings,
       },
-    });
+    };
+    askSubmit({ stageKey: 'Edit', title: workItem.title, run: () => onSubmit(submission) });
   };
 
   const currentCutVersion = activeVersionNumber || (versions[0]?.versionNumber || 1);
@@ -1448,6 +1455,7 @@ export const EditWorkspace: React.FC<EditWorkspaceProps> = ({
             <h3 className="text-sm font-bold text-ui-ink mb-2">
               Approved Footage Packages
             </h3>
+            <ShootDetailsNote okShotCodes={shootDetails?.okShotCodes} shootDoneAt={shootDetails?.shootDoneAt} />
             {rawFootage.length === 0 ? (
               <p className="text-xs text-ui-muted">No raw footage clips attached.</p>
             ) : (
@@ -1581,6 +1589,8 @@ export const EditWorkspace: React.FC<EditWorkspaceProps> = ({
           onClose={() => setShowShareModal(false)}
         />
       )}
+
+      {submitConfirm}
     </div>
   );
 };

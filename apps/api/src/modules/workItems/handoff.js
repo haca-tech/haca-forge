@@ -71,6 +71,9 @@ async function entryFor(step) {
     clips: [],
   };
   if (step.stageKey === 'Shoot') {
+    // Recorded with the approved version (SC1); older versions have neither.
+    entry.okShotCodes = output?.okShotCodes || '';
+    entry.shootDoneAt = output?.shootDoneAt || null;
     // A Shoot step hands over its approved clips, one item each.
     const clips = await MediaItem.find({ stageItemId: step._id, status: 'approved' })
       .select('title shotRef take url thumbnailUrl kind durationSeconds width height order')

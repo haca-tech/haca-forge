@@ -10,6 +10,7 @@ import { WorkItem } from '../workItems/model.js';
 import { ContentPiece } from '../calendar/contentPiece.model.js';
 import { Person } from '../people/model.js';
 import { sanitizeDocumentPayload } from './sanitizer.js';
+import { shootDetailsFor } from './shootDetails.js';
 import { logActivity } from '../activity/service.js';
 import { recordRoundSubmission } from '../workItems/rounds.js';
 import { assertCanHoldEditorLock, canSeePrivateReview, isTeamMember, requireParticipant } from '../workItems/access.js';
@@ -303,13 +304,14 @@ export async function submitForApproval(workItemId, submitData = {}, user) {
   validateNonEmptySubmission(kind, workItem.stageKey, sanitizedDoc, files, linkUrl);
 
   const fileUrl = submitData.fileUrl || (files && files[0]?.url) || linkUrl || '';
+  const shootDetails = shootDetailsFor(workItem, submitData);
   // Late (IST days): a delay reason is required before anything is saved.
   const delay = await checkDelayReason(workItem, submitData.delayReason);
 
   return saveSubmittedVersion({
     workItem,
     user,
-    fields: { kind, document: sanitizedDoc || { json: null, htmlSnapshot: '' }, files, fileUrl, linkUrl, notes },
+    fields: { kind, document: sanitizedDoc || { json: null, htmlSnapshot: '' }, files, fileUrl, linkUrl, notes, ...shootDetails },
     delay,
   });
 }
@@ -448,7 +450,7 @@ export function linkVersionFields(cleaned, note) {
  * for Design. Creates a normal version, so review, rating, revisions and handoff work as
  * for any other version. A saved workspace draft is left as it is and is not attached.
  */
-export async function submitStepLinks(workItemId, { links, note, delayReason }, user) {
+export async function submitStepLinks(workItemId, { links, note, delayReason, okShotCodes, shootDoneAt }, user) {
   const workItem = await WorkItem.findById(workItemId);
   if (!workItem) throw submitError(404, 'NOT_FOUND', 'Work item not found');
 
@@ -480,9 +482,10 @@ export async function submitStepLinks(workItemId, { links, note, delayReason }, 
   assertReworkStarted(workItem, latest);
 
   const cleaned = cleanSubmitLinks(links, workItem.stageKey);
+  const shootDetails = shootDetailsFor(workItem, { okShotCodes, shootDoneAt });
   // Late (IST days): a delay reason is required before anything is saved.
   const delay = await checkDelayReason(workItem, delayReason);
-  return saveSubmittedVersion({ workItem, user, fields: linkVersionFields(cleaned, note), delay });
+  return saveSubmittedVersion({ workItem, user, fields: { ...linkVersionFields(cleaned, note), ...shootDetails }, delay });
 }
 
 // ==========================================

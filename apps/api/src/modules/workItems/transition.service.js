@@ -502,6 +502,7 @@ export async function transitionWorkItem(id, transitionData, user, options = {})
   let createdVersion = null;
   if (needsVersion) {
     const { Submission } = await import('../submissions/model.js');
+    const { shootDetailsFor } = await import('../submissions/shootDetails.js');
     // A reopened step never reuses a version from before its last decision.
     const lastDecision = Math.max(...[workItem.decisionAt, workItem.approvedAt, workItem.changesRequestedAt].filter(Boolean).map((d) => new Date(d).getTime()), 0);
     const stillAwaiting =
@@ -518,6 +519,7 @@ export async function transitionWorkItem(id, transitionData, user, options = {})
         kind,
         linkUrl: url,
         notes: comment || '',
+        ...shootDetailsFor(workItem),
         files: url ? [{ name: 'deliverable', url }] : [],
         submittedById: userId,
         submittedAt: new Date(),

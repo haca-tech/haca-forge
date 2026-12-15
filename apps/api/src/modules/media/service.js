@@ -759,7 +759,7 @@ export async function reviewClip(clipId, { action, message }, user) {
  * 12. Submit clips for approval
  * Requires >= 1 clip, none uploading, and after revision every flagged clip must have a replacement or new clip.
  */
-export async function submitClipsForApproval(stageItemId, user, { delayReason } = {}) {
+export async function submitClipsForApproval(stageItemId, user, { delayReason, okShotCodes, shootDoneAt } = {}) {
   const workItem = await WorkItem.findById(stageItemId);
   if (!workItem) {
     const error = new Error('Stage item not found');
@@ -819,6 +819,9 @@ export async function submitClipsForApproval(stageItemId, user, { delayReason } 
     }
   }
 
+  const { shootDetailsFor } = await import('../submissions/shootDetails.js');
+  const shootDetails = shootDetailsFor(workItem, { okShotCodes, shootDoneAt });
+
   // Move uploaded and replaced clips to waiting_review
   await MediaItem.updateMany(
     { stageItemId: workItem._id, status: { $in: ['uploaded'] } },
@@ -852,6 +855,7 @@ export async function submitClipsForApproval(stageItemId, user, { delayReason } 
     files: clipFiles,
     fileUrl: clipFiles[0]?.url,
     notes: 'Footage clips submitted for review',
+    ...shootDetails,
     metadata: {
       totalClips: allClips.length,
       clipIds: allClips.map((c) => c._id),

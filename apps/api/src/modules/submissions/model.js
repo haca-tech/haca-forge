@@ -8,6 +8,7 @@ import {
   RATING_TAGS,
   COMMENT_ANCHOR_TYPES,
   REVISION_ROOT_CAUSES,
+  OK_SHOT_CODES_MAX,
 } from '@mmp/shared';
 
 // ==========================================
@@ -94,6 +95,10 @@ const submissionSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    // Shoot versions only (SC1, shootDetails.js); other steps have neither. Display only: never
+    // read by timing, lateness, work-time or report code.
+    okShotCodes: { type: String, trim: true, maxlength: OK_SHOT_CODES_MAX },
+    shootDoneAt: { type: Date },
     submittedById: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'Person',

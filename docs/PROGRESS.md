@@ -5414,3 +5414,30 @@ The Telegram bot (Phase TG1 and its follow-ups above) is no longer wanted. It wa
 - **Stored data:** `apps/api/scripts/remove-telegram-fields.js` unsets the four fields on all users and drops the two indexes. Dry run by default, `--confirm` to apply; it refuses `NODE_ENV=production` and any host that is not local. Dry run on the local `marketing_portal`: 15 users, 0 with Telegram fields, 2 indexes to drop (`telegramChatId_1`, `telegramLinkCode_1`).
 - **Checked:** the API boots with no Telegram log line and `POST /api/webhooks/telegram` answers 404. `rg -i telegram apps packages` finds only the cleanup script.
 - **Gate:** typecheck 0 errors, web build clean, API 2328/2328 (146 files), web 912/912 (97 files), total 3240. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST. Compared with `0e03883`, the only tests gone are the Telegram ones: 34 API, 7 web.
+
+## SC1: OK shot codes, shoot done time and submit confirmations (2026-12-15)
+
+### Shoot details
+
+- **What:** a Shoot submission records `okShotCodes` (optional, trimmed, up to 2000 characters) and `shootDoneAt` (defaults to the submit time) on its version, so each round keeps its own. The fields are in the submit dialog, after Start.
+- **Rules:** the time can't be in the future or before the step started (compared by the minute). The API checks both (`INVALID_SHOOT_DONE_AT`) and refuses the fields on any other step (`SHOOT_FIELDS_ONLY`).
+- **Shown read-only:** Review Studio, "From earlier steps" on Work Detail, the Edit workspace and the earlier outputs viewer. Access rules are unchanged: people not on the piece get a 404.
+- **Display only:** no deadline, lateness, work-time or report code reads `shootDoneAt`; a test lists the API files allowed to mention it.
+- **Code:** `packages/shared/src/index.ts`, `apps/api/src/modules/submissions/shootDetails.js`, `apps/web/src/components/ShootDetails.tsx`.
+
+### Submit confirmation
+
+- **What:** every step submission asks "Submit <Step> for <Topic>?" first, through one component, `apps/web/src/components/SubmitConfirm.tsx`. With no link it warns and offers Add link / Proceed without link; a Shoot with no codes is warned too (Proceed anyway). It sends once, and the buttons are disabled while sending.
+- **Unchanged:** Script and Content still need a link, and Post still needs its live link, so those steps have no "Proceed without link". A workspace with a file, clip or document attached gets no link warning.
+- **Schemas:** the `submit-link` and `submit-clips` bodies now refuse unknown fields. `POST /api/work/:id/submit` still ignores them, because older callers send `deliverableType`.
+
+### Known limits
+
+- Codes are saved on submit only; closing the dialog first loses them.
+- On a 360px phone the Shoot note leaves little room for the review area in Review Studio.
+
+### Tests and gate
+
+- **New:** `apps/api/test/shoot_details.test.js` (8), `apps/web/src/components/__tests__/SubmitConfirm.test.tsx` (24).
+- **Changed, only to press the new confirm button:** `DelayReason`, `NoLinkSteps`, `ReviewDecisionFlows`, `Workspaces`, `Phase5dPostCaption`.
+- **Gate:** typecheck 0 errors, web build clean, API 2336/2336 (147 files), web 936/936 (98 files), total 3272. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST. This entry is the only edit after the gate.

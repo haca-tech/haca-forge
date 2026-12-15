@@ -925,13 +925,55 @@ export function stepRequiresLink(stageKey: string | null | undefined): boolean {
 }
 
 // Whether the step needs a link is checked by the API (cleanSubmitLinks), which knows the step.
+// ── Shoot details (SC1) ──────────────────────────────────────────────────────
+// Recorded with each Shoot version: the good takes' codes or camera file names, and when the
+// shoot was done. Display only: no deadline, lateness, work-time or report rule reads them.
+export const OK_SHOT_CODES_MAX = 2000;
+export const OK_SHOT_CODES_ERROR = `Keep the OK shot codes under ${OK_SHOT_CODES_MAX} characters.`;
+
+const shootDetailFields = {
+  okShotCodes: z.string().trim().max(OK_SHOT_CODES_MAX, OK_SHOT_CODES_ERROR).optional(),
+  // Omitted: the API records the moment of the submission.
+  shootDoneAt: z.string().datetime({ offset: true, message: "Enter a valid shoot done time." }).optional(),
+};
+
+/** Whether a version of this step carries the Shoot details. */
+export function stepHasShootDetails(stageKey: string | null | undefined): boolean {
+  return stageKey === "Shoot";
+}
+
+/**
+ * What is wrong with a shoot done time, or null: not in the future, not before the step started.
+ * The start is compared by the minute, because the date-time input has no seconds.
+ */
+export function shootDoneAtError(
+  doneAt: string | Date,
+  startedAt: string | Date | null | undefined,
+  now: Date = new Date()
+): string | null {
+  const done = new Date(doneAt).getTime();
+  if (isNaN(done)) return "Enter a valid shoot done time.";
+  if (done > now.getTime()) return "The shoot done time can't be in the future.";
+  const started = startedAt ? new Date(startedAt).getTime() : NaN;
+  if (!isNaN(started) && done < Math.floor(started / 60000) * 60000) {
+    return "The shoot done time can't be before this step was started.";
+  }
+  return null;
+}
+
 export const stepLinkSubmitSchema = z.object({
   links: z.array(z.string().trim().min(1, "Enter a link")).max(MAX_SUBMIT_LINKS).optional().default([]),
   note: z.string().trim().max(5000).optional(),
   // Checked by the API only when the submission is late (delayReasonSchema); ignored otherwise.
   delayReason: z.any().optional(),
-});
+  ...shootDetailFields,
+}).strict();
 export type StepLinkSubmitInput = z.infer<typeof stepLinkSubmitSchema>;
+
+/** The Shoot details on their own, for submit routes without a body schema. */
+export const shootDetailsSchema = z.object(shootDetailFields).strict();
+/** POST /api/work/:id/submit-clips: the clips themselves are already saved. */
+export const clipsSubmitSchema = z.object({ delayReason: z.any().optional(), ...shootDetailFields }).strict();
 
 export const LIVE_URL_ERROR = "Enter the live post link, starting with https://";
 /** A site homepage is not a post (Published page). */
@@ -2697,6 +2739,7 @@ export const submissionSubmitSchema = z.object({
   notes: z.string().max(5000).optional(),
   // Checked by the API only when the submission is late (delayReasonSchema); ignored otherwise.
   delayReason: z.any().optional(),
+  ...shootDetailFields,
 });
 export type SubmissionSubmitInput = z.infer<typeof submissionSubmitSchema>;
 

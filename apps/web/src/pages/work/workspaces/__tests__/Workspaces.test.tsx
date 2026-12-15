@@ -284,6 +284,7 @@ describe('Media Workspaces WS3 Component Tests', () => {
       // Mark as posted should now be enabled
       expect(markPostedBtn).not.toBeDisabled();
       fireEvent.click(markPostedBtn);
+      fireEvent.click(screen.getByTestId('submit-confirm-ok'));
 
       expect(onMarkAsPosted).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -336,6 +337,7 @@ describe('Media Workspaces WS3 Component Tests', () => {
       const markPostedBtn = screen.getByRole('button', { name: /mark as posted/i });
       expect(markPostedBtn).not.toBeDisabled();
       fireEvent.click(markPostedBtn);
+      fireEvent.click(screen.getByTestId('submit-confirm-ok'));
 
       expect(onMarkAsPosted).toHaveBeenCalledWith(
         expect.objectContaining({

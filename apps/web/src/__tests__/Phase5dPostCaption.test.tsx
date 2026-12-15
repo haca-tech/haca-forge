@@ -34,6 +34,7 @@ describe('Post workspace: the live link only', () => {
     fireEvent.change(screen.getByPlaceholderText(/instagram\.com\/p/i), { target: { value: 'https://instagram.com/p/x' } });
     expect(button).not.toBeDisabled();
     fireEvent.click(button);
+    fireEvent.click(screen.getByTestId('submit-confirm-ok'));
     expect(onMarkAsPosted).toHaveBeenCalledTimes(1);
     const sent = onMarkAsPosted.mock.calls[0][0];
     expect(sent.publishedUrl).toBe('https://instagram.com/p/x');

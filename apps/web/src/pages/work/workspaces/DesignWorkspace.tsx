@@ -24,6 +24,7 @@ import { ResumableUploadTask } from '../../../lib/uploadManager';
 import type { RevisionComment } from './EditWorkspace';
 import { isDriveLink, isExternalLink } from '@mmp/shared';
 import { DriveLinkInput, driveLinkError } from '../../../components/DriveLinkInput';
+import { useSubmitConfirm } from '../../../components/SubmitConfirm';
 import { roleAccess, useAccess } from '../../../lib/access';
 
 interface SlideItem {
@@ -102,6 +103,7 @@ export const DesignWorkspace: React.FC<DesignWorkspaceProps> = ({
   const [warnings, setWarnings] = useState<string[]>([]);
   const [designNotes, setDesignNotes] = useState('');
   const [fallbackUrl, setFallbackUrl] = useState('');
+  const { askSubmit, submitConfirm } = useSubmitConfirm();
   const [showLinkFallback, setShowLinkFallback] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -206,7 +208,7 @@ export const DesignWorkspace: React.FC<DesignWorkspaceProps> = ({
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (slides.length === 0) {
       setErrorMsg('Please upload the design files or add them as Google Drive links.');
@@ -217,7 +219,7 @@ export const DesignWorkspace: React.FC<DesignWorkspaceProps> = ({
     const mainFileUrl = slides[0].url;
     const allUrls = slides.map((s) => s.url);
 
-    await onSubmit({
+    const submission = {
       fileUrl: mainFileUrl,
       notes: designNotes.trim(),
       metadata: {
@@ -226,7 +228,8 @@ export const DesignWorkspace: React.FC<DesignWorkspaceProps> = ({
         slideCount: allUrls.length,
         warningsAcknowledged: warnings,
       },
-    });
+    };
+    askSubmit({ stageKey: 'Design', title: workItem.title, run: () => onSubmit(submission) });
   };
 
   const activeSlide = slides[activeSlideIndex];
@@ -732,6 +735,8 @@ export const DesignWorkspace: React.FC<DesignWorkspaceProps> = ({
           onClose={() => setShowShareModal(false)}
         />
       )}
+
+      {submitConfirm}
     </div>
   );
 };
