@@ -37,6 +37,7 @@ Failures are logged with the error message and code, never the SMTP password, an
 | `FRONTEND_URL` | Used for the links in emails and the app URL in the footer. |
 
 **Startup checks:**
+- With `resend` or `smtp`, `EMAIL_FROM` must be `Name <address@domain>` or `address@domain`; otherwise the API exits with a message. In a host dashboard (Render), enter it without quotes around the whole value. The console driver skips this check.
 - With `EMAIL_DRIVER=resend`, `RESEND_API_KEY` and `EMAIL_FROM` are required. Startup validates driver connectivity via Resend API and logs "Resend connection verified".
 - With `EMAIL_DRIVER=smtp` and any `SMTP_*` setting or `EMAIL_FROM` missing, the API exits and lists the missing names (never values). Once started, it checks the SMTP connection and logs "SMTP connection verified" or "SMTP connection check failed".
 

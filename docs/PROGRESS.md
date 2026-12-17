@@ -5449,3 +5449,18 @@ The Telegram bot (Phase TG1 and its follow-ups above) is no longer wanted. It wa
 - **New:** `apps/api/test/shoot_details.test.js` (8), `apps/web/src/components/__tests__/SubmitConfirm.test.tsx` (24).
 - **Changed, only to press the new confirm button:** `DelayReason`, `NoLinkSteps`, `ReviewDecisionFlows`, `Workspaces`, `Phase5dPostCaption`.
 - **Gate:** typecheck 0 errors, web build clean, API 2336/2336 (147 files), web 936/936 (98 files), total 3272. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST. This entry is the only edit after the gate.
+
+## Email: sender check and Resend error log (2026-12-17)
+
+- **`EMAIL_FROM` is checked at startup:** with `EMAIL_DRIVER=resend` or `smtp` it must be `Name <address@domain>` or `address@domain`, otherwise the API exits with a message that does not print the value. The console driver skips the check.
+- **Resend errors are logged:** status code, name and message only, with the API key and any email address masked in the message. The thrown error uses the same masked message.
+- **`apps/api/.env.example`:** placeholders only, with the sender `no-reply@space.harisandcoacademy.com`.
+- **Before a deploy:** check `EMAIL_FROM` in the host dashboard, for the API and the worker. A malformed value, or quotes around the whole value, now stops the start.
+- **Tests:** 11 more in `apps/api/test/email_smtp.test.js` (61 in all).
+- **Gate:** typecheck 0 errors, web build clean, API 2346/2347, web 944/944, total 3290/3291. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST. This entry is the only edit after the gate.
+- **The one failure:** the delete test in `storage_access.test.js` timed out in the gate run, probably because the computer slept (it recorded 1 h 48 min). Rerun on its own, unchanged, the file passed 6/6. The full API suite was not run again.
+
+### Known limits
+
+- The Bunny trial expired, pending plan upgrade. Real Bunny storage cannot be checked until then. The automated tests use a local mock Bunny server, so they do not depend on the plan.
+- No real email has been sent from the new sender yet.
