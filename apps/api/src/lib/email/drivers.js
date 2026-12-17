@@ -48,11 +48,18 @@ export function createSmtpDriver({ host, port, secure, user, pass }, { createTra
   };
 }
 
+/** A Resend error message without the API key or any email address, so it is safe to log. */
+function safeResendMessage(message, apiKey) {
+  let text = String(message || 'Resend failed to send email');
+  if (apiKey) text = text.replaceAll(apiKey, '[key]');
+  return text.replace(/\bre_[A-Za-z0-9_]{8,}/g, '[key]').replace(/[^\s<>"'`,;:()[\]]+@[^\s<>"'`,;:()[\]]+/g, '[email]');
+}
+
 /**
  * "resend": Resend API email driver using the official Resend SDK.
  * `client` is injectable so tests can pass a mock client and avoid network calls.
  */
-export function createResendDriver({ apiKey, from: defaultFrom }, { client = null } = {}) {
+export function createResendDriver({ apiKey, from: defaultFrom }, { client = null, logger = null } = {}) {
   const resend = client || (apiKey ? new Resend(apiKey) : null);
   return {
     name: 'resend',
@@ -67,7 +74,10 @@ export function createResendDriver({ apiKey, from: defaultFrom }, { client = nul
         text,
       });
       if (error) {
-        throw new Error(error.message || 'Resend failed to send email');
+        const message = safeResendMessage(error.message, apiKey);
+        // Only these three fields: never the key, the recipients or the body.
+        logger?.warn({ statusCode: error.statusCode, name: error.name, message }, 'Resend refused an email');
+        throw new Error(message);
       }
       return { messageId: data?.id };
     },

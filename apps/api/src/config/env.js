@@ -64,6 +64,10 @@ export const SMTP_SETTINGS = ['SMTP_HOST', 'SMTP_PORT', 'SMTP_SECURE', 'SMTP_USE
 /** With EMAIL_DRIVER=resend every one of these is required. Names only; values are never printed. */
 export const RESEND_SETTINGS = ['RESEND_API_KEY', 'EMAIL_FROM'];
 
+const EMAIL_ADDRESS = String.raw`[^\s<>@",;]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+`;
+/** "addr@domain", or "Name <addr@domain>" where the name may be in double quotes. */
+const EMAIL_FROM_FORMAT = new RegExp(String.raw`^(?:${EMAIL_ADDRESS}|(?:"[^"<>\r\n]+"|[^"<>\r\n]+)\s*<${EMAIL_ADDRESS}>)$`);
+
 /**
  * Email and phone-OTP configuration problems, as readable lines (never values). Empty when fine.
  * Takes the raw environment so a missing SMTP_PORT is caught even though it is optional in the schema.
@@ -80,6 +84,11 @@ export function emailSettingsProblems(values) {
     for (const name of RESEND_SETTINGS) {
       if (!String(values[name] ?? '').trim()) problems.push(`${name} is missing or empty`);
     }
+  }
+  // The console driver sends nothing, so only a real driver needs a valid sender.
+  const from = String(values.EMAIL_FROM ?? '').trim();
+  if ((driver === 'smtp' || driver === 'resend') && from && !EMAIL_FROM_FORMAT.test(from)) {
+    problems.push('EMAIL_FROM is not a valid sender; use Name <address@domain> or address@domain (check the closing ">", and no quotes around the whole value)');
   }
   if ((values.PHONE_OTP_CHANNEL || 'email') === 'sms') {
     problems.push('PHONE_OTP_CHANNEL=sms has no SMS provider yet; use email');

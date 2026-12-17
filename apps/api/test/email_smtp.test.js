@@ -7,6 +7,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } 
 import request from 'supertest';
 import express from 'express';
 import jwt from 'jsonwebtoken';
+import pino from 'pino';
 import fs from 'fs';
 import path from 'path';
 import { spawnSync } from 'child_process';
@@ -166,6 +167,37 @@ describe('Drivers', () => {
 
     await expect(resendDriver.send({ to: 'x@y.com', subject: 's', html: 'h', text: 't' })).rejects.toThrow('Domain not verified');
   });
+
+  it('a Resend error is logged as statusCode, name and message, never the key, recipients or body', async () => {
+    const apiKey = 're_test_key_123456789';
+    const lines = [];
+    const logger = pino({ level: 'trace' }, { write: (line) => lines.push(line) });
+    const send = vi.fn(async () => ({
+      data: null,
+      error: { statusCode: 403, name: 'validation_error', message: `Key ${apiKey} may not send to member@example.com` },
+    }));
+    const resendDriver = createResendDriver({ apiKey, from: 'HACA Forge <onboarding@resend.dev>' }, { client: { emails: { send } }, logger });
+
+    const failure = await resendDriver
+      .send({ to: ['member@example.com', 'other@example.com'], subject: 'Secret subject', html: '<p>Secret body</p>', text: 'Secret body' })
+      .catch((err) => err);
+    expect(failure).toBeInstanceOf(Error);
+    expect(lines).toHaveLength(1);
+    const logged = JSON.parse(lines[0]);
+    expect(logged).toMatchObject({ statusCode: 403, name: 'validation_error', message: 'Key [key] may not send to [email]' });
+    for (const secret of [apiKey, 'member@example.com', 'other@example.com', 'Secret body', 'Secret subject']) {
+      expect(lines[0]).not.toContain(secret);
+      expect(failure.message).not.toContain(secret);
+    }
+  });
+
+  it('a Resend send that works logs nothing from the driver', async () => {
+    const logger = { warn: vi.fn() };
+    const send = vi.fn(async () => ({ data: { id: 'ok-1' }, error: null }));
+    const resendDriver = createResendDriver({ apiKey: 're_test_key_123', from: 'HACA <a@b.com>' }, { client: { emails: { send } }, logger });
+    await expect(resendDriver.send({ to: 'x@y.com', subject: 's', html: 'h', text: 't' })).resolves.toEqual({ messageId: 'ok-1' });
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
 });
 
 describe('Retry once, then a friendly error; never a crash', () => {
@@ -250,6 +282,43 @@ describe('Startup settings', () => {
     expect(emailSettingsProblems({ EMAIL_DRIVER: 'resend', RESEND_API_KEY: 're_123', EMAIL_FROM: 'HACA <onboarding@resend.dev>' })).toEqual([]);
   });
 
+  const withFrom = (driver, from) =>
+    emailSettingsProblems({
+      EMAIL_DRIVER: driver,
+      RESEND_API_KEY: 're_123',
+      SMTP_HOST: 'h',
+      SMTP_PORT: '465',
+      SMTP_SECURE: 'true',
+      SMTP_USER: 'u',
+      SMTP_PASS: 'p',
+      EMAIL_FROM: from,
+    });
+
+  it.each([
+    'HACA Team-Space Marketing OS <no-reply@space.harisandcoacademy.com>',
+    '"HACA, Team-Space" <no-reply@space.harisandcoacademy.com>',
+    'no-reply@space.harisandcoacademy.com',
+  ])('EMAIL_FROM accepts %s', (from) => {
+    expect(withFrom('resend', from)).toEqual([]);
+    expect(withFrom('smtp', from)).toEqual([]);
+  });
+
+  it.each([
+    ['a missing closing >', 'HACA <no-reply@space.example.com'],
+    ['a missing opening <', 'HACA no-reply@space.example.com>'],
+    ['quotes around the whole value', '"HACA <no-reply@space.example.com>"'],
+    ['a name with no address', 'HACA Forge'],
+    ['a domain with no dot', 'HACA <no-reply@localhost>'],
+  ])('EMAIL_FROM with %s is refused for resend and smtp, but not for console', (_label, from) => {
+    for (const driver of ['resend', 'smtp']) {
+      const problems = withFrom(driver, from);
+      expect(problems).toHaveLength(1);
+      expect(problems[0]).toMatch(/^EMAIL_FROM is not a valid sender; use Name <address@domain> or address@domain/);
+      expect(problems[0]).not.toContain(from);
+    }
+    expect(withFrom('console', from)).toEqual([]);
+  });
+
   it('PHONE_OTP_CHANNEL=sms (no provider) and an SVG logo are refused', () => {
     expect(emailSettingsProblems({ PHONE_OTP_CHANNEL: 'sms' })[0]).toMatch(/no SMS provider/);
     expect(emailSettingsProblems({ EMAIL_LOGO_URL: 'https://cdn.example.com/logo.svg' })[0]).toMatch(/PNG/);
@@ -280,6 +349,15 @@ describe('Startup settings', () => {
     expect(res.stderr).toContain('docs/EMAIL.md');
     expect(res.stderr).not.toContain('secret-app-password-123');
     expect(res.stderr).not.toContain('sender-user@gmail.com');
+  });
+
+  it('the API refuses to start on a malformed EMAIL_FROM with resend, and starts with console', () => {
+    const settings = { RESEND_API_KEY: 're_startup_test_key', EMAIL_FROM: 'HACA <no-reply@space.example.com' };
+    const refused = spawnEnv({ ...settings, EMAIL_DRIVER: 'resend' });
+    expect(refused.status).toBe(1);
+    expect(refused.stderr).toContain('EMAIL_FROM is not a valid sender');
+    expect(refused.stderr).not.toContain('re_startup_test_key');
+    expect(spawnEnv({ ...settings, EMAIL_DRIVER: 'console' }).status).toBe(0);
   });
 
   it('the API refuses PHONE_OTP_CHANNEL=sms at startup', () => {
