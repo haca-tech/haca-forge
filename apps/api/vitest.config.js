@@ -43,7 +43,7 @@ export default defineConfig({
       // Tests never send real email, whatever apps/api/.env says: the console driver, and the SMTP
       // settings blanked. SMTP tests build their own driver against a mocked transport.
       EMAIL_DRIVER: 'console',
-      EMAIL_FROM: 'HACA Forge <no-reply@haca-forge.test>',
+      EMAIL_FROM: 'HACA Team-Space <no-reply@haca-teamspace.test>',
       EMAIL_LOGO_URL: '',
       SMTP_HOST: '',
       SMTP_PORT: '',

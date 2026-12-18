@@ -1,6 +1,7 @@
 import React, { useRef } from 'react';
 import { CalendarDays, CheckCircle2, Send } from 'lucide-react';
 import { LightStreaks } from './LightStreaks';
+import { BrandLogo } from '../brand/BrandLogo';
 
 const FEATURES = [
   { icon: CalendarDays, text: 'Plan the content calendar together' },
@@ -50,7 +51,7 @@ export const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children })
           <div className="grid grid-cols-1 overflow-hidden rounded-[31px] md:grid-cols-[1fr_1fr]">
             {/* Clear window onto the animation */}
             <aside className="relative hidden min-h-[580px] flex-col justify-between bg-white/10 p-9 md:flex">
-              <img src="/haca-forge-logo.png" alt="HACA Marketing OS" className="h-8 w-auto self-start object-contain" />
+              <BrandLogo size="md" variant="compact" className="self-start" />
               <div className="rounded-[24px] border border-white/80 bg-white/60 p-6 shadow-ui-card backdrop-blur-md">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ui-muted">Marketing workspace</p>
                 <h2 className="mt-3 text-[26px] font-semibold leading-tight tracking-tight text-ui-ink">
@@ -71,7 +72,7 @@ export const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children })
 
             {/* Frosted form panel */}
             <div className="flex flex-col bg-white/80 px-6 py-8 backdrop-blur-2xl sm:px-11 sm:py-10">
-              <img src="/haca-forge-logo.png" alt="HACA Marketing OS" className="mb-8 h-7 w-auto self-start object-contain md:hidden" />
+              <BrandLogo size="md" variant="compact" className="mb-8 self-start md:hidden" />
               {children}
             </div>
           </div>

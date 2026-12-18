@@ -1,6 +1,6 @@
 # Email
 
-Every email HACA Forge sends goes through one module, `apps/api/src/lib/email/`, and uses one branded layout. Emails can be sent via **Resend** HTTPS API (recommended for production to prevent SMTP port blocks) or **Gmail SMTP** (Nodemailer).
+Every email HACA Team-Space sends goes through one module, `apps/api/src/lib/email/`, and uses one branded layout. Emails can be sent via **Resend** HTTPS API (recommended for production to prevent SMTP port blocks) or **Gmail SMTP** (Nodemailer).
 
 ## How it works
 
@@ -26,13 +26,13 @@ Failures are logged with the error message and code, never the SMTP password, an
 | --- | --- |
 | `EMAIL_DRIVER` | `console` (default): logs recipient, subject and a short preview, and sends nothing. `resend`: sends with the official Resend SDK over HTTPS (recommended for production). `smtp`: sends with Nodemailer. |
 | `RESEND_API_KEY` | Resend API key (e.g. `re_...`). Required when `EMAIL_DRIVER=resend`. |
-| `EMAIL_FROM` | Sender address. For Resend unverified test accounts, use `HACA Forge <onboarding@resend.dev>`. For verified custom domains, use `HACA Forge <no-reply@yourdomain.com>`. With Gmail SMTP, it must match the Gmail address. |
+| `EMAIL_FROM` | Sender address. For Resend unverified test accounts, use `HACA Team-Space <onboarding@resend.dev>`. For verified custom domains, use `HACA Team-Space <no-reply@yourdomain.com>`. With Gmail SMTP, it must match the Gmail address. |
 | `SMTP_HOST` | `smtp.gmail.com` (when using `EMAIL_DRIVER=smtp`) |
 | `SMTP_PORT` | `465` (SSL) or `587` (STARTTLS) |
 | `SMTP_SECURE` | `true` for 465, `false` for 587 |
 | `SMTP_USER` | The Gmail address |
 | `SMTP_PASS` | The 16-character app password |
-| `EMAIL_LOGO_URL` | Optional PNG for the email header. Empty uses the "HACA FORGE" text wordmark. SVG is refused, because most email apps don't show it. |
+| `EMAIL_LOGO_URL` | Optional PNG for the email header. Empty uses the web app's logo, `FRONTEND_URL` + `/brand/haca-teamspace-logo.png`. SVG is refused, because most email apps don't show it. |
 | `PHONE_OTP_CHANNEL` | `email` (default). `sms` is refused at startup until an SMS provider exists. |
 | `FRONTEND_URL` | Used for the links in emails and the app URL in the footer. |
 
@@ -47,7 +47,7 @@ Tests always use the console driver (set in `apps/api/vitest.config.js`), whatev
 
 1. Use the Google account that will send the email, e.g. a shared `hacaforge@gmail.com`.
 2. Turn on 2-Step Verification: Google Account → Security → 2-Step Verification.
-3. Create an app password: Google Account → Security → App passwords (or visit `myaccount.google.com/apppasswords`). Name it "HACA Forge" and copy the 16 characters.
+3. Create an app password: Google Account → Security → App passwords (or visit `myaccount.google.com/apppasswords`). Name it "HACA Team-Space" and copy the 16 characters.
 4. Set `EMAIL_DRIVER=smtp`, `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_SECURE=true`, `SMTP_USER` (the address), `SMTP_PASS` (the app password, spaces optional) and `EMAIL_FROM` in `apps/api/.env` (local) or the Render dashboard (both the API and the worker).
 5. Check it: `node scripts/send-test-email.js --to=you@example.com`.
 
@@ -59,9 +59,10 @@ If you change the account password, Google revokes its app passwords; create a n
 
 All templates use the same layout:
 - **Card:** a 600px centered card, built with tables and inline CSS so it renders in Gmail, Outlook, Apple Mail and phone apps. Light page, white card, black primary button, greys from docs/UI.md.
-- **Header:** the "HACA FORGE" wordmark (or the PNG logo).
+- **Header:** the logo (alt text "HACA Team-Space — Marketing OS"); the text "HACA Team-Space | Marketing OS" only when there is no app URL.
+- **Subject:** every subject starts with "[HACA Team-Space]". The name comes from `BRAND` in `@mmp/shared`.
 - **Body:** a title, a short intro line, the content, at most one primary button, and an optional secondary link.
-- **Footer:** "You're receiving this because you have a HACA Forge account.", "Haris & Co Academy" and the app URL. Notification emails also link to notification settings (`/settings?tab=notifications`).
+- **Footer:** "You're receiving this because you have a HACA Team-Space account.", "Haris & Co Academy" and the app URL. Notification emails also link to notification settings (`/settings?tab=notifications`).
 - **Built in:** a hidden preheader per email; colors set explicitly so dark mode stays readable; a plain-text version of every email; all user text escaped.
 
 | Template | Sent when |
@@ -76,7 +77,7 @@ All templates use the same layout:
 | `welcome` | Ready for account creation. Nothing sends it yet: admin-created accounts get no email today. |
 | `passwordChanged` | Security notice after a password change (always sent) |
 | `changeRequest` | A work details change request (to admins) |
-| `notification` | Overdue (owner and SM managers), blocked waiting on you, and blocker reminders: title, message, item name and an "Open in HACA Forge" button |
+| `notification` | Overdue (owner and SM managers), blocked waiting on you, and blocker reminders: title, message, item name and an "Open in HACA Team-Space" button |
 | `test` | `scripts/send-test-email.js` |
 
 Codes are shown large and spaced, with how long they're valid and "If you didn't request this, ignore this email." Codes never appear in subject lines.
@@ -122,9 +123,9 @@ The SMS path (`sendPhoneOtpBySms` in `modules/profile/service.js`) is kept but u
 2. For initial testing without a custom domain:
    - Set `EMAIL_DRIVER=resend`
    - Set `RESEND_API_KEY=your_key`
-   - Set `EMAIL_FROM="HACA Forge <onboarding@resend.dev>"`
+   - Set `EMAIL_FROM="HACA Team-Space <onboarding@resend.dev>"`
    - Note: Resend's testing sandbox only allows sending to the email registered on your Resend account.
 3. For production domain verification:
    - Add your domain at [resend.com/domains](https://resend.com/domains) and configure DNS (DKIM, SPF, MX).
-   - Once verified, update `EMAIL_FROM` to e.g. `"HACA Forge <no-reply@yourdomain.com>"`.
+   - Once verified, update `EMAIL_FROM` to e.g. `"HACA Team-Space <no-reply@yourdomain.com>"`.
    - Now emails can be sent to any recipient address without restriction.

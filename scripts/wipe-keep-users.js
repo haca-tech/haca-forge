@@ -2,7 +2,7 @@
 /**
  * scripts/wipe-keep-users.js
  *
- * Safe database wipe script for HACA Marketing OS.
+ * Safe database wipe script for HACA Team-Space.
  * - Dry run by default.
  * - Refuses non-local hosts (localhost, 127.0.0.1, ::1).
  * - Refuses execution in production environment (NODE_ENV=production).
@@ -297,7 +297,7 @@ export async function runWipeKeepUsers(rawArgv = process.argv.slice(2), injected
   // DRY-RUN MODE:
   if (!flags.confirm) {
     console.log('\n================================================================');
-    console.log('🔍 HACA MARKETING OS — DATABASE WIPE DRY-RUN (KEEP USERS ONLY)');
+    console.log('🔍 HACA TEAM-SPACE — DATABASE WIPE DRY-RUN (KEEP USERS ONLY)');
     console.log('================================================================');
     console.log(`Connected Database: ${actualDbName}`);
     console.log(`Execution Mode:     DRY-RUN (Zero mutations performed)\n`);
@@ -387,7 +387,7 @@ export async function runWipeKeepUsers(rawArgv = process.argv.slice(2), injected
   }
 
   console.log('\n================================================================');
-  console.log('🚨 HACA MARKETING OS — CONFIRMED DATABASE WIPE EXECUTION');
+  console.log('🚨 HACA TEAM-SPACE — CONFIRMED DATABASE WIPE EXECUTION');
   console.log('================================================================');
   console.log(`Database:     ${actualDbName}`);
   console.log(`Backup Dir:   ${backupDir}`);

@@ -1,4 +1,4 @@
-# Complete Marketing Operations Workflow Specification (HACA Marketing OS)
+# Complete Marketing Operations Workflow Specification (HACA Team-Space)
 
 > [!WARNING]
 > **SUPERSEDED / DEPRECATED:** This document has been replaced by [docs/WORKFLOW.md](file:///c:/Users/ADMIN/OneDrive/Desktop/HACA/TECH/haca-forge/docs/WORKFLOW.md), which is the authoritative single source of truth for Workflow V2.
@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary & Core Operating Architecture
 
-**HACA Marketing OS** unifies all marketing operations into a verified digital workflow, replacing disconnected spreadsheets (Sheet A: SM Content and Sheet B: Design Requirements) and unstructured chat messages.
+**HACA Team-Space** unifies all marketing operations into a verified digital workflow, replacing disconnected spreadsheets (Sheet A: SM Content and Sheet B: Design Requirements) and unstructured chat messages.
 
 The system enforces three immutable principles:
 1. **Single-Brand Focus:** Dedicated to **HACA** (eliminating multi-brand confusion).

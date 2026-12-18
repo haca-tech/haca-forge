@@ -15,7 +15,7 @@ import { resolveNotificationCategory } from './service.js';
  * @param {string} [o.subject]
  * @param {string} o.message
  * @param {string} [o.itemName]
- * @param {string} [o.link]    app path such as /work/123; becomes the "Open in HACA Forge" button
+ * @param {string} [o.link]    app path such as /work/123; becomes the "Open in <product>" button
  */
 export async function sendNotificationEmail({ recipient, type, title, subject, message, itemName, link }) {
   try {

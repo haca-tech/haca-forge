@@ -2,7 +2,7 @@
   "name": "marketing-portal",
   "version": "1.0.0",
   "private": true,
-  "description": "Marketing Workflow and Content Management Portal",
+  "description": "HACA Team-Space | Marketing OS: marketing workflow and content management",
   "workspaces": [
     "packages/*",
     "apps/*"

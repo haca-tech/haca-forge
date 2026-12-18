@@ -1,4 +1,4 @@
-# HACA Marketing OS — Role-Based Workspaces & Project Master Reference
+# HACA Team-Space — Role-Based Workspaces & Project Master Reference
 
 **Document Version:** 3.0.0  
 **Status:** Canonical Source of Truth  
@@ -53,7 +53,7 @@
 
 # 1. Executive Summary & Project Mission
 
-**HACA Marketing OS** is the centralized operational platform powering the creative production, planning, review, and publishing workflows of HACA's in-house marketing team.
+**HACA Team-Space** is the centralized operational platform powering the creative production, planning, review, and publishing workflows of HACA's in-house marketing team.
 
 ### Primary Operational Mandates
 1. **Work & Team Management Only:** Following the Major Scope Reset, all non-operational modules (Leads, LSQ, Funnels, Campaigns, Targets, Multi-Brand Profiles) were completely excised.
