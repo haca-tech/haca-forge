@@ -1,11 +1,13 @@
-// Every HACA Forge email, built on the one layout (layout.js). Each template returns
-// { subject, html, text }. Wording is kept from the earlier templates where it existed, renamed
-// from "HACA Marketing OS" to "HACA Forge". Codes never appear in a subject line.
+// Every email, built on the one layout (layout.js). Each template returns { subject, html, text };
+// renderTemplate puts "[<product name>]" in front of every subject. The product name comes from BRAND
+// (@mmp/shared) and is never written here. Codes never appear in a subject line.
 //
 // `sample` is the data the dev preview page (/dev/emails), the snapshot tests and
 // scripts/send-test-email.js render each template with.
 
-import { ROLE_LABELS, WORKER_ROLE } from '@mmp/shared';
+import { ROLE_LABELS, WORKER_ROLE, BRAND } from '@mmp/shared';
+
+const APP = BRAND.name;
 import { renderLayout, oneLine } from './layout.js';
 
 /** Role keys shown as their labels ("executive" -> "Executive"); unknown values as they are. */
@@ -53,7 +55,7 @@ export const TEMPLATES = {
     label: 'Verification code',
     sample: { name: 'Mohammed Rafi', code: '482913', minutes: 10, purpose: 'confirm it is you' },
     render: ({ name, code, minutes = 10, purpose = 'confirm it is you' }, ctx) => ({
-      subject: 'Your HACA Forge verification code',
+      subject: 'Your verification code',
       ...renderLayout({
         ...ctx,
         preheader: `Your verification code is valid for ${minutes} minutes.`,
@@ -72,12 +74,12 @@ export const TEMPLATES = {
     label: 'Phone number verification code',
     sample: { name: 'Mohammed Rafi', code: '730158', phone: '+919876543210', minutes: 10 },
     render: ({ name, code, phone, minutes = 10 }, ctx) => ({
-      subject: 'Verify your phone number for HACA Forge',
+      subject: 'Verify your phone number',
       ...renderLayout({
         ...ctx,
-        preheader: `Enter this code in HACA Forge to add ${maskPhone(phone)} to your profile.`,
+        preheader: `Enter this code in ${APP} to add ${maskPhone(phone)} to your profile.`,
         title: 'Verify your phone number',
-        intro: `${greeting(name)} enter this code in HACA Forge to add this phone number to your profile.`,
+        intro: `${greeting(name)} enter this code in ${APP} to add this phone number to your profile.`,
         blocks: [
           { type: 'details', rows: [['Phone number', maskPhone(phone)]] },
           { type: 'code', code },
@@ -92,7 +94,7 @@ export const TEMPLATES = {
     label: 'Password reset',
     sample: { name: 'Mohammed Rafi', resetUrl: 'http://localhost:5173/set-password?token=sample-token', hours: 48 },
     render: ({ name, resetUrl, hours = 48 }, ctx) => ({
-      subject: 'HACA Forge - Password Reset Request',
+      subject: 'Password reset request',
       ...renderLayout({
         ...ctx,
         preheader: `Set a new password. The link is valid for ${hours} hours.`,
@@ -115,7 +117,7 @@ export const TEMPLATES = {
       subject: `New Access Request: ${oneLine(name)} (${oneLine(department) || 'General'})`,
       ...renderLayout({
         ...ctx,
-        preheader: `${oneLine(name)} asked for access to HACA Forge.`,
+        preheader: `${oneLine(name)} asked for access to ${APP}.`,
         title: 'New access request',
         intro: 'A new user has submitted details for review:',
         blocks: [
@@ -129,7 +131,7 @@ export const TEMPLATES = {
               ['Requested role', roleLabel(requestedRole)],
             ],
           },
-          { type: 'paragraph', text: 'Sign in to HACA Forge to confirm the final role, reports-to and capacity.' },
+          { type: 'paragraph', text: `Sign in to ${APP} to confirm the final role, reports-to and capacity.` },
         ],
         button: { label: 'Review access requests', url: '/admin/access-requests' },
       }),
@@ -140,7 +142,7 @@ export const TEMPLATES = {
     label: 'Access request approved',
     sample: { name: 'Aisha Noor', setPasswordUrl: 'http://localhost:5173/set-password?token=sample-token', hours: 48 },
     render: ({ name, setPasswordUrl, hours = 48 }, ctx) => ({
-      subject: 'Welcome to HACA Forge - Set Your Password',
+      subject: 'Welcome - set your password',
       ...renderLayout({
         ...ctx,
         preheader: `Your access request was approved. Set your password within ${hours} hours.`,
@@ -159,14 +161,14 @@ export const TEMPLATES = {
     label: 'Access request rejected',
     sample: { name: 'Aisha Noor', reason: 'Please ask your department head to confirm your role first.' },
     render: ({ name, reason }, ctx) => ({
-      subject: 'Update Regarding Your HACA Forge Access Request',
+      subject: 'Update on your access request',
       ...renderLayout({
         ...ctx,
         preheader: 'Your access request was reviewed.',
         title: 'Access request update',
         intro: greeting(name),
         blocks: [
-          { type: 'paragraph', text: 'Your request for access to HACA Forge was reviewed by an administrator, but could not be approved at this time.' },
+          { type: 'paragraph', text: `Your request for access to ${APP} was reviewed by an administrator, but could not be approved at this time.` },
           { type: 'note', label: 'Reason', text: reason || 'Administrative decision' },
           { type: 'small', text: 'If you have questions or believe this was in error, please reach out to your administrator.' },
         ],
@@ -178,7 +180,7 @@ export const TEMPLATES = {
     label: 'Access request: more information needed',
     sample: { name: 'Aisha Noor', question: 'Which brand will you be writing for?' },
     render: ({ name, question }, ctx) => ({
-      subject: 'Action Needed: Your HACA Forge Access Request',
+      subject: 'Action needed: your access request',
       ...renderLayout({
         ...ctx,
         preheader: 'The administrator needs a little more information.',
@@ -197,14 +199,14 @@ export const TEMPLATES = {
     label: 'Welcome / account created',
     sample: { name: 'Aisha Noor' },
     render: ({ name }, ctx) => ({
-      subject: 'Your HACA Forge account is ready',
+      subject: 'Your account is ready',
       ...renderLayout({
         ...ctx,
-        preheader: 'Your HACA Forge account is ready to use.',
-        title: `Welcome to HACA Forge, ${oneLine(name)}`,
+        preheader: `Your ${APP} account is ready to use.`,
+        title: `Welcome to ${APP}, ${oneLine(name)}`,
         intro: 'Your account has been created and is ready to use.',
         blocks: [{ type: 'paragraph', text: 'Sign in to see your work, calendars and team.' }],
-        button: { label: 'Sign in to HACA Forge', url: '/login' },
+        button: { label: `Sign in to ${APP}`, url: '/login' },
       }),
     }),
   },
@@ -213,14 +215,14 @@ export const TEMPLATES = {
     label: 'Password changed (security notice)',
     sample: { name: 'Mohammed Rafi', time: '23 Nov 2026, 10:42 am IST' },
     render: ({ name, time }, ctx) => ({
-      subject: '[Security Alert] Password Changed for Your HACA Forge Account',
+      subject: 'Security alert: your password was changed',
       ...renderLayout({
         ...ctx,
-        preheader: 'Your HACA Forge password was changed.',
+        preheader: `Your ${APP} password was changed.`,
         title: 'Your password was changed',
         intro: greeting(name),
         blocks: [
-          { type: 'paragraph', text: `The password for your HACA Forge account was changed on ${oneLine(time) || formatDue(new Date())}.` },
+          { type: 'paragraph', text: `The password for your ${APP} account was changed on ${oneLine(time) || formatDue(new Date())}.` },
           { type: 'small', text: 'If you did not make this change, contact your administrator immediately to secure your account.' },
         ],
       }),
@@ -247,7 +249,7 @@ export const TEMPLATES = {
           { type: 'note', text: requestedChanges },
           { type: 'small', text: 'Review this request in People to adjust role, department or capacity if appropriate.' },
         ],
-        button: { label: 'Open in HACA Forge', url: '/people' },
+        button: { label: `Open in ${APP}`, url: '/people' },
       }),
     }),
   },
@@ -257,7 +259,7 @@ export const TEMPLATES = {
     sample: {
       name: 'Mohammed Rafi',
       title: 'Overdue: Ramadan reel script',
-      message: '"Ramadan reel script" was due 2026-11-21 (IST) and is now overdue. Please update it in HACA Forge.',
+      message: `"Ramadan reel script" was due 2026-11-21 (IST) and is now overdue. Please update it in ${APP}.`,
       itemName: 'Ramadan reel script',
       url: '/work/665f1c2e9b1e8a0012345678',
     },
@@ -273,7 +275,7 @@ export const TEMPLATES = {
           ...(itemName ? [{ type: 'details', rows: [['Item', itemName]] }] : []),
           { type: 'paragraph', text: message },
         ],
-        button: url ? { label: 'Open in HACA Forge', url } : undefined,
+        button: url ? { label: `Open in ${APP}`, url } : undefined,
       }),
     }),
   },
@@ -282,14 +284,14 @@ export const TEMPLATES = {
     label: 'Test email',
     sample: { driver: 'console', sentAt: '23 Nov 2026, 10:42 am IST' },
     render: ({ driver, sentAt }, ctx) => ({
-      subject: 'HACA Forge test email',
+      subject: 'Test email',
       ...renderLayout({
         ...ctx,
-        preheader: 'Email from HACA Forge is working.',
+        preheader: `Email from ${APP} is working.`,
         title: 'Email is working',
-        intro: 'This is a test email from HACA Forge. If you can read it, email delivery is set up correctly.',
+        intro: `This is a test email from ${APP}. If you can read it, email delivery is set up correctly.`,
         blocks: [{ type: 'details', rows: [['Driver', driver], ['Sent', sentAt]] }],
-        button: { label: 'Open HACA Forge', url: '/' },
+        button: { label: `Open ${APP}`, url: '/' },
       }),
     }),
   },
@@ -306,5 +308,6 @@ export const TEMPLATE_NAMES = Object.keys(TEMPLATES);
 export function renderTemplate(name, data, ctx) {
   const template = TEMPLATES[name];
   if (!template) throw new Error(`Unknown email template: ${name}`);
-  return template.render(data || {}, ctx);
+  const message = template.render(data || {}, ctx);
+  return { ...message, subject: `[${APP}] ${message.subject}` };
 }

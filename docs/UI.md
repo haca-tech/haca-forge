@@ -1,4 +1,4 @@
-# HACA Marketing OS — UI & Design System Reference
+# HACA Team-Space — UI & Design System Reference
 
 **Authority:** Single source of truth for visual design, shared controls, layout shell, role screens and workspaces.
 **Scope:** All 5 roles (`admin`, `creative_lead`, `sm_manager`, `creative_head`, `executive`).

@@ -1,5 +1,5 @@
 import ExcelJS from 'exceljs';
-import { parsePriorityInput, WORKER_ROLE, effectiveStepsFor, pickOwner, withPlannedStep } from '@mmp/shared';
+import { parsePriorityInput, WORKER_ROLE, effectiveStepsFor, pickOwner, withPlannedStep, BRAND } from '@mmp/shared';
 import { ownableStepsFor, ownerPool } from '../workItems/ownerRule.js';
 import {
   WORK_TYPES,
@@ -61,7 +61,7 @@ export async function generateExcelTemplate({ layout = 'grid' } = {}) {
   if (layout === 'legacy') return generateLegacyExcelTemplate();
 
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'HACA Marketing OS';
+  workbook.creator = BRAND.name;
   workbook.created = new Date();
   const sheet = workbook.addWorksheet('Calendar Plan', { views: [{ state: 'frozen', xSplit: 3, ySplit: 1 }] });
   const allColumns = [...PLAN_GRID_COLUMNS, ...PLAN_GRID_EXTRA_COLUMNS, ...PLAN_TEMPLATE_DETAIL_COLUMNS];
@@ -122,7 +122,7 @@ export async function generateExcelTemplate({ layout = 'grid' } = {}) {
 /** Older 23-column template (owners by email). */
 async function generateLegacyExcelTemplate() {
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = 'HACA Marketing OS';
+  workbook.creator = BRAND.name;
   workbook.created = new Date();
 
   const worksheet = workbook.addWorksheet('Calendar Plan');

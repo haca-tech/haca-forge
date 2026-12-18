@@ -1,13 +1,13 @@
 # Work Approval Request Workflow & UI Navigation Guide
 
-**Authoritative Specification for HACA Marketing OS**  
+**Authoritative Specification for HACA Team-Space**  
 *Documenting how to request approvals, who initiates each request, who approves, and every UI page and button where approval can be requested.*
 
 ---
 
 ## 1. Overview of the Approval Architecture
 
-In **HACA Marketing OS**, approval requests happen at **two distinct levels**:
+In **HACA Team-Space**, approval requests happen at **two distinct levels**:
 
 ```mermaid
 graph TD

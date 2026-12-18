@@ -54,7 +54,7 @@ describe('Direct tokens (socket and upload) and first-party cookies', () => {
     env.COOKIE_DOMAIN = 'mmp-api-t3z8.onrender.com';
     try {
       const reqFrom = (origin, host = 'mmp-api-t3z8.onrender.com') => ({ get: (h) => (h === 'origin' ? origin : undefined), hostname: host });
-      expect(getCookieOptions(1000, reqFrom('https://haca-forge.vercel.app')).domain).toBeUndefined();
+      expect(getCookieOptions(1000, reqFrom('https://haca-teamspace.vercel.app')).domain).toBeUndefined();
       expect(getCookieOptions(1000, reqFrom('https://mmp-api-t3z8.onrender.com')).domain).toBe('mmp-api-t3z8.onrender.com');
     } finally {
       env.COOKIE_DOMAIN = prev;

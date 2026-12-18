@@ -28,6 +28,9 @@ import { NotificationCenter } from './NotificationCenter';
 import { NotificationToastContainer } from './NotificationToast';
 import { UserMenuDropdown } from './UserMenuDropdown';
 import { Avatar } from './Avatar';
+import { BrandLogo } from './brand/BrandLogo';
+import { usePageTitle } from '../hooks/usePageTitle';
+import { BRAND } from '@mmp/shared';
 import { useAccess } from '../lib/access';
 import { reportPresence } from '../lib/presenceReporter';
 import { useReviewHubBadge } from '../lib/reviewHubCounts';
@@ -646,6 +649,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
     sidebarItems.find((item) => item.active)?.label ??
     PAGE_TITLE_FALLBACKS.find(([prefix]) => location.pathname.startsWith(prefix))?.[1] ??
     '';
+  usePageTitle(currentPageTitle);
 
   return (
     <div className="min-h-screen flex flex-col text-slate-800">
@@ -668,12 +672,14 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               {showMobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
 
-            <Link to="/" className="flex items-center group min-h-[44px] shrink-0" title="HACA Marketing OS">
-              <img
-                src="/haca-forge-logo.png"
-                alt="HACA Marketing OS"
-                className="h-[18px] sm:h-[19px] w-auto max-w-[84px] sm:max-w-[110px] object-contain transition-opacity duration-200 group-hover:opacity-80"
-              />
+            <Link
+              to="/"
+              className="flex items-center group min-h-[44px] min-w-[44px] justify-center sm:justify-start shrink-0 transition-opacity duration-200 hover:opacity-80"
+              title={BRAND.fullName}
+              data-testid="header-brand"
+            >
+              <BrandLogo size="sm" variant="mark" className="sm:hidden" />
+              <BrandLogo size="sm" variant="compact" className="hidden sm:block" />
             </Link>
 
             {currentPageTitle && (
@@ -797,7 +803,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             />
             <div className="absolute inset-y-0 left-0 w-[min(20rem,85vw)] bg-white shadow-xl overflow-y-auto overscroll-contain space-y-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] animate-in slide-in-from-left duration-200">
             <div className="flex items-center justify-between">
-              <img src="/haca-forge-logo.png" alt="HACA Marketing OS" className="h-[18px] w-auto max-w-[110px] object-contain" />
+              <BrandLogo size="sm" variant="compact" />
               <button
                 type="button"
                 onClick={() => setShowMobileMenu(false)}

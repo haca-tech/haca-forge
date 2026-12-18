@@ -1,4 +1,4 @@
-# HACA Marketing OS — Roles, Workers & Features Specification
+# HACA Team-Space — Roles, Workers & Features Specification
 
 **Document Authority:** Definitive Reference for System Roles, Worker Specializations, Workspaces, Step Capabilities, Permissions, and Visibility Boundaries.  
 **Scope:** Covers all 7 system roles (`admin`, `creative_head`, `production_head`, `creative_lead`, `growth_lead`, `sm_manager`, `executive`) and the 5 worker job roles.  
@@ -12,7 +12,7 @@
 
 ## 1. System Roles Architecture
 
-HACA Marketing OS enforces strict Role-Based Access Control (RBAC) across eight system roles. Each user account is assigned exactly one system role. The role list, labels, the permission catalog (40 keys), the 8 fixed system roles and the resolver (`can(user, permission, { calendar, ownerId }, config)`, `effectiveStepsFor`) live in `@mmp/shared` and are used by the API and the web app. The Role Guide tab on Access & Approvals lists each role's permissions.
+HACA Team-Space enforces strict Role-Based Access Control (RBAC) across eight system roles. Each user account is assigned exactly one system role. The role list, labels, the permission catalog (40 keys), the 8 fixed system roles and the resolver (`can(user, permission, { calendar, ownerId }, config)`, `effectiveStepsFor`) live in `@mmp/shared` and are used by the API and the web app. The Role Guide tab on Access & Approvals lists each role's permissions.
 
 | Role Key | Display Title | Primary Scope | Write Powers |
 |---|---|---|---|

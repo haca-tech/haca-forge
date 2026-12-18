@@ -1,4 +1,4 @@
-# HACA Marketing OS — UX Design Specification (Workflow V2)
+# HACA Team-Space — UX Design Specification (Workflow V2)
 
 **Document Type:** UI/UX Design System, Information Architecture & Text Wireframes  
 **Scope:** Frontend Architecture, Navigation, Forms, Status Vocabulary, and Role-Based Views.  

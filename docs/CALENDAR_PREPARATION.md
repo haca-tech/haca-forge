@@ -1,6 +1,6 @@
 # Content Calendar Preparation: Complete Guide
 
-How a content calendar is prepared, checked, submitted and approved in HACA Marketing OS. It covers:
+How a content calendar is prepared, checked, submitted and approved in HACA Team-Space. It covers:
 
 - Every field, rule and validation message.
 - What causes each error, and how to fix it.

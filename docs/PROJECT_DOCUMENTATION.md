@@ -1,10 +1,10 @@
-# HACA Marketing OS: Complete System & Architecture Documentation
+# HACA Team-Space: Complete System & Architecture Documentation
 
 > **Document Type:** Master Project Architecture & Implementation Reference  
 > **Target Audience:** Engineering Team, Technical Reviewers, AI Coding Agents  
 > **Codebase Path:** `c:\Users\ADMIN\OneDrive\Desktop\HACA\TECH\haca-forge`  
 > **Specification References:** [WORKFLOW.md](file:///c:/Users/ADMIN/OneDrive/Desktop/HACA/TECH/haca-forge/docs/WORKFLOW.md), [UX_SPEC.md](file:///c:/Users/ADMIN/OneDrive/Desktop/HACA/TECH/haca-forge/docs/UX_SPEC.md), [SCOPE_RESET.md](file:///c:/Users/ADMIN/OneDrive/Desktop/HACA/TECH/haca-forge/docs/SCOPE_RESET.md), and [PROGRESS.md](file:///c:/Users/ADMIN/OneDrive/Desktop/HACA/TECH/haca-forge/docs/PROGRESS.md)  
-> **Monorepo Version:** `1.0.0` (Marketing OS Workflow V2 & Workspaces WS1-WS4 Architecture)  
+> **Monorepo Version:** `1.0.0` (Workflow V2 & Workspaces WS1-WS4 Architecture)  
 > **Verification Status:** **100% Green** across monorepo: 423/423 backend tests passing (25 test suites); 51/51 web tests passing (8 test suites); **474 total tests passing (33 test suites)**; clean TypeScript compilation (`tsc --noEmit`); zero linter errors.
 
 ---
@@ -32,7 +32,7 @@
 # 1. Project Overview & Scope Reset
 
 ### 1.1 Project Mission
-**HACA Marketing OS** is the unified, authoritative marketing operations cockpit and content production pipeline engine built exclusively for the HACA educational network.
+**HACA Team-Space** is the unified, authoritative marketing operations cockpit and content production pipeline engine built exclusively for the HACA educational network.
 
 It replaces fragmented Google Sheets, manual spreadsheets, and ad-hoc chat approvals with an audited, deterministic, and role-governed workflow system.
 
@@ -360,7 +360,7 @@ The **Workspaces Engine** delivers dedicated, rich media authoring, reviewing, a
 - [x] **Workspaces E2E Journeys Verified:** Automated journeys A through G pass across both integration and E2E suites.
 - [x] **Strict Guardrails Enforced:** Zero leaderboards, zero user rankings, zero cross-worker rating comparisons; ratings decoupled from compensation.
 - [x] **Privacy & Role Scoping:** Workers see strictly their own ratings; leaders (`creative_lead`, `sm_manager`, `admin`, `creative_head`) can view all profiles; creative_head is strictly read-only.
-- [x] **Regression Cleanliness:** Zero hits for obsolete `FORGE`, old `Lead` labels, or link-only submission placeholders.
+- [x] **Regression Cleanliness:** Zero hits for the obsolete product name, old `Lead` labels, or link-only submission placeholders.
 - [x] **Responsive Mobile Layouts:** Writing Studio, Review Studio, and Media Workspaces adapt smoothly to mobile viewports with accessible keyboard navigation.
 - [x] **Database Seed Ready:** Verified clean seed scripts for demo and administration.
 - [x] **Zero Hardcoded Secrets:** Audited code and documentation.

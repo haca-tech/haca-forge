@@ -6,6 +6,7 @@ import { Avatar } from '../components/Avatar';
 import { AvatarCropModal } from '../components/AvatarCropModal';
 import { apiFetch } from '../lib/api';
 import { useAccess } from '../lib/access';
+import { BRAND } from '@mmp/shared';
 
 export const WelcomePage: React.FC = () => {
   const { user, refreshUser } = useAuth();
@@ -66,7 +67,7 @@ export const WelcomePage: React.FC = () => {
             Welcome Setup
           </div>
           <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            Welcome to Marketing OS
+            Welcome to {BRAND.name}
           </h1>
           <p className="text-xs sm:text-sm text-slate-300">
             Please complete your profile details before entering your workspace.

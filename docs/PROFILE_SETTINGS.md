@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary & Architecture Principles
 
-This specification replaces all legacy My Account, profile, and onboarding implementations across HACA Marketing OS. Both the Profile page (`/profile`) and Settings page (`/settings`) follow a single, unified visual layout for all five canonical roles, where only the designated **Role Panel** slot adapts to display relevant operational data.
+This specification replaces all legacy My Account, profile, and onboarding implementations across HACA Team-Space. Both the Profile page (`/profile`) and Settings page (`/settings`) follow a single, unified visual layout for all five canonical roles, where only the designated **Role Panel** slot adapts to display relevant operational data.
 
 ### Core Architectural Principles
 1. **One Unified Layout Shell:** Every role views the identical layout grid, glassmorphism tokens, and responsive structure.
@@ -30,7 +30,7 @@ This specification replaces all legacy My Account, profile, and onboarding imple
 * **Current Implementation:**
   * `MyAccountPage.tsx` renders a read-only view with user initials in a dark purple box, role badge, email, active stage preferences (`WORK_PREFERENCES`), operational attributes (job role, department, capacity, brand scoping), and `<RatingsFeedbackSection>`.
   * **Limitations:** The page is 100% read-only. A user cannot edit their photo, name, phone, about, or preferences.
-  * **Modal Status:** In legacy FORGE, an account modal existed. In the current codebase, clicking the user profile button in `Layout.tsx` navigates directly to `/account`. However, no editing modal exists and the avatar button has no dropdown.
+  * **Modal Status:** In the legacy app, an account modal existed. In the current codebase, clicking the user profile button in `Layout.tsx` navigates directly to `/account`. However, no editing modal exists and the avatar button has no dropdown.
 
 ### 2.2 First-Login (Welcome) Step
 * **File Paths:**
@@ -491,7 +491,7 @@ Layout: Left vertical tab navigation on desktop (>768px), stacked sections on mo
 ### 5.3 First-Login Welcome Step (`/welcome`)
 * Triggered automatically upon sign-in if `!user.profileCompletedAt`.
 * Fullscreen glassmorphic card:
-  1. Header: *"Welcome to HACA Marketing OS. Let's set up your profile."*
+  1. Header: *"Welcome to HACA Team-Space. Let's set up your profile."*
   2. Legal name (pre-filled from access request, editable).
   3. Mobile phone number (required, with validation).
   4. Avatar upload & circular crop (optional, can skip photo).
@@ -569,7 +569,7 @@ Layout: Left vertical tab navigation on desktop (>768px), stacked sections on mo
 ### 6.2 Profile Page (`/profile`) — Mobile View (360 px)
 ```
 +-----------------------------------+
-| [=] HACA Marketing OS   [Avatar]  |
+| [=] HACA Team-Space   [Avatar]  |
 +-----------------------------------+
 | PROFILE                           |
 | +-------------------------------+ |

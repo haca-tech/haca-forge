@@ -40,6 +40,7 @@ import {
   maskPhone,
 } from '../src/lib/email/index.js';
 import { FOOTER_ACCOUNT_LINE } from '../src/lib/email/layout.js';
+import { BRAND } from '@mmp/shared';
 import { rejectAccessRequest, requestInfoForAccess } from '../src/modules/access/service.js';
 import { sendNotificationEmail } from '../src/modules/notifications/email.js';
 import { mountDevRoutes } from '../src/modules/dev/routes.js';
@@ -128,8 +129,8 @@ describe('Drivers', () => {
     const message = sendMail.mock.calls[0][0];
     expect(message.from).toBe(env.EMAIL_FROM);
     expect(message.to).toBe('rafi@harisandcoacademy.com');
-    expect(message.subject).toBe('HACA Forge test email');
-    expect(message.html).toContain('HACA FORGE');
+    expect(message.subject).toBe(`[${BRAND.name}] Test email`);
+    expect(message.html).toContain(BRAND.logoAlt);
     expect(message.text).toContain('Email is working');
   });
 
@@ -143,7 +144,7 @@ describe('Drivers', () => {
     const send = vi.fn(async () => ({ data: { id: 'resend-msg-123' }, error: null }));
     const mockClient = { emails: { send } };
     const resendDriver = createResendDriver(
-      { apiKey: 're_test_key_123', from: 'HACA Forge <onboarding@resend.dev>' },
+      { apiKey: 're_test_key_123', from: `${BRAND.name} <onboarding@resend.dev>` },
       { client: mockClient }
     );
 
@@ -153,15 +154,15 @@ describe('Drivers', () => {
     expect(send).toHaveBeenCalledTimes(1);
     const payload = send.mock.calls[0][0];
     expect(payload.to).toEqual(['team@example.com']);
-    expect(payload.subject).toBe('HACA Forge test email');
-    expect(payload.html).toContain('HACA FORGE');
+    expect(payload.subject).toBe(`[${BRAND.name}] Test email`);
+    expect(payload.html).toContain(BRAND.logoAlt);
   });
 
   it('the Resend driver throws error when client returns an error', async () => {
     const send = vi.fn(async () => ({ data: null, error: { message: 'Domain not verified' } }));
     const mockClient = { emails: { send } };
     const resendDriver = createResendDriver(
-      { apiKey: 're_test_key_123', from: 'HACA Forge <onboarding@resend.dev>' },
+      { apiKey: 're_test_key_123', from: `${BRAND.name} <onboarding@resend.dev>` },
       { client: mockClient }
     );
 
@@ -176,7 +177,7 @@ describe('Drivers', () => {
       data: null,
       error: { statusCode: 403, name: 'validation_error', message: `Key ${apiKey} may not send to member@example.com` },
     }));
-    const resendDriver = createResendDriver({ apiKey, from: 'HACA Forge <onboarding@resend.dev>' }, { client: { emails: { send } }, logger });
+    const resendDriver = createResendDriver({ apiKey, from: `${BRAND.name} <onboarding@resend.dev>` }, { client: { emails: { send } }, logger });
 
     const failure = await resendDriver
       .send({ to: ['member@example.com', 'other@example.com'], subject: 'Secret subject', html: '<p>Secret body</p>', text: 'Secret body' })
@@ -307,7 +308,7 @@ describe('Startup settings', () => {
     ['a missing closing >', 'HACA <no-reply@space.example.com'],
     ['a missing opening <', 'HACA no-reply@space.example.com>'],
     ['quotes around the whole value', '"HACA <no-reply@space.example.com>"'],
-    ['a name with no address', 'HACA Forge'],
+    ['a name with no address', BRAND.name],
     ['a domain with no dot', 'HACA <no-reply@localhost>'],
   ])('EMAIL_FROM with %s is refused for resend and smtp, but not for console', (_label, from) => {
     for (const driver of ['resend', 'smtp']) {
@@ -375,8 +376,9 @@ describe('Branded templates', () => {
   it.each(TEMPLATE_NAMES)('%s: base layout, HTML and plain text (snapshot)', (name) => {
     const { subject, html, text } = renderEmail(name, TEMPLATES[name].sample);
     expect(subject).toBeTruthy();
-    // The one layout: wordmark, 600px card, footer, preheader, light color scheme.
-    expect(html).toContain('HACA FORGE');
+    // The one layout: logo, 600px card, footer, preheader, light color scheme.
+    expect(html).toContain(`alt="${BRAND.logoAlt}"`);
+    expect(subject.startsWith(`[${BRAND.name}] `)).toBe(true);
     expect(html).toContain('width="600"');
     expect(html).toContain('Haris &amp; Co Academy');
     expect(html).toContain(FOOTER_ACCOUNT_LINE.replace("'", '&#39;'));
@@ -384,7 +386,7 @@ describe('Branded templates', () => {
     expect(html).toContain('mso-hide:all');
     expect(html).toContain('<meta name="color-scheme" content="light">');
     expect(html).not.toMatch(/<svg|\.svg/i);
-    expect(text.startsWith('HACA FORGE\n')).toBe(true);
+    expect(text.startsWith(`${BRAND.fullName}\n`)).toBe(true);
     expect(text).toContain(FOOTER_ACCOUNT_LINE);
     expect(text).toContain('Haris & Co Academy');
     expect({ subject, html, text }).toMatchSnapshot();
@@ -401,7 +403,7 @@ describe('Branded templates', () => {
     const notification = renderEmail('notification', TEMPLATES.notification.sample);
     expect(notification.html).toContain('/settings?tab=notifications');
     expect(notification.text).toContain('Notification settings: http://localhost:5173/settings?tab=notifications');
-    expect(notification.html).toContain('Open in HACA Forge');
+    expect(notification.html).toContain(`Open in ${BRAND.name}`);
     for (const name of TEMPLATE_NAMES.filter((n) => n !== 'notification')) {
       expect(renderEmail(name, TEMPLATES[name].sample).html).not.toContain('/settings?tab=notifications');
     }
@@ -409,7 +411,15 @@ describe('Branded templates', () => {
 
   it('uses a PNG logo from EMAIL_LOGO_URL when set', () => {
     const { html } = TEMPLATES.test.render({ driver: 'smtp', sentAt: 'now' }, { ...ctx, logoUrl: 'https://cdn.example.com/logo.png' });
-    expect(html).toContain('<img src="https://cdn.example.com/logo.png" alt="HACA FORGE"');
+    expect(html).toContain(`<img src="https://cdn.example.com/logo.png" alt="${BRAND.logoAlt}"`);
+  });
+
+  it('subjects carry the product name and never the old one', () => {
+    for (const name of ['verificationCode', 'phoneVerificationCode', 'passwordReset', 'test']) {
+      const { subject, html, text } = renderEmail(name, TEMPLATES[name].sample);
+      expect(subject).toContain(BRAND.name);
+      for (const part of [subject, html, text]) expect(part).not.toMatch(/forge|media manager/i);
+    }
   });
 
   it('escapes all user-supplied text and drops unsafe links', () => {
@@ -428,9 +438,9 @@ describe('Branded templates', () => {
     expect(html).toContain('&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;');
     expect(html).toContain('&lt;b&gt;Rafi&lt;/b&gt;');
     expect(html).not.toContain('javascript:');
-    expect(html).not.toContain('Open in HACA Forge'); // unsafe link: no button
+    expect(html).not.toContain(`Open in ${BRAND.name}`); // unsafe link: no button
     expect(text).toContain(evil); // plain text stays as typed
-    expect(subject).toBe(`Overdue: ${evil}`);
+    expect(subject).toBe(`[${BRAND.name}] Overdue: ${evil}`);
 
     const rejected = renderEmail('accessRejected', { name: 'A', reason: '</td></tr><a href="http://evil">click</a>' });
     expect(rejected.html).not.toContain('<a href="http://evil">');
@@ -533,7 +543,7 @@ describe('Every email path goes through the module', () => {
     expect(driver.sent).toHaveLength(1);
     const mail = driver.sent[0];
     expect(mail.to).toBe(worker.email);
-    expect(mail.subject).toBe('HACA Forge - Password Reset Request');
+    expect(mail.subject).toBe(`[${BRAND.name}] Password reset request`);
     expect(mail.html).toContain('Set Password &amp; Sign In');
     expect(mail.html).toContain('/set-password?token=');
     expect(mail.text).toContain('valid for 48 hours');
@@ -556,12 +566,12 @@ describe('Every email path goes through the module', () => {
     await rejectAccessRequest((await make())._id, 'Not <this> time', admin);
     await requestInfoForAccess((await make())._id, 'Which brand?', admin);
     expect(driver.sent.map((m) => m.subject)).toEqual([
-      'Update Regarding Your HACA Forge Access Request',
-      'Action Needed: Your HACA Forge Access Request',
+      `[${BRAND.name}] Update on your access request`,
+      `[${BRAND.name}] Action needed: your access request`,
     ]);
     for (const mail of driver.sent) {
       expect(mail.to).toBe(`aisha${DOMAIN}`);
-      expect(mail.html).toContain('HACA FORGE');
+      expect(mail.html).toContain(BRAND.logoAlt);
       expect(mail.html).toContain('Aisha &lt;Noor&gt;');
     }
     expect(driver.sent[0].html).toContain('Not &lt;this&gt; time');
@@ -579,9 +589,9 @@ describe('Every email path goes through the module', () => {
     });
     expect(sent.sent).toBe(true);
     expect(driver.sent).toHaveLength(1);
-    expect(driver.sent[0].subject).toBe('Overdue: Ramadan reel');
+    expect(driver.sent[0].subject).toBe(`[${BRAND.name}] Overdue: Ramadan reel`);
     expect(driver.sent[0].html).toContain('href="http://localhost:5173/work/abc"');
-    expect(driver.sent[0].html).toContain('Open in HACA Forge');
+    expect(driver.sent[0].html).toContain(`Open in ${BRAND.name}`);
 
     await Person.updateOne({ _id: worker._id }, { $set: { 'notificationPrefs.deadlinesOverdue.email': false } });
     const skipped = await sendNotificationEmail({ recipient, type: 'overdue', title: 'Overdue: x', message: 'm', link: '/work/x' });
@@ -622,7 +632,8 @@ describe('Every email path goes through the module', () => {
       expect(driver.sent).toHaveLength(1);
       const mail = driver.sent[0];
       expect(mail.to).toBe(worker.email);
-      expect(mail.subject).toBe('Verify your phone number for HACA Forge');
+      expect(mail.subject).toBe(`[${BRAND.name}] Verify your phone number`);
+      expect(mail.subject).not.toMatch(/forge/i);
       expect(mail.subject).not.toContain('123456');
       expect(mail.html).toContain('123456');
       expect(mail.html).toContain('+••••••••0001');
@@ -718,8 +729,8 @@ describe('Dev-only email previews', () => {
     expect(res.body.data.map((e) => e.name)).toEqual(TEMPLATE_NAMES);
     for (const email of res.body.data) {
       expect(email.subject).toBeTruthy();
-      expect(email.html).toContain('HACA FORGE');
-      expect(email.text).toContain('HACA FORGE');
+      expect(email.html).toContain(BRAND.logoAlt);
+      expect(email.text).toContain(BRAND.fullName);
     }
   });
 

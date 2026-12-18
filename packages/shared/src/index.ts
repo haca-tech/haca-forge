@@ -116,7 +116,7 @@ export function canDecide(
 /** Only admin grants these roles. */
 export const ADMIN_GRANTED_ROLES = ["admin", ...READ_ONLY_VIEWER_ROLES, ...APPROVER_ROLES, "viewer"] as const;
 
-// Canonical Permission Keys (Marketing OS Model)
+// Canonical Permission Keys
 export const PERMISSION_KEYS = [
   "portal.view",
   "people.view",
@@ -5472,3 +5472,4 @@ export * from "./planEdits";
 
 // Reports engine (R1): one set of report definitions for every report (Reports page, profile, PDF).
 export * from "./reports";
+export * from "./brand";

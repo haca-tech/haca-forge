@@ -9,7 +9,7 @@ import { sendNotificationEmail } from '../notifications/email.js';
 import { isRetiredJob, runRetiredJob } from '../jobs/retired.js';
 import { logger } from '../../lib/logger.js';
 import { evaluateSteps } from '../workItems/timeLabels.js';
-import { hasTimeLabel, istDateKey, overdueDays, APPROVER_ROLES, deciderRoleFor, istDayStart, todayKey } from '@mmp/shared';
+import { hasTimeLabel, istDateKey, overdueDays, APPROVER_ROLES, deciderRoleFor, istDayStart, todayKey, BRAND } from '@mmp/shared';
 import * as access from '../../lib/accessResolver.js';
 
 // Default reminder rules (Phase 7: the two report-email rules were retired)
@@ -232,7 +232,7 @@ async function runOverdueEscalationRule(rule, user) {
         recipient: owner,
         type: 'overdue',
         title: `Overdue: ${item.title}`,
-        message: `"${item.title}" was due ${dueDay} (IST) and is now overdue. Please update it in HACA Forge.`,
+        message: `"${item.title}" was due ${dueDay} (IST) and is now overdue. Please update it in ${BRAND.name}.`,
         itemName: item.title,
         link: `/work/${item._id}`,
       });

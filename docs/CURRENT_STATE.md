@@ -1,4 +1,4 @@
-# HACA Marketing OS: Current State (code-derived snapshot)
+# HACA Team-Space: Current State (code-derived snapshot)
 
 This document is generated from the code, not from the older docs. Where the code and another document disagree, the code wins. Anything not confirmed from code is marked **VERIFY**.
 

@@ -1,10 +1,12 @@
-// The one branded layout every HACA Forge email uses (docs/EMAIL.md).
+// The one branded layout every email uses (docs/EMAIL.md).
 //
 // Table-based with inline CSS so it renders the same in Gmail, Outlook, Apple Mail and phone apps.
 // Every color is set explicitly (text and the surface under it), so dark-mode clients that invert or
 // keep colors never show light text on a transparent background. Content is described as blocks, and
 // each block renders both the HTML and the plain-text version, so the two never drift apart.
 // All text passed in is escaped here; templates never build raw HTML from user data.
+
+import { BRAND } from '@mmp/shared';
 
 // Neutrals from docs/UI.md: ink #0B0B0D, body text #1B1F27, muted #586170, canvas #DDE2EB, card #F3F5F9.
 export const COLORS = {
@@ -21,7 +23,7 @@ export const COLORS = {
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 const MONO = "'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', 'Courier New', monospace";
 
-export const FOOTER_ACCOUNT_LINE = "You're receiving this because you have a HACA Forge account.";
+export const FOOTER_ACCOUNT_LINE = `You're receiving this because you have a ${BRAND.name} account.`;
 export const FOOTER_ORG = 'Haris & Co Academy';
 
 /** Escape text for HTML element content and quoted attribute values. */
@@ -158,8 +160,8 @@ export function renderLayout({ preheader, title, intro, blocks = [], button, sec
   const rendered = blocks.map(renderBlock);
 
   const wordmark = logoUrl
-    ? `<img src="${escapeHtml(logoUrl)}" alt="HACA FORGE" height="28" style="display:block;height:28px;width:auto;border:0;outline:none;text-decoration:none;">`
-    : `<span style="font-family:${FONT};font-size:16px;line-height:20px;font-weight:800;letter-spacing:4px;color:${COLORS.ink};">HACA FORGE</span>`;
+    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(BRAND.logoAlt)}" height="28" style="display:block;height:28px;width:auto;border:0;outline:none;text-decoration:none;">`
+    : `<span style="font-family:${FONT};font-size:16px;line-height:20px;font-weight:800;letter-spacing:0.5px;color:${COLORS.ink};">${escapeHtml(BRAND.fullName)}</span>`;
 
   const footerLink = (url, label) =>
     `<a href="${escapeHtml(url)}" target="_blank" style="color:${COLORS.muted};text-decoration:underline;">${escapeHtml(label)}</a>`;
@@ -210,7 +212,7 @@ ${secondaryUrl ? renderSecondary({ label: secondary.label, url: secondaryUrl }) 
 </html>
 `;
 
-  const textParts = ['HACA FORGE', '', title];
+  const textParts = [BRAND.fullName, '', title];
   if (intro) textParts.push('', String(intro).trim());
   for (const r of rendered) textParts.push('', r.text);
   if (buttonUrl) textParts.push('', `${button.label}: ${buttonUrl}`);

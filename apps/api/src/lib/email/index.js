@@ -8,12 +8,13 @@ import { env } from '../../config/env.js';
 import { logger } from '../logger.js';
 import { createDriver } from './drivers.js';
 import { renderTemplate } from './templates.js';
+import { BRAND } from '@mmp/shared';
 
 export { renderTemplate, TEMPLATES, TEMPLATE_NAMES, maskEmail, maskPhone } from './templates.js';
 export { escapeHtml } from './layout.js';
 
 export const EMAIL_SEND_FAILED_MESSAGE = "We couldn't send the email. Try again.";
-export const DEFAULT_FROM = 'HACA Forge <no-reply@localhost>';
+export const DEFAULT_FROM = `${BRAND.name} <no-reply@localhost>`;
 
 let driver = null;
 let retryDelayMs = 1500;
@@ -33,8 +34,10 @@ export function setRetryDelay(ms) {
   retryDelayMs = ms;
 }
 
+/** EMAIL_LOGO_URL when set, otherwise the web app's own logo (an absolute URL, so email apps can load it). */
 export function templateContext() {
-  return { appUrl: env.FRONTEND_URL, logoUrl: env.EMAIL_LOGO_URL || '' };
+  const appUrl = String(env.FRONTEND_URL || '').replace(/\/+$/, '');
+  return { appUrl: env.FRONTEND_URL, logoUrl: env.EMAIL_LOGO_URL || (appUrl ? `${appUrl}${BRAND.logo}` : '') };
 }
 
 export function renderEmail(name, data) {

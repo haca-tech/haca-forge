@@ -3,7 +3,7 @@ import { executeAutomationRule } from '../automation/runner.js';
 import { runRetiredJob } from './retired.js';
 
 /**
- * Automation Job Processors for HACA Marketing OS
+ * Automation Job Processors
  * Executes Phase 7 Automation Rules and Report Generators with idempotency.
  */
 

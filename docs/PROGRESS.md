@@ -1,4 +1,4 @@
-# HACA Marketing OS — Conversion Progress
+# HACA Team-Space — Conversion Progress
 
 **Current test count (after IST step-deadline timezone fix):** API 2035 passing (131 files); web 658 passing (81 files). Typecheck 0 errors; web build clean.
 
@@ -35,7 +35,7 @@
 Full guide: `docs/EMAIL.md`.
 
 **What was there.**
-- One `lib/mailer.js` with console, smtp and resend options, and 16 unescaped "HACA Marketing OS" templates, 9 of them unused.
+- One `lib/mailer.js` with console, smtp and resend options, and 16 unescaped templates, 9 of them unused.
 - Most sends swallowed failures silently. `render.yaml` asked for `resend`, which was never installed.
 - Phone OTP had no SMS provider: the code was only written to the logs, and the 30s cooldown was enforced only in the browser.
 
@@ -1946,7 +1946,7 @@ Visual-only. Reference: cool grey-blue canvas, frosted panels, near-white cards,
 1. **Renaming & Scope Consistency:**
    - Renamed "Monthly Marketing Calendar", "Marketing Calendar", and "SM Calendar" to "Creative Calendar" across navigation, headers, breadcrumbs, notifications, emails, docs, rules, and OpenAPI descriptions.
    - Renamed report from "Weekly Marketing Report" to "Weekly Creative Report" (and digest job to "Weekly Creative Executive Digest").
-   - Product name **HACA Marketing OS** kept strictly untouched.
+   - Product name kept strictly untouched.
 2. **Multiple Calendars Support (5 Fixed Calendars):**
    - Added stable calendar keys and visual palette in `@mmp/shared`:
      - `sm` (SM) - Violet
@@ -2399,7 +2399,7 @@ Visual-only. Reference: cool grey-blue canvas, frosted panels, near-white cards,
    - `WorkListPage.tsx` & `CalendarPage.tsx`: Removed standalone item creation modal and button; individual works created as 1-row calendar plans.
    - `TrackerTab.tsx`: Button wording updated to `Skip step`, `Restore step`, `Change date`.
 4. **Wording Sweep**:
-   - Cleaned `Lead`, `TL`, `Team Lead`, `Deliverable`, `Brand`, `Audit Stream`, `FORGE` across code, comments, errors, docs, and UI.
+   - Cleaned `Lead`, `TL`, `Team Lead`, `Deliverable`, `Brand`, `Audit Stream` and the old product name across code, comments, errors, docs, and UI.
 
 ---
 
@@ -2416,7 +2416,7 @@ Visual-only. Reference: cool grey-blue canvas, frosted panels, near-white cards,
 ## Phase 0: Retire and Archive (Status: COMPLETE)
 
 ### 1. Executive Summary
-Phase 0 successfully stripped the legacy FORGE request-and-pipeline ticketing modules, legacy testing suites, and obsolete UI views while preserving all core platform infrastructure, authentication, socket communications, notifications, background worker foundations, and the critical **Access Requests** enabler (both public request flow and admin review). A unified, modern glassmorphic `PlaceholderPage` shell now serves all 14 Marketing OS destinations, and navigation has been updated to reflect the full Marketing OS information architecture.
+Phase 0 successfully stripped the legacy request-and-pipeline ticketing modules, legacy testing suites, and obsolete UI views while preserving all core platform infrastructure, authentication, socket communications, notifications, background worker foundations, and the critical **Access Requests** enabler (both public request flow and admin review). A unified, modern glassmorphic `PlaceholderPage` shell now serves all 14 HACA Team-Space destinations, and navigation has been updated to reflect the full HACA Team-Space information architecture.
 
 **Crucially, zero MongoDB collections were dropped or altered.** All 24 collections remain intact for the non-destructive data migration in Phase 1.
 
@@ -2425,26 +2425,26 @@ Phase 0 successfully stripped the legacy FORGE request-and-pipeline ticketing mo
 ### 2. What Was Removed (Retirements)
 
 #### Backend Modules (`apps/api/src/modules/`)
-The following 14 retired FORGE modules were completely deleted:
-1. `audit/` — Legacy FORGE audit log collection and endpoints.
+The following 14 retired legacy modules were completely deleted:
+1. `audit/` — Legacy audit log collection and endpoints.
 2. `comments/` — Request-level comment thread endpoints.
-3. `content/` — Legacy FORGE content deliverables/posts.
+3. `content/` — Legacy content deliverables/posts.
 4. `deliverables/` — Legacy deliverable files, versions, and upload tracking.
 5. `leave/` — Legacy leave and absence tracking.
 6. `masterData/` — Legacy custom field definitions, request forms, and master data.
 7. `pipelines/` — Legacy pipeline stages, steps, and transitions.
-8. `requests/` — Legacy FORGE request tickets, counters, and duplicate checking.
+8. `requests/` — Legacy request tickets, counters, and duplicate checking.
 9. `shoots/` — Legacy shoot planning and call sheets.
 10. `statusHistory/` — Legacy request state transition audit trails.
 11. `tasks/` — Legacy task assignments and subtasks.
-12. `teamAssignments/` — FORGE legacy assignment join collection.
-13. `teams/` — Legacy FORGE teams model and controller.
+12. `teamAssignments/` — Legacy assignment join collection.
+13. `teams/` — Legacy teams model and controller.
 14. `time/` — Legacy timesheet entries and tracking.
 15. `apps/api/src/lib/teamAccess.js` — Legacy team-scoping helper.
 16. `scripts/migrate-roles-v2.js` — Outdated migration script.
 
 #### Backend Test Suites (`apps/api/test/`)
-Deleted 12 retired test suites asserting FORGE ticketing behavior:
+Deleted 12 retired test suites asserting legacy ticketing behavior:
 - `phase2.test.js` through `phase10_e2e.test.js`
 - `roles_v2_scoping.test.js`
 - `teamAssignments.test.js`
@@ -2453,7 +2453,7 @@ Deleted 12 retired test suites asserting FORGE ticketing behavior:
 *Retained active test suites:* `apps/api/test/permissions.test.js` (8 tests) and `apps/api/test/status.test.js` (1 test).
 
 #### Frontend Pages & Components (`apps/web/src/`)
-Deleted all retired FORGE views and components:
+Deleted all retired legacy views and components:
 - `pages/admin/` — Deleted `AdminDashboard.tsx`, `AuditLogPage.tsx`, `MasterDataPage.tsx`, `SettingsPage.tsx`, `TeamsDepartmentsPage.tsx`.
 - `pages/calendar/` — Deleted legacy calendar views and clash modals (`BulkImportModal.tsx`, `CalendarEntryDrawer.tsx`, `CalendarPage.tsx`, `CapacityWidget.tsx`, `PublishModal.tsx`, `SmDashboard.tsx`).
 - `pages/lead/` — Deleted `ContentHubPage.tsx`, `LeadDashboard.tsx`, `LeadReviewQueuePage.tsx`.
@@ -2496,8 +2496,8 @@ Deleted all retired FORGE views and components:
   - Quick action buttons to return to `/dashboard`, `/work`, or `/people`.
 - **Navigation & Routing (`apps/web/src/App.tsx`, `apps/web/src/components/Layout.tsx`):**
   - `RootRedirect`: All authenticated roles now redirect to `/dashboard`.
-  - Mounted all 14 Marketing OS screens:
-    1. `/dashboard` — Marketing OS Dashboard (Phase 8)
+  - Mounted all 14 HACA Team-Space screens:
+    1. `/dashboard` — Dashboard (Phase 8)
     2. `/work/campaigns` — Campaigns Hub (Phase 4)
     3. `/work/shoots` — Shoots Planner (Phase 5)
     4. `/work/creative` — Creative Production Board (Phase 3)
@@ -2555,7 +2555,7 @@ Phase 0 successfully closed and verified.
 ## Phase 1: Profiles, People & Access Scoping (Status: COMPLETE)
 
 ### 1. Executive Summary
-Phase 1 established the foundation for the HACA Marketing OS 4-role model (`admin`, `marketing_head`, `team_lead`, `team_member`), query-level scoping through `resolveScope(user, filters)`, 7 fixed brand profiles, 7 operational departments, and 13 fixed creative job roles. The `Person` schema now replaces the legacy User abstraction, supporting operational assignments (`jobRole`, `profileAccess[]`, `reportsToIds[]`, `weeklyCapacityHours`) and auditing actions through `ActivityEvent`. The frontend `/people` view has been completely overhauled into a frosted glassmorphic People & Capacity setup interface supporting role-restricted operational editing.
+Phase 1 established the foundation for the HACA Team-Space 4-role model (`admin`, `marketing_head`, `team_lead`, `team_member`), query-level scoping through `resolveScope(user, filters)`, 7 fixed brand profiles, 7 operational departments, and 13 fixed creative job roles. The `Person` schema now replaces the legacy User abstraction, supporting operational assignments (`jobRole`, `profileAccess[]`, `reportsToIds[]`, `weeklyCapacityHours`) and auditing actions through `ActivityEvent`. The frontend `/people` view has been completely overhauled into a frosted glassmorphic People & Capacity setup interface supporting role-restricted operational editing.
 
 ---
 
@@ -2643,7 +2643,7 @@ Phase 1 established the foundation for the HACA Marketing OS 4-role model (`admi
 
 #### Part A: Request Access Flow & Permissions
 - **Public Form (`apps/web/src/pages/LoginPage.tsx`)**:
-  - Rebuilt the Request Access modal with HACA Marketing OS glassmorphism.
+  - Rebuilt the Request Access modal with HACA Team-Space glassmorphism.
   - Subtitle: *"Submit your details for Administrator review."*
   - Required fields validated with shared Zod schema (`requestAccessSchema`):
     - Full name, Work email, Phone.
@@ -2652,7 +2652,7 @@ Phase 1 established the foundation for the HACA Marketing OS 4-role model (`admi
     - Requested role: strictly `Team Member` and `Team Lead` with helper text: *"Your administrator confirms your final role."*
     - Brands you work on: multi-select pills for all 7 brand profiles (`PROFILES`).
     - Reason for access (min 10 characters).
-  - Completely removed legacy FORGE `skills` field and all references to `requester` / `department staff`.
+  - Completely removed legacy `skills` field and all references to `requester` / `department staff`.
   - Responsive at 360px viewport.
   - Clear field error indicators, submitting spinner/disabled state, duplicate pending error handling, and success feedback.
 - **Access Request Model & Backend Service (`apps/api/src/modules/access/`)**:
@@ -2671,12 +2671,12 @@ Phase 1 established the foundation for the HACA Marketing OS 4-role model (`admi
   - Support for rejection with reason and clarification requests with question.
   - Records domain `ActivityEvent` for every admin action.
 - **Mailer Templates (`apps/api/src/lib/mailer.js`)**:
-  - Updated `invite`, `accessRequestSubmitted`, `requestRejected`, and `infoNeeded` templates with HACA Marketing OS branding and wording.
+  - Updated `invite`, `accessRequestSubmitted`, `requestRejected`, and `infoNeeded` templates with the product branding and wording.
 
 #### Part B: Database Reset Plan & Script (`docs/DB_RESET_PLAN.md` & `scripts/reset-data-marketing-os.js`)
 - **Inventory & Plan (`docs/DB_RESET_PLAN.md`)**:
   - Discovered 28 collections in MongoDB via `listCollections()` with exact document counts.
-  - Formulated lifecycle actions: `profiles`, `departments`, and `activityevents` are **KEEP**; `users` is **RESET-USERS**; retired FORGE collections are **EMPTY**.
+  - Formulated lifecycle actions: `profiles`, `departments`, and `activityevents` are **KEEP**; `users` is **RESET-USERS**; retired legacy collections are **EMPTY**.
 - **Automated Reset Script (`scripts/reset-data-marketing-os.js`)**:
   - Dry run by default (changes nothing).
   - Refuses when `NODE_ENV === 'production'`.
@@ -2765,7 +2765,7 @@ Phase 1 established the foundation for the HACA Marketing OS 4-role model (`admi
 
 ### 1. Goals & Invariants Delivered
 - **Enforced Execution Traceability Hierarchy:**
-  - `WorkItem` is the central execution unit in Marketing OS.
+  - `WorkItem` is the central execution unit in HACA Team-Space.
   - **Strict Campaign Linkage:** A `WorkItem` strictly requires `campaignId` pointing to an existing, valid `Campaign`. Orphan deliverables are rejected at API/schema boundaries with HTTP 400 (`CAMPAIGN_REQUIRED`).
   - **Automatic Inheritance:** Inherits `profileId`, `relatedOKR`, and `relatedTarget` directly from the parent campaign's metadata and target anchor.
 - **7-Status Central State Machine (`transition.service.js`):**
@@ -2991,7 +2991,7 @@ With Phase 5 complete and verified:
 ## Phase 6: Global Filter Bar & Team Dashboard (Status: COMPLETE)
 
 ### 1. Executive Summary
-Phase 6 delivered the central executive cockpit and the universal cross-cutting filtering infrastructure for HACA Marketing OS. A universal, URL-synced `GlobalFilterContext` and glassmorphic `GlobalFilterBar` enable instant filtering across Brand Profiles, Departments, Months, and Deliverable Statuses. The complete 9-section `TeamDashboardPage` (`/dashboard` - Screen 2) provides the Marketing Head, Team Leads, and Team Members with real-time operational visibility into monthly targets, execution KPIs, today's immediate priorities, creative production output, campaign sprints, team workload distribution, lead funnel pacing, issues/blockers, and recent platform activity.
+Phase 6 delivered the central executive cockpit and the universal cross-cutting filtering infrastructure for HACA Team-Space. A universal, URL-synced `GlobalFilterContext` and glassmorphic `GlobalFilterBar` enable instant filtering across Brand Profiles, Departments, Months, and Deliverable Statuses. The complete 9-section `TeamDashboardPage` (`/dashboard` - Screen 2) provides the Marketing Head, Team Leads, and Team Members with real-time operational visibility into monthly targets, execution KPIs, today's immediate priorities, creative production output, campaign sprints, team workload distribution, lead funnel pacing, issues/blockers, and recent platform activity.
 
 All data aggregations are strictly scoped via `resolveScope(user, filters)`, preventing unauthorized data leakage across brand profiles and department boundaries, backed by an optimized compound index on `WorkItem`.
 
@@ -3073,7 +3073,7 @@ With Phase 6 complete and verified:
 ## Phase 7: Automation Rules, Reports & Notifications (Status: COMPLETE)
 
 ### 1. Executive Summary
-Phase 7 delivered the centralized automation and intelligence core of HACA Marketing OS. The platform now features the **7 standard Automation Rules** (managing month-end scorecard runs, overdue deliverable escalations, stagnant task warnings, cross-functional blocker alerts, revision pattern detection, LeadSquared live sync, and weekly marketing digests) with built-in execution idempotency, and the **6 Marketing OS Report Definitions** with on-demand HTML email generation and live interactive reporting.
+Phase 7 delivered the centralized automation and intelligence core of HACA Team-Space. The platform now features the **7 standard Automation Rules** (managing month-end scorecard runs, overdue deliverable escalations, stagnant task warnings, cross-functional blocker alerts, revision pattern detection, LeadSquared live sync, and weekly marketing digests) with built-in execution idempotency, and the **6 HACA Team-Space Report Definitions** with on-demand HTML email generation and live interactive reporting.
 
 Frontend Screen 14 (`/reports` - `ReportsPage.tsx`) provides an executive console with tabs for Report Definitions, Automation Rules, and a Live Interactive Viewer with responsive glass aesthetics.
 
@@ -3150,7 +3150,7 @@ Phase 7 transitioned seamlessly into Phase 8.
 
 ### 1. Executive Summary
 Phase 8 delivered complete bi-directional LeadSquared (LSQ) CRM synchronization, data integrity guards, lead funnel analytics, and data hygiene remediation:
-- **Read-Authoritative Architectural Guarantee**: LSQ is established as the authoritative source of truth. Direct mutations (POST, PUT, PATCH, DELETE) to lead records and funnel stages via the Marketing OS API are strictly blocked with `HTTP 405 READ_AUTHORITATIVE_CONSTRAINT`.
+- **Read-Authoritative Architectural Guarantee**: LSQ is established as the authoritative source of truth. Direct mutations (POST, PUT, PATCH, DELETE) to lead records and funnel stages via the HACA Team-Space API are strictly blocked with `HTTP 405 READ_AUTHORITATIVE_CONSTRAINT`.
 - **Inbound Lead Auto-Task Creation**: Inbound WhatsApp leads (`WhatsApp Inbound`) automatically spawn a prioritized `WorkItem` assigned to the WhatsApp Marketer (or WhatsApp department) with an SLA turnaround deadline and activity audit event.
 - **Idempotent Sync Engine**: Idempotent synchronization keyed on `lsqLeadId` with live LSQ REST API integration and an offline deterministic fixture engine generating 12 funnel stages, 19 lead acquisition sources, and 7 brand profiles.
 - **Screen 12: Lead Funnel (`/leads`)**: Visual 12-stage pipeline conversion and drop-off analysis, executive metric strip ($CPL = \frac{\text{Spend}}{\text{Ad Leads}}$, $CPQL = \frac{\text{Spend}}{\text{Qualified Leads}}$, $\text{Qualified \%} = \frac{\text{Qualified}}{\text{Total}} \times 100$), and 19-channel source acquisition breakdown.
@@ -3224,7 +3224,7 @@ Phase 8 transitioned cleanly into Phase 9.
 ## Phase 9: Performance Dimensions, Hardening & QA (Status: COMPLETE)
 
 ### 1. Executive Summary
-Phase 9 successfully concluded the Master Build Plan for the HACA Marketing OS:
+Phase 9 successfully concluded the Master Build Plan for the HACA Team-Space:
 - **5 Performance Dimensions Calculation Service (`modules/people/metrics.js`)**:
   - Implemented the canonical multi-dimensional evaluation model specified in Spec Section 8.7:
     1. **Output**: Completed deliverables count, in-progress items, creative volume, and executed campaigns count.
@@ -3386,7 +3386,7 @@ Pass 1 resolves all high-priority session stability, authentication, and core se
 ## Scope Reset R1: Complete Removal of Leads, Campaigns, and Monthly Targets (Status: COMPLETE)
 
 ### 1. Executive Summary
-Scope Reset R1 decisively cleans the HACA Marketing OS codebase of all commercial lead management, CRM synchronization (LSQ), campaign budgeting/spend, and monthly revenue/lead targets, refocusing the system strictly on **Work and Team management for HACA only**.
+Scope Reset R1 decisively cleans the HACA Team-Space codebase of all commercial lead management, CRM synchronization (LSQ), campaign budgeting/spend, and monthly revenue/lead targets, refocusing the system strictly on **Work and Team management for HACA only**.
 
 All associated backend modules, database models, API routes, scheduled jobs, report definitions, permissions, frontend pages, navigation links, filters, and environment variables were deleted or refactored. Work items are decoupled from campaigns and now function autonomously under the single-brand HACA profile (`profileId: 'haca'`).
 
@@ -3466,7 +3466,7 @@ All associated backend modules, database models, API routes, scheduled jobs, rep
 ## Scope Reset R2: Role Model Change (Status: COMPLETE)
 
 ### 1. Executive Summary
-Scope Reset R2 transitioned HACA Marketing OS from the legacy multi-tier structure to a lean 5-role model tailored specifically for HACA:
+Scope Reset R2 transitioned HACA Team-Space from the legacy multi-tier structure to a lean 5-role model tailored specifically for HACA:
 - **`admin`**: Full platform authority with dynamically derived permissions.
 - **`creative_head`**: Direct review approvals, creative governance, and team assignment.
 - **`executive`**: Read-only stakeholder view across the entire operating footprint.
@@ -3600,7 +3600,7 @@ All legacy role keys (`marketing_head`, `team_lead`) have been retired across th
 #### Dry-Run Execution Log (`node scripts/migrate-roles-r2.js`)
 ```
 ================================================================
-🛡️  MARKETING OS ROLE MIGRATION R2: DRY RUN (Zero changes made)
+🛡️  ROLE MIGRATION R2: DRY RUN (Zero changes made)
 ================================================================
 Connected Database: marketing_portal
 Total Users Found:  5
@@ -3640,7 +3640,7 @@ node scripts/migrate-roles-r2.js --rollback --backup-col=<backup_collection_name
 ## Scope Reset R3: Calendar Plans, Creative Head Approval & Intelligent Assignment (Status: COMPLETE)
 
 ### 1. Executive Summary
-Scope Reset R3 delivers the complete end-to-end content marketing lifecycle for HACA Marketing OS:
+Scope Reset R3 delivers the complete end-to-end content marketing lifecycle for HACA Team-Space:
 - **Campaign Planning & Grid Creation:** Monthly and project-based `CalendarPlan` generation, Excel/CSV spreadsheet template generation and validation preview, grid-based row authoring, and state machine transitions.
 - **Creative Head Approval & Revision Cycle:** Selective row-by-row approvals, change request feedback with comments per row, and re-submission workflows without mutating already-approved deliverables.
 - **Automated Stage Generation:** Stages (`Content`, `Script`, `Shoot`, `Design`, `Edit`, `Post`) generated **only upon row approval**, computing backward due-date offsets from the final posting date ($F$). Stage 1 unlocks immediately while subsequent stages remain securely locked.
@@ -3729,7 +3729,7 @@ Scope Reset R3 delivers the complete end-to-end content marketing lifecycle for 
 ## Scope Reset R4: Dashboard, Reports, Automation, Journey Tests & Final Cleanup (Status: COMPLETE)
 
 ### 1. Executive Summary
-Scope Reset R4 delivers the final operational polish, executive governance, scheduled automations, reporting digests, session security, and end-to-end multi-role test verifications for HACA Marketing OS:
+Scope Reset R4 delivers the final operational polish, executive governance, scheduled automations, reporting digests, session security, and end-to-end multi-role test verifications for HACA Team-Space:
 - **Operational Dashboard:** 8 distinct operational sections tailored for `admin`, `creative_head`, `sm_manager`, and `executive` (with `team_member` redirected immediately to `/my-work`): Month plan status, KPI strip (7 filtered metrics), Today's priorities, Production stats & trend, Team workload (real uncapped percentage), Issues and blockers, Waiting for approval (primary review block for Creative Head), and Recent activity. Strictly zero commercial targets, funnels, or campaigns.
 - **Four Canonical Reports:** Four saved report definitions (`weekly_marketing`, `monthly_scorecard`, `creative_production`, `team_performance`). "Generate Now" is restricted to `creative_head` and `admin`, while `executive` and `sm_manager` have read-only visibility. Report recipients support both user ObjectIds and external email addresses.
 - **Six Scheduled Automation Rules:** Six active worker rules (`month_end_report`, `overdue_escalation`, `todo_escalation`, `blocker_dependency_alert`, `revision_pattern_flag`, `weekly_report`) scheduled via BullMQ and in-memory intervals. Each rule tracks `lastRunAt` and `lastRunStatus` with manual trigger support.
@@ -4049,7 +4049,7 @@ Resolved all reported issues on the **Calendar > Plans** page for the SM Manager
 - **Page Header Text:** Updated to: `"Build the monthly content calendar, check your spreadsheet before upload, and follow the Creative Head's approval row by row."`.
 
 #### D. Comprehensive Wording Sweep
-- Replaced all instances of `HACA FORGE` with `HACA Marketing OS` in `<title>`, `<meta>`, `LoginPage.tsx`, `SetPasswordPage.tsx`, `Layout.tsx`, `service.js`, `mailer.js`, and `README.md`.
+- Replaced the old product name with the then-current one in `<title>`, `<meta>`, `LoginPage.tsx`, `SetPasswordPage.tsx`, `Layout.tsx`, `service.js`, `mailer.js`, and `README.md`.
 - Search placeholder updated from `'Search cases & requests'` to `'Search tasks and content'`.
 - Eradicated ticketing terminology (`case`, `ticket`, `campaign` outside proper contexts) across user-facing views.
 
@@ -4071,7 +4071,7 @@ Created dedicated 18-test test suite asserting:
 7. Default plan title derived as `<Month> <Year>` when omitted; title editing via PATCH.
 8. Delete allowed only for Draft plans without approved rows; blocked for approved rows; logs `calendar_plan.deleted` in `ActivityEvent`.
 9. Database repair utility repairs inconsistent plans and logs changes.
-10. UI Text Scan verifies zero forbidden strings (`FORGE`, `Search cases & requests`, old subheader text) in web pages.
+10. UI Text Scan verifies zero forbidden strings (the old product name, `Search cases & requests`, old subheader text) in web pages.
 
 ### 4. Final Quality Gates
 - **`npm run typecheck`:** **PASSED** (0 errors across `@mmp/shared`, `@mmp/api`, `@mmp/web`).
@@ -4190,7 +4190,7 @@ The system delivers a unified, high-throughput Review Studio cockpit at `/feedba
 
 #### D. Regression Sweep & Polish
 - **Link-Only Placeholders:** Purged old link-only submission placeholders in favor of typed payloads.
-- **Role & Label Modernization:** Cleaned obsolete `Lead` labels (renamed to `isReviewerOrAdmin`), verified 0 hits for `FORGE`.
+- **Role & Label Modernization:** Cleaned obsolete `Lead` labels (renamed to `isReviewerOrAdmin`), verified 0 hits for the old product name.
 - **Responsive Layouts & Keyboard Order:** Verified mobile stacked viewports, touch targets ($\ge 44$px), and tab orders across Writing Studio, Review Studio, and Media Workspaces.
 
 ---
@@ -5464,3 +5464,17 @@ The Telegram bot (Phase TG1 and its follow-ups above) is no longer wanted. It wa
 
 - The Bunny trial expired, pending plan upgrade. Real Bunny storage cannot be checked until then. The automated tests use a local mock Bunny server, so they do not depend on the plan.
 - No real email has been sent from the new sender yet.
+
+## Phase RB — Rebrand to HACA Team-Space (2026-12-18)
+
+- **One source:** `BRAND` in `packages/shared/src/brand.ts` (name, full name, tagline, logo, compact logo, alt text). Web and API read the name from it.
+- **Logo:** `<BrandLogo>` (`apps/web/src/components/brand/BrandLogo.tsx`), variants `full` (with "Marketing OS"), `compact` (one line) and `mark` (square H), sizes sm, md, lg, and `invert` for dark surfaces. Header: compact from 640px, the mark below, inside a 44px link. Sign-in and Set password: compact, md (22px), aligned with the page content. Emails: the full logo.
+- **Images:** `public/brand/haca-teamspace-logo.png` and `haca-teamspace-compact.png`, trimmed with transparent backgrounds from the logo PNG supplied in Downloads. New `favicon.svg` (black rounded square, white H) and `site.webmanifest`. Removed the old FORGE files: `favicon.png`, `favicon-32x32.png`, `haca-icon.png`, `haca-forge-logo.png`, `haca-forge-logo-white.png`.
+- **Tab titles:** `usePageTitle` sets "<Page> · HACA Team-Space": once in `Layout` from the current page name, and on Sign in, Request access, Reset password, Set password and Access restricted.
+- **Emails:** every subject starts with "[HACA Team-Space]"; the header logo is `EMAIL_LOGO_URL`, otherwise `FRONTEND_URL` + `/brand/haca-teamspace-logo.png`; footer and plain text use the new name. Overdue notifications and the Excel export creator use `BRAND.name`.
+- **Docs:** old names replaced in README and docs; history lines reworded so they stay true. The one historical mention is in `docs/CONTEXT.md` (History, item 9).
+- **Not changed (category F):** the `admin@hacaforge.com` login, cookies, storage keys, JWT settings, queues, socket events, database names, the Bunny storage zone and CDN host, `haca-forge.pages.dev`, the repo and folder name, `@mmp/*` and the root package name.
+- **Not built (not in the app):** a 404 page (unknown URLs redirect to `/`), a splash screen, SMS text (codes go by email), PNG favicons and an apple-touch icon.
+- **Tests (6 new):** `brand_guard.test.js` (1), `BrandLogo.test.tsx` (3: full, mark, invert), `LayoutBrand.test.tsx` (1), and 1 in `email_smtp.test.js` (OTP and other subjects carry the name, never the old one). Existing email tests and snapshots were updated to read the name from `BRAND`.
+- **Gate:** typecheck 0 errors, web build clean. Baseline: API 147 files / 2347 tests, web 98 / 944, total 245 / 3291, no skips. Now: API 148 / 2349, web 100 / 948, total 248 / 3297, no skips, no failures. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST, same files as the baseline.
+- **Branch:** `rb-rebrand`, not merged.

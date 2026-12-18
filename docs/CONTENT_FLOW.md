@@ -1,4 +1,4 @@
-# Content Flow Specification: HACA Marketing OS (Workflow V2)
+# Content Flow Specification: HACA Team-Space (Workflow V2)
 
 *Content calendar plans, verification & approvals, stage pipelines, assignments, execution, and live tracking*  
 *Source of Truth: [docs/WORKFLOW.md](file:///c:/Users/ADMIN/OneDrive/Desktop/HACA/TECH/haca-forge/docs/WORKFLOW.md) and [docs/SCOPE_RESET.md](file:///c:/Users/ADMIN/OneDrive/Desktop/HACA/TECH/haca-forge/docs/SCOPE_RESET.md)*  
