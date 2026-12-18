@@ -3,9 +3,9 @@
 **Current as of:** 10 November 2026 (after Phase 11)  
 **Repository:** HACA Team-Space (`haca-forge`)  
 **Technology Stack:** Node 22 LTS, Express 5 (ESM), React 18, Vite 6, TypeScript, Tailwind CSS, MongoDB (Mongoose), Socket.io, node-cron.  
-**Test Suite Status:** **1765 tests passing across 118 test files (0 failures)**  
-- `@mmp/api`: 1427 tests passed across 71 test files  
-- `@mmp/web`: 338 tests passed across 47 test files  
+**Test Suite Status:** **3297 tests passing across 248 test files (0 failures)**  
+- `@mmp/api`: 2349 tests passed across 148 test files  
+- `@mmp/web`: 948 tests passed across 100 test files  
 - The API tests set their own test-only JWT secrets (`apps/api/vitest.config.js`), so a fresh checkout passes with no `.env`.  
 
 ---
