@@ -6,8 +6,10 @@ import { SELECTABLE_DEPARTMENTS, JOB_ROLES, requestAccessSchema, type Requestabl
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, ShieldAlert, Sparkles } from 'lucide-react';
 import { homePathFor } from '../lib/access';
 import { AuthShell } from '../components/auth/AuthShell';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 type View = 'signin' | 'request' | 'forgot';
+const VIEW_TITLES: Record<View, string> = { signin: 'Sign in', request: 'Request access', forgot: 'Reset password' };
 
 /** Small label above a field, tied to it by id. */
 const FieldLabel: React.FC<{ htmlFor: string; children: React.ReactNode; aside?: React.ReactNode }> = ({ htmlFor, children, aside }) => (
@@ -56,6 +58,7 @@ export const LoginPage: React.FC = () => {
 
   // Which panel the card shows: sign in, request access or reset password.
   const [view, setView] = useState<View>('signin');
+  usePageTitle(VIEW_TITLES[view]);
 
   // Login form state
   const [email, setEmail] = useState('');

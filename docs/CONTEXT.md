@@ -1,11 +1,11 @@
-# HACA Marketing OS — Master Project Context
+# HACA Team-Space — Master Project Context
 
 **Current as of:** 10 November 2026 (after Phase 11)  
-**Repository:** HACA Marketing OS (`haca-forge`)  
+**Repository:** HACA Team-Space (`haca-forge`)  
 **Technology Stack:** Node 22 LTS, Express 5 (ESM), React 18, Vite 6, TypeScript, Tailwind CSS, MongoDB (Mongoose), Socket.io, node-cron.  
-**Test Suite Status:** **1765 tests passing across 118 test files (0 failures)**  
-- `@mmp/api`: 1427 tests passed across 71 test files  
-- `@mmp/web`: 338 tests passed across 47 test files  
+**Test Suite Status:** **3297 tests passing across 248 test files (0 failures)**  
+- `@mmp/api`: 2349 tests passed across 148 test files  
+- `@mmp/web`: 948 tests passed across 100 test files  
 - The API tests set their own test-only JWT secrets (`apps/api/vitest.config.js`), so a fresh checkout passes with no `.env`.  
 
 ---
@@ -13,7 +13,7 @@
 ## 1. Who and What
 
 - **Owner & Developer:** Mubashir (Mubashir PP), MERN developer at HACA, founder of Orvynlabs. Prefers direct, actionable output, exact prompts, and code blocks over long conversational explanations.
-- **Product:** HACA Marketing OS (formerly FORGE / Media Manager). Internal creative and marketing operations portal for HACA's in-house team to plan, assign, produce, review, publish, and track creative deliverables (Reels and 14 design types) across 5 creative calendars.
+- **Product:** HACA Team-Space | Marketing OS. Internal creative and marketing operations portal for HACA's in-house team to plan, assign, produce, review, publish, and track creative deliverables (Reels and 14 design types) across 5 creative calendars.
 - **Stakeholders:** Abu Nabhan (Marketing Head), Social Media Manager, Creative Manager, and the internal creative/production team.
 - **Operating Model:** Antigravity (AI IDE agent in Planning mode) writes and executes code. Claude / Assistant drafts specifications, diagnostics, and exact pasteable prompts following `PROMPT_STYLE_GUIDE.md`. One phase per session, verified with tests before advancing.
 
@@ -36,8 +36,8 @@
 
 ## 3. History of Scope & Decisions
 
-1. **Original FORGE:** Intake-and-pipeline portal for other departments. 8 roles. Removed.
-2. **HACA Marketing OS Spec V1:** Campaigns, monthly targets, LSQ lead funnel, 7 brand profiles.
+1. **Original intake portal:** Intake-and-pipeline portal for other departments. 8 roles. Removed.
+2. **Spec V1:** Campaigns, monthly targets, LSQ lead funnel, 7 brand profiles.
 3. **Major Scope Reset (23 Oct 2026):**
    - **Completely removed:** Leads, LSQ, funnel, Data Center, Campaigns, Monthly Targets, multi-brand profiles, attendance/leave, file libraries.
    - Portal manages **work and team only**.
@@ -51,6 +51,7 @@
    - Edit Profile modal with avatar crop at `/profile` and `/team/:id`.
    - Registered email locked for users; editable only by Administrator.
    - Mobile phone number verified via 6-digit SMS OTP (`POST /api/me/phone-otp/send`, `POST /api/me/phone-otp/verify`).
+9. **Rebrand (18 Dec 2026):** FORGE / HACA Marketing OS → HACA Team-Space | Marketing OS.
 
 ---
 

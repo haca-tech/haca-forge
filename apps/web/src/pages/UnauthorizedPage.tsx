@@ -1,8 +1,10 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { ShieldX, ArrowLeft } from 'lucide-react';
+import { usePageTitle } from '../hooks/usePageTitle';
 
 export const UnauthorizedPage: React.FC = () => {
+  usePageTitle('Access restricted');
   return (
     <div className="min-h-screen flex flex-col justify-center items-center px-4 text-center">
       <div className="glass-modal max-w-md w-full p-8 shadow-modal-glass border border-white text-center">

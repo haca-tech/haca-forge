@@ -203,7 +203,7 @@ export async function handleDomainEvent(eventName, payload, io = ioInstance) {
       }
 
       default:
-        // Future Marketing OS domain events (blockers, revisions, escalations) handled in Phase 5 & 7
+        // Future domain events (blockers, revisions, escalations) handled in Phase 5 & 7
         return;
     }
 

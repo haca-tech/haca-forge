@@ -70,7 +70,7 @@
 #### Desktop Wireframe (>= 1024px)
 ```text
 +--------------------------------------------------------------------------------------------------------------------+
-| HACA Marketing OS  |  Creative Calendar   Work   Operations v   Organization v   [Search...]   (Bell)  (Avatar v)      |
+| HACA Team-Space  |  Creative Calendar   Work   Operations v   Organization v   [Search...]   (Bell)  (Avatar v)      |
 +--------------------------------------------------------------------------------------------------------------------+
 | Team Directory                                                                                    [+ Add Member]   |
 | View and manage team members, assignments, capacity, and individual performance profiles                           |
@@ -326,7 +326,7 @@ $$\text{FirstPassApprovalRate} = \frac{\text{CompletedSteps with } \text{Rounds}
 ### 7.1 Desktop Wireframe (>= 1024px)
 ```text
 +--------------------------------------------------------------------------------------------------------------------+
-| HACA Marketing OS  |  Creative Calendar   Work   Operations v   Organization v   [Search...]   (Bell)  (Avatar v)      |
+| HACA Team-Space  |  Creative Calendar   Work   Operations v   Organization v   [Search...]   (Bell)  (Avatar v)      |
 +--------------------------------------------------------------------------------------------------------------------+
 | [<- Back to Team Directory]                                                     [Reassign Steps] [Edit Details v]  |
 |                                                                                                                    |

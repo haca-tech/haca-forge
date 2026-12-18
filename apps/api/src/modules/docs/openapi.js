@@ -1,12 +1,12 @@
-import { ROLE_KEYS } from '@mmp/shared';
+import { ROLE_KEYS, BRAND } from '@mmp/shared';
 /**
- * OpenAPI 3.0 Specification for Marketing Workflow & Content Management Portal
+ * OpenAPI 3.0 specification for the HACA Team-Space API
  */
 
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
-    title: 'Marketing Workflow & Content Management Portal API',
+    title: `${BRAND.fullName} API`,
     version: '1.0.0',
     description:
       'Production API for marketing requests, social media calendar planning, content items, stage-by-stage pipelines, shoot planner, review studio, time tracking, and analytics.',

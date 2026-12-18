@@ -1,4 +1,4 @@
-# HACA Marketing OS — Team Chat Specification (Source of Truth)
+# HACA Team-Space — Team Chat Specification (Source of Truth)
 
 **Document Type:** Functional & Technical Architecture Specification  
 **Authority:** Single Source of Truth for Team Chat, Groups, Direct Messages, Share-to-Chat, Socket.io Real-Time Protocol, and Chat Permissions  

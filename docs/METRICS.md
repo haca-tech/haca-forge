@@ -2,7 +2,7 @@
 
 ## 1. Overview & Core Philosophy
 
-HACA Marketing OS enforces individual work tracking measured exclusively from each worker's own start. Common, shared timing indicators (such as shared countdown clocks, time-of-day publish deadlines, and arbitrary hour-based escalation timers) are completely removed from worker views.
+HACA Team-Space enforces individual work tracking measured exclusively from each worker's own start. Common, shared timing indicators (such as shared countdown clocks, time-of-day publish deadlines, and arbitrary hour-based escalation timers) are completely removed from worker views.
 
 Each team member and every deliverable step is tracked individually with full fidelity across revision rounds and non-working intervals (Blocked and Pending).
 

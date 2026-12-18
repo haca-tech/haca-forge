@@ -1,6 +1,6 @@
 # Setting up a fresh database (MongoDB Atlas)
 
-How to prepare a new, empty database for HACA Marketing OS with `apps/api/scripts/setup-fresh-database.js`. The script is for an **empty** database only. It never wipes, migrates or edits existing data.
+How to prepare a new, empty database for HACA Team-Space with `apps/api/scripts/setup-fresh-database.js`. The script is for an **empty** database only. It never wipes, migrates or edits existing data.
 
 ---
 

@@ -1,6 +1,6 @@
 # Access & Approvals
 
-Who can do what in HACA Marketing OS, who approves and reviews on each calendar, the rules nobody can change, and how to undo a mistake. Admins manage all of this on **Access & Approvals** (`/settings/access`).
+Who can do what in HACA Team-Space, who approves and reviews on each calendar, the rules nobody can change, and how to undo a mistake. Admins manage all of this on **Access & Approvals** (`/settings/access`).
 
 ---
 

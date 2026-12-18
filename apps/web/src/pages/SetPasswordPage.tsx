@@ -4,7 +4,11 @@ import { apiFetch, ApiError } from '../lib/api';
 import { Lock, CheckCircle2, AlertCircle, ArrowRight, Eye, EyeOff, ShieldCheck } from 'lucide-react';
 
 import { DataLoader } from '../components/DataLoader';
+import { BrandLogo } from '../components/brand/BrandLogo';
+import { usePageTitle } from '../hooks/usePageTitle';
+import { BRAND } from '@mmp/shared';
 export const SetPasswordPage: React.FC = () => {
+  usePageTitle('Set password');
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
   const navigate = useNavigate();
@@ -110,16 +114,12 @@ export const SetPasswordPage: React.FC = () => {
     <div className="min-h-screen flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden bg-ui-canvas">
       <div className="w-full max-w-[440px] z-10">
         <div className="text-center mb-8 flex flex-col items-center">
-          <img
-            src="/haca-forge-logo.png"
-            alt="HACA Marketing OS"
-            className="h-8 sm:h-9 w-auto object-contain drop-shadow-xs transition-transform duration-200 hover:scale-[1.02] mb-3"
-          />
+          <BrandLogo size="md" variant="compact" className="mb-4" />
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Set Account Password
           </h1>
           <p className="mt-1 text-xs text-slate-500 font-medium">
-            Establish your credentials to access HACA Marketing OS
+            Establish your credentials to access {BRAND.name}
           </p>
         </div>
 

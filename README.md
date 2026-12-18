@@ -1,4 +1,4 @@
-# HACA Marketing OS
+# HACA Team-Space | Marketing OS
 
 The internal operations operating system for HACA, managing WORK (content pieces, deliverables, production workflows, feedback, blockers) and TEAM (capacities, auto-assignment, workload, performance digest) exclusively for HACA.
 

@@ -1,4 +1,4 @@
-# HACA Marketing OS — UI Standards & Component Design System
+# HACA Team-Space — UI Standards & Component Design System
 
 **Document Authority:** Single Source of Truth for Visual Design, Layout Shells, Glassmorphism Tokens, Spacing Grid, Core Components, Accessibility, and Mobile Responsiveness.  
 **Scope:** Universal across all five canonical roles (`admin`, `creative_lead`, `sm_manager`, `creative_head`, `executive`).

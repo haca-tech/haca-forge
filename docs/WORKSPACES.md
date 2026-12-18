@@ -1,9 +1,9 @@
-# HACA Marketing OS — Role-Based Workspaces & Project Master Reference
+# HACA Team-Space — Role-Based Workspaces & Project Master Reference
 
 **Document Version:** 3.0.0  
 **Status:** Canonical Source of Truth  
 **Codebase:** `haca-forge` (Monorepo: `@mmp/shared`, `@mmp/api`, `@mmp/web`)  
-**Current System State:** 1765/1765 tests passing across 118 test files (API 1427 in 71 files, web 338 in 47 files); 0 TypeScript errors; clean web build (after Phase 11)  
+**Current System State:** 3297/3297 tests passing across 248 test files (API 2349 in 148 files, web 948 in 100 files); 0 TypeScript errors; clean web build (after Phase RB)  
 **Current Date:** 8 November 2026  
 
 > **Phase 12b: Roles.** The 5-role model below is replaced by 7 roles: `admin`, `creative_head` (read-only, was the approver), `production_head` (read-only, new), `creative_lead` (approver, was `creative_head`), `growth_lead` (approver, new; Ads only from Phase 13), `sm_manager` (owns every Post step) and `executive` (workers, was `team_member`). Role keys and names in this document were renamed to match. The workspaces stay locked behind `WORKSPACES_LOCKED` (Phase 12). Step eligibility comes from the worker's job role (Writer, Cinematographer, Graphic Designer, Video Editor, All Rounder); Post is SM Managers only. See docs/ROLES_AND_FEATURES.md and docs/CONTEXT.md §4.1 for the full matrix.
@@ -53,7 +53,7 @@
 
 # 1. Executive Summary & Project Mission
 
-**HACA Marketing OS** is the centralized operational platform powering the creative production, planning, review, and publishing workflows of HACA's in-house marketing team.
+**HACA Team-Space** is the centralized operational platform powering the creative production, planning, review, and publishing workflows of HACA's in-house marketing team.
 
 ### Primary Operational Mandates
 1. **Work & Team Management Only:** Following the Major Scope Reset, all non-operational modules (Leads, LSQ, Funnels, Campaigns, Targets, Multi-Brand Profiles) were completely excised.
@@ -575,13 +575,13 @@ Vite Build:   Clean production bundle (npm run build)
 
 ### Breakdown by Workspace
 * **`@mmp/shared`:** Typings, deliverable enums, backward offsets, Zod schemas compiled cleanly via `tsup`.
-* **`@mmp/api` (Backend):** **1427 passed tests across 71 test files**, including:
+* **`@mmp/api` (Backend):** **2349 passed tests across 148 test files**, including:
   - `test/phone_otp_profile.test.js` (9 tests covering 6-digit SMS OTP generation, expiry, rate limiting, and email lock).
   - `test/team_profile_api.test.js` (16 tests covering Team Directory, Worker Profile tabs, and RBAC).
   - `test/profile_and_settings.test.js` (34 tests covering strict schemas, avatar upload/delete, sessions, and password security).
   - `test/chat_system.test.js` & `test/chat_share_polish.test.js` (50 tests covering chat channels, DMs, socket events, and share-to-chat).
   - `test/individual_tracking_and_timing.test.js` & `test/step_deadlines_plan_form.test.js`.
-* **`@mmp/web` (Frontend):** **338 passed tests across 47 test files**, including:
+* **`@mmp/web` (Frontend):** **948 passed tests across 100 test files**, including:
   - `src/pages/team/__tests__/TeamProfileSuite.test.tsx` (Team Directory, Worker Profile, craftsmanship metrics).
   - `src/pages/work/workspaces/__tests__/ShootWorkspaceSuite.test.tsx` (13 tests verifying clip gallery, phone uploads, and per-clip feedback).
   - `src/pages/work/workspaces/__tests__/Workspaces.test.tsx` (8 tests verifying Shoot, Edit, Design, and Post workspaces).

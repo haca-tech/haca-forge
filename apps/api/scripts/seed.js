@@ -3,6 +3,7 @@ import { connectDB, disconnectDB } from '../src/config/db.js';
 import { seedReferenceData } from '../src/modules/referenceData/service.js';
 import { ensureBaselineUsers } from '../src/modules/people/baselineUsers.js';
 import { logger } from '../src/lib/logger.js';
+import { BRAND } from '@mmp/shared';
 
 async function seed() {
   if (env.NODE_ENV === 'production') {
@@ -11,7 +12,7 @@ async function seed() {
   }
 
   await connectDB();
-  logger.info('🌱 Starting clean database seed for HACA Marketing OS baseline (Phase 1)...');
+  logger.info(`🌱 Starting clean database seed for the ${BRAND.name} baseline (Phase 1)...`);
 
   try {
     // 1. Seed Reference Data (Departments)
