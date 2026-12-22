@@ -424,7 +424,7 @@ export const ShootWorkspace: React.FC<ShootWorkspaceProps> = ({
           )}
 
           {/* Persistent Submit Bar at Bottom of Left Panel */}
-          <div className="mt-auto pt-4 border-t border-ui-line flex flex-wrap items-center justify-between gap-3 bg-ui-canvas sticky bottom-0 py-3 z-10">
+          <div className="mt-auto pt-4 border-t border-ui-line flex flex-wrap items-center justify-between gap-3 bg-ui-canvas sticky bottom-0 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] z-10">
             <div>
               <p className="text-xs font-bold text-ui-ink">
                 {clips.length} clip{clips.length === 1 ? '' : 's'} ready
