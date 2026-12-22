@@ -25,7 +25,7 @@ export async function ensureBaselineUsers() {
     return { created: false, reason: 'no-password' };
   }
   const tech = await Department.findOne({ code: 'tech' }).select('_id').lean();
-  await Person.create({
+  const created = await Person.create({
     name: 'System Administrator',
     email,
     passwordHash: await bcrypt.hash(env.ADMIN_SEED_PASSWORD, 10),
@@ -36,5 +36,7 @@ export async function ensureBaselineUsers() {
     mustSetPassword: false,
   });
   logger.info(`Created the missing admin account: ${email}`);
+  const { syncUserTeamChatMembership } = await import('../chat/service.js');
+  await syncUserTeamChatMembership(created._id).catch(() => {});
   return { created: true, reason: 'missing' };
 }

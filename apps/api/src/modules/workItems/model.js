@@ -388,5 +388,7 @@ workItemSchema.index({ workType: 1, status: 1 });
 workItemSchema.index({ departmentId: 1, status: 1, deadline: 1 });
 workItemSchema.index({ contentPieceId: 1, stageOrder: 1 });
 workItemSchema.index({ contentPieceId: 1, stageKey: 1 });
+// Phase PERF: the dashboard's "changed since yesterday" branch.
+workItemSchema.index({ updatedAt: 1 });
 
 export const WorkItem = mongoose.model('WorkItem', workItemSchema);

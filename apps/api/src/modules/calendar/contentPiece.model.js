@@ -264,6 +264,8 @@ contentPieceSchema.index({ postingDate: 1, contentType: 1 });
 // Reports (R2): a period's works, by calendar or by publish date and row status.
 contentPieceSchema.index({ calendar: 1, postingDate: 1 });
 contentPieceSchema.index({ postingDate: 1, rowStatus: 1 });
+// Phase PERF: the dashboard's pending row-edit requests.
+contentPieceSchema.index({ 'pendingEdit.status': 1 });
 
 export const ContentPiece = mongoose.model('ContentPiece', contentPieceSchema);
 export default ContentPiece;

@@ -22,6 +22,7 @@ import {
   stuckAtText,
   summarize,
   todayKey,
+  WORK_ITEM_STATUSES,
 } from '@mmp/shared';
 import { ContentPiece } from '../calendar/contentPiece.model.js';
 import { CalendarPlan } from '../calendar/plan.model.js';
@@ -50,6 +51,7 @@ import { hasPermission, isReadOnly, isSuperuser } from '../../lib/roleAccess.js'
 
 const DAY = 86400000;
 const FINISHED = ['Approved', 'Published'];
+const OPEN_STATUSES = WORK_ITEM_STATUSES.filter((st) => !FINISHED.includes(st));
 const PIECE_FIELDS = 'topic contentType calendar postingDate rowStatus hasPostStage publishedAt planId';
 export const ATTENTION_MAX = 20;
 export const BOARD_MAX = 15;
@@ -95,7 +97,9 @@ async function loadNow(calendar, now) {
   const since = new Date(keyToStoredDate(addDaysKey(today, -1)).getTime() - DAY);
   const pieceIds = await WorkItem.distinct('contentPieceId', {
     isSkipped: { $ne: true },
-    $or: [{ status: { $nin: FINISHED } }, { updatedAt: { $gte: since } }],
+    // Phase PERF: open as $in (indexed) instead of $nin; the second branch keeps any status
+    // outside the list (old data, none expected) counted as open, exactly as $nin did.
+    $or: [{ status: { $in: OPEN_STATUSES } }, { status: { $nin: WORK_ITEM_STATUSES } }, { updatedAt: { $gte: since } }],
   });
   const and = [
     { rowStatus: 'approved' },

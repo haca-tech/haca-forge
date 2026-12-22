@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { afterOwnerChange, pauseInfoFor } from './pause.service.js';
 import { WorkItem } from './model.js';
+import { Person } from '../people/model.js';
 import { Department } from '../departments/model.js';
 import { resolveScope } from '../../lib/scope.js';
 import { logActivity, listRecentActivities } from '../activity/service.js';
@@ -152,17 +153,19 @@ export async function listWorkItems(filters = {}, user) {
   // Overdue (Phase 7: the shared label, so locked steps are never overdue). The query
   // narrows to past-deadline unfinished steps; the label decides.
   const wantOverdue = filters.isOverdue === 'true' || filters.isOverdue === true || filters.timeLabel === 'overdue';
+  if (filters.search) {
+    const regex = new RegExp(filters.search, 'i');
+    query.$or = [{ title: regex }, { description: regex }];
+  }
+  // Phase PERF: page/limit asks for one page plus totals; without them the list is as before.
+  if (filters.page !== undefined || filters.limit !== undefined) return listWorkItemsPage(query, filters, wantOverdue);
+
   if (wantOverdue) {
     // Due before today's IST day starts (the shared label then decides).
     query.deadline = { $lt: istDayStart(todayKey()) };
     query.status = { $nin: ['Approved', 'Published'] };
   }
   if (filters.timeLabel === 'done_late') query.status = { $in: ['Approved', 'Published'] };
-
-  if (filters.search) {
-    const regex = new RegExp(filters.search, 'i');
-    query.$or = [{ title: regex }, { description: regex }];
-  }
 
   const docs = await WorkItem.find(query)
     .populate('departmentId', 'name code')
@@ -178,6 +181,60 @@ export async function listWorkItems(filters = {}, user) {
   await attachTimeLabels(items);
   const labelFilter = wantOverdue ? 'overdue' : ['done_late', 'blocked'].includes(filters.timeLabel) ? filters.timeLabel : null;
   return labelFilter ? items.filter((it) => hasTimeLabel(it.timeLabels, labelFilter)) : items;
+}
+
+/** The fields the tracker shows (Phase PERF paged list), plus isOverdue, timeLabels and awaitingReview. */
+export const WORK_LIST_PAGE_FIELDS = [
+  '_id', 'title', 'workType', 'deadline', 'estimatedEffortHrs', 'status', 'priority', 'revisions', 'stageKey',
+  'stageOrder', 'reviewRequired', 'contentLink', 'assetsLink', 'brief', 'departmentId', 'ownerId', 'calendar',
+];
+export const WORK_LIST_DEFAULT_LIMIT = 50;
+export const WORK_LIST_MAX_LIMIT = 200;
+const FINISHED = ['Approved', 'Published'];
+
+/**
+ * One page of the tracker, and the counts of every filter (All, Overdue, Done late, Blocked) over
+ * all matching steps. Each filter keeps the rules of the full list: Overdue and Done late set their
+ * own statuses (the status filter does not apply to them), as the unpaged query does.
+ */
+async function listWorkItemsPage(query, filters, wantOverdue) {
+  const limit = Math.min(WORK_LIST_MAX_LIMIT, Math.max(1, Number.parseInt(filters.limit, 10) || WORK_LIST_DEFAULT_LIMIT));
+  const page = Math.max(1, Number.parseInt(filters.page, 10) || 1);
+  const statusFilter = typeof query.status === 'string' ? query.status : null;
+  const { status: _status, ...base } = query;
+
+  const rows = await WorkItem.find(base).sort({ deadline: 1, createdAt: -1 }).lean();
+  rows.sort(compareUrgentThenDue);
+  await attachTimeLabels(rows);
+
+  const dayStart = istDayStart(todayKey());
+  const statusOk = (r) => !statusFilter || r.status === statusFilter;
+  const tests = {
+    all: statusOk,
+    overdue: (r) => r.deadline && new Date(r.deadline) < dayStart && !FINISHED.includes(r.status) && hasTimeLabel(r.timeLabels, 'overdue'),
+    done_late: (r) => FINISHED.includes(r.status) && hasTimeLabel(r.timeLabels, 'done_late'),
+    blocked: (r) => statusOk(r) && hasTimeLabel(r.timeLabels, 'blocked'),
+  };
+  const counts = Object.fromEntries(Object.entries(tests).map(([k, test]) => [k, rows.filter(test).length]));
+  const selected = wantOverdue ? 'overdue' : ['done_late', 'blocked'].includes(filters.timeLabel) ? filters.timeLabel : 'all';
+  const matching = rows.filter(tests[selected]);
+
+  const pageRows = matching.slice((page - 1) * limit, page * limit);
+  // Only the page is populated, with the same documents (and JSON) as the full list.
+  await WorkItem.populate(pageRows, [
+    { path: 'departmentId', select: 'name code' },
+    { path: 'ownerId', select: 'name email role jobRole' },
+  ]);
+  await markAwaitingReview(pageRows);
+  const data = pageRows.map((r) => {
+    const out = {};
+    for (const f of WORK_LIST_PAGE_FIELDS) if (r[f] !== undefined) out[f] = r[f];
+    out.isOverdue = isPastDeadline(r.deadline, r.status);
+    out.timeLabels = r.timeLabels;
+    if (r.awaitingReview) out.awaitingReview = true;
+    return out;
+  });
+  return { data, meta: { page, limit, total: matching.length, hasMore: page * limit < matching.length, counts } };
 }
 
 /**
@@ -672,45 +729,69 @@ export async function getMyWork(user) {
   ]);
   const latestStatusOf = new Map(latestVersions.map((row) => [String(row._id), row.status]));
 
+  // Every step on the owner's pieces in one query (was one lock count and one previous-step
+  // lookup per step). The checks below match the old Mongo filters exactly.
+  const pieceIdOf = (item) => String(item.contentPieceId?._id || item.contentPieceId);
+  const piecesNeeded = [...new Set(rawItems.filter((i) => i.contentPieceId && (i.isLocked || i.stageOrder > 1)).map(pieceIdOf))];
+  const stepsByPiece = new Map();
+  if (piecesNeeded.length) {
+    const siblings = await WorkItem.find({ contentPieceId: { $in: piecesNeeded } })
+      .select('contentPieceId stageOrder stageKey deliverableUrl publishedUrl status title ownerId isSkipped')
+      .lean();
+    for (const s of siblings) {
+      const key = String(s.contentPieceId);
+      if (!stepsByPiece.has(key)) stepsByPiece.set(key, []);
+      stepsByPiece.get(key).push(s);
+    }
+  }
+  // The step just before each step, and its owner (one Person query, the same fields populate gave).
+  const prevOf = new Map();
+  for (const item of rawItems) {
+    if (!item.contentPieceId || !(item.stageOrder > 1)) continue;
+    const prev = (stepsByPiece.get(pieceIdOf(item)) || []).find((s) => s.stageOrder === item.stageOrder - 1) || null;
+    prevOf.set(String(item._id), prev);
+  }
+  const prevOwnerIds = [...new Set([...prevOf.values()].filter((p) => p?.ownerId).map((p) => String(p.ownerId)))];
+  const prevOwners = prevOwnerIds.length
+    ? new Map((await Person.find({ _id: { $in: prevOwnerIds } }).select('name email role jobRole')).map((p) => [String(p._id), p]))
+    : new Map();
+  const unlockWrites = [];
+
   for (const rawItem of rawItems) {
     const item = rawItem.toObject();
     item.latestSubmissionStatus = latestStatusOf.get(String(item._id)) || null;
     if (item.contentPieceId && item.isLocked) {
-      const pieceId = item.contentPieceId._id || item.contentPieceId;
       if (item.stageOrder <= 1) {
         item.isLocked = false;
-        WorkItem.updateOne({ _id: item._id }, { $set: { isLocked: false } }).exec();
+        unlockWrites.push({ updateOne: { filter: { _id: item._id }, update: { $set: { isLocked: false } } } });
       } else {
-        const precedingUnfinished = await WorkItem.countDocuments({
-          contentPieceId: pieceId,
-          stageOrder: { $lt: item.stageOrder },
-          isSkipped: false,
-          status: { $nin: ['Approved', 'Published'] },
-        });
+        const precedingUnfinished = (stepsByPiece.get(pieceIdOf(item)) || []).filter(
+          (s) =>
+            typeof s.stageOrder === 'number' &&
+            s.stageOrder < item.stageOrder &&
+            s.isSkipped === false &&
+            !['Approved', 'Published'].includes(s.status)
+        ).length;
         if (precedingUnfinished === 0) {
           item.isLocked = false;
           item.unlockedAt = item.unlockedAt || new Date();
-          WorkItem.updateOne({ _id: item._id }, { $set: { isLocked: false, unlockedAt: item.unlockedAt } }).exec();
+          unlockWrites.push({ updateOne: { filter: { _id: item._id }, update: { $set: { isLocked: false, unlockedAt: item.unlockedAt } } } });
         }
       }
     }
     if (item.contentPieceId && item.stageOrder > 1) {
-      const prevStage = await WorkItem.findOne({
-        contentPieceId: item.contentPieceId._id || item.contentPieceId,
-        stageOrder: item.stageOrder - 1,
-      })
-        .select('stageKey deliverableUrl publishedUrl status title ownerId')
-        .populate('ownerId', 'name email role jobRole');
+      const prevStage = prevOf.get(String(item._id));
+      const prevOwner = prevStage?.ownerId ? prevOwners.get(String(prevStage.ownerId)) || null : null;
 
       item.previousStage = prevStage ? {
         stageKey: prevStage.stageKey,
         deliverableUrl: prevStage.deliverableUrl,
         publishedUrl: prevStage.publishedUrl,
         status: prevStage.status,
-        owner: prevStage.ownerId,
+        owner: prevStage.ownerId ? prevOwner : prevStage.ownerId,
       } : null;
-      if (prevStage?.ownerId) {
-        item.suggestedDependencyOwner = prevStage.ownerId;
+      if (prevOwner) {
+        item.suggestedDependencyOwner = prevOwner;
       }
     }
 
@@ -784,6 +865,9 @@ export async function getMyWork(user) {
     }
   }
 
+  // The unlock writes, not awaited (as before), sent together.
+  if (unlockWrites.length) WorkItem.bulkWrite(unlockWrites, { ordered: false }).catch(() => {});
+
   const activeCount = overdue.length + today.length + thisWeek.length + upcoming.length;
   const activeItems = [...overdue, ...today, ...thisWeek, ...upcoming];
   const stageAssignmentsCount = activeItems.filter((i) => !!i.stageKey).length;
@@ -841,6 +925,14 @@ async function individualPlanIds(planIds) {
   return new Set(plans.map((plan) => String(plan._id)));
 }
 
+/** The step fields the calendar page reads (CalendarPage.tsx); also isOverdue, isIndividual, awaitingReview. */
+export const CALENDAR_STEP_FIELDS = [
+  '_id', 'title', 'workType', 'deadline', 'estimatedEffortHrs', 'status', 'priority', 'revisions', 'isLocked',
+  'calendar', 'stageKey', 'departmentId', 'ownerId',
+];
+/** Read by the rules in getCalendarWorkItems only, and not sent. */
+const CALENDAR_RULE_FIELDS = ['contentPieceId', 'isSkipped'];
+
 export async function getCalendarWorkItems(filters = {}, user) {
   const query = {};
 
@@ -873,7 +965,10 @@ export async function getCalendarWorkItems(filters = {}, user) {
     };
   }
 
+  // Phase PERF: only the fields the calendar shows (CALENDAR_STEP_FIELDS), plus what the
+  // overdue, individual and waiting-for-approval rules below read (dropped after).
   const workItems = await WorkItem.find(query)
+    .select([...CALENDAR_STEP_FIELDS, ...CALENDAR_RULE_FIELDS].join(' '))
     .populate('departmentId', 'name code')
     .populate('ownerId', 'name email role jobRole avatarUrl')
     .sort({ deadline: 1 })
@@ -892,6 +987,7 @@ export async function getCalendarWorkItems(filters = {}, user) {
       !item.awaitingReview && item.status !== 'Pending' && !item.isLocked && !item.isSkipped &&
       item.status !== 'Approved' && item.status !== 'Published' && isPastDueDay(item.deadline, new Date());
     item.isIndividual = !item.contentPieceId || individualSteps.has(planOfPiece.get(String(item.contentPieceId)));
+    for (const f of CALENDAR_RULE_FIELDS) delete item[f];
   }
 
   // If not scoped to worker personal view, also include publish date events from ContentPiece
@@ -997,7 +1093,14 @@ export async function getTodoItems(user) {
 }
 
 export async function getWorkItemActivities(id, user) {
-  const item = await getWorkItemById(id, user);
+  // Phase PERF: the viewer rules read only the step's id and owner, and the :id route guard has
+  // already checked access (404/403), so the full Work Detail build is not repeated here.
+  const item = await WorkItem.findById(id).select('_id ownerId').lean();
+  if (!item) {
+    const error = new Error('Work item not found');
+    error.statusCode = 404;
+    throw error;
+  }
   const { sanitizeActivities } = await import('./viewerRules.js');
   const activities = await listRecentActivities({ entityType: 'work_item', entityId: item._id, limit: 50 });
   return sanitizeActivities(activities, user, item);
