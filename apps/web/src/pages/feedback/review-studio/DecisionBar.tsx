@@ -136,7 +136,7 @@ export const DecisionBar: React.FC<DecisionBarProps> = ({
   };
 
   return (
-    <div className="sticky bottom-0 left-0 right-0 z-40 bg-ui-card border-t border-ui-line shadow-ui-panel text-ui-text">
+    <div className="sticky bottom-0 left-0 right-0 z-40 pb-[env(safe-area-inset-bottom)] bg-ui-card border-t border-ui-line shadow-ui-panel text-ui-text">
       {/* Expanded drawer for Approve / Revision details */}
       {activeMode !== 'idle' && (
         <div className="max-w-4xl mx-auto p-4 border-b border-ui-line flex flex-col gap-3 max-h-[60vh] overflow-y-auto">

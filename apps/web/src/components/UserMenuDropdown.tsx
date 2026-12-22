@@ -1,8 +1,10 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { User, Settings, LogOut, ChevronDown } from 'lucide-react';
+import { User, Settings, LogOut, ChevronDown, Smartphone, MonitorDown } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Avatar } from './Avatar';
+import { useInstallApp } from '../hooks/useInstallApp';
+import { InstallAppDialog } from './InstallAppDialog';
 import { ROLE_LABELS, UserRole } from '@mmp/shared';
 
 export const UserMenuDropdown: React.FC = () => {
@@ -10,6 +12,7 @@ export const UserMenuDropdown: React.FC = () => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const install = useInstallApp();
 
   // Close on outside click
   useEffect(() => {
@@ -39,6 +42,15 @@ export const UserMenuDropdown: React.FC = () => {
   const handleNavigate = (path: string) => {
     setIsOpen(false);
     navigate(path);
+  };
+
+  // By platform (user agent), never by screen width: iPhone, iPad and Android add to the home
+  // screen at any width; laptops and desktops install a desktop app.
+  const installLabel = install.platform === 'desktop' ? 'Install on Desktop' : 'Add to Home Screen';
+  const InstallIcon = install.platform === 'desktop' ? MonitorDown : Smartphone;
+  const handleInstall = () => {
+    setIsOpen(false);
+    void install.promptInstall();
   };
 
   const handleSignOut = async () => {
@@ -106,6 +118,19 @@ export const UserMenuDropdown: React.FC = () => {
                 <span>{label}</span>
               </button>
             ))}
+            {/* Hidden once installed, and where the browser cannot install (desktop Firefox). */}
+            {install.canInstall && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={handleInstall}
+                data-testid="install-app-item"
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-ui-text hover:text-ui-ink hover:bg-slate-100/80 rounded-xl transition-colors text-left min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink"
+              >
+                <InstallIcon className="w-4 h-4 text-ui-muted shrink-0" aria-hidden="true" />
+                <span>{installLabel}</span>
+              </button>
+            )}
           </div>
 
           {/* Sign out: red, like the sign-out button in the side menu. */}
@@ -121,6 +146,10 @@ export const UserMenuDropdown: React.FC = () => {
             </button>
           </div>
         </div>
+      )}
+
+      {install.instructionsOpen && (
+        <InstallAppDialog iosSafari={install.iosSafari} onClose={install.closeInstructions} />
       )}
     </div>
   );

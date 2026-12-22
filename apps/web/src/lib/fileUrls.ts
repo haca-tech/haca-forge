@@ -70,6 +70,7 @@ async function onLinkClick(event: MouseEvent) {
   const newTab = link.target === '_blank' || event.ctrlKey || event.metaKey;
   // Opened now, inside the click, so the browser does not block it; filled once the URL is back.
   const tab = newTab ? window.open('', '_blank') : null;
+  if (tab) tab.opener = null;
   const fresh = await refreshFileUrl(link.href);
   if (!fresh) {
     tab?.close();
