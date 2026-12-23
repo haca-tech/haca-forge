@@ -171,7 +171,12 @@ describe('Team Chat Comprehensive API Suite (Phase CH1)', () => {
   // 1. Team Chat Bootstrap & Membership
   // ==========================================
   describe('1. Team Chat Bootstrap & Auto-Membership', () => {
-    it('creates system Team Chat channel upon listing channels and auto-joins active users', async () => {
+    it('lists the system Team Chat channel with every active user in it, suspended excluded', async () => {
+      // Phase PERF: GET /channels is read only. Team Chat is built by the sync that runs on
+      // approval, role and status changes, the setup scripts and scripts/sync-team-chat.js;
+      // these people were created directly in the database, so run the sync as those do.
+      const { ensureTeamChatChannel } = await import('../src/modules/chat/service.js');
+      await ensureTeamChatChannel();
       const res = await request(app)
         .get('/api/chat/channels')
         .set('Authorization', `Bearer ${workerAToken}`);

@@ -11,6 +11,8 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { TEAM_DIRECTORY_KEY, WORK_STALE_MS } from '../../lib/workQueries';
 import { OverdueChip } from '../../components/OverdueChip';
 import { InviteUserDialog } from './InviteUserDialog';
 import { roleClass } from '../../lib/statusTone';
@@ -52,9 +54,6 @@ export const TeamDirectoryPage: React.FC = () => {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [members, setMembers] = useState<DirectoryMember[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -67,44 +66,36 @@ export const TeamDirectoryPage: React.FC = () => {
   const [sortBy, setSortBy] = useState<'name' | 'department' | 'jobRole'>('name');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
 
-  const fetchDirectory = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-
-      const params = new URLSearchParams();
-      if (search.trim()) params.set('search', search.trim());
-      if (roleFilter !== 'all') params.set('role', roleFilter);
-      if (deptFilter !== 'all') params.set('departmentId', deptFilter);
-      if (statusFilter !== 'all') params.set('status', statusFilter);
-      if (bandFilter !== 'all') params.set('loadBand', bandFilter);
-      params.set('sortBy', sortBy);
-      params.set('sortDir', sortDir);
-
-      const res = await apiFetch<{
-        success: boolean;
-        data: { items: DirectoryMember[]; pagination: any };
-      }>(`/api/team?${params.toString()}`);
-
-      setMembers(res.data.items || []);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load team directory');
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  // Phase PERF: cached (30 s) and refreshed by work:changed; the search applies after a short pause.
+  const [appliedSearch, setAppliedSearch] = useState('');
   useEffect(() => {
-    fetchDirectory();
-  }, [roleFilter, deptFilter, statusFilter, bandFilter, sortBy, sortDir]);
-
-  // Debounced search
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchDirectory();
-    }, 300);
+    const timer = setTimeout(() => setAppliedSearch(search.trim()), 300);
     return () => clearTimeout(timer);
   }, [search]);
+  const directoryParams = useMemo(() => {
+    const params = new URLSearchParams();
+    if (appliedSearch) params.set('search', appliedSearch);
+    if (roleFilter !== 'all') params.set('role', roleFilter);
+    if (deptFilter !== 'all') params.set('departmentId', deptFilter);
+    if (statusFilter !== 'all') params.set('status', statusFilter);
+    if (bandFilter !== 'all') params.set('loadBand', bandFilter);
+    params.set('sortBy', sortBy);
+    params.set('sortDir', sortDir);
+    return params.toString();
+  }, [appliedSearch, roleFilter, deptFilter, statusFilter, bandFilter, sortBy, sortDir]);
+  const directory = useQuery({
+    queryKey: [...TEAM_DIRECTORY_KEY, directoryParams],
+    queryFn: () =>
+      apiFetch<{ success: boolean; data: { items: DirectoryMember[]; pagination: any } }>(`/api/team?${directoryParams}`).then(
+        (res) => res.data.items || []
+      ),
+    staleTime: WORK_STALE_MS,
+    placeholderData: keepPreviousData,
+  });
+  const members: DirectoryMember[] = directory.data || [];
+  const loading = directory.isPending;
+  const error = directory.error ? (directory.error as Error).message || 'Failed to load team directory' : null;
+  const fetchDirectory = () => void directory.refetch();
 
   // Distinct departments for filter
   const departments = useMemo(() => {

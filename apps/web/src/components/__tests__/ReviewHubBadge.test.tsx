@@ -11,7 +11,8 @@ import { PLAN_REQUESTS_CHANGED } from '../../lib/planRequests';
 /**
  * H4: the Review Hub menu badge is the /v2/counts total for this person. Hidden at 0 and for
  * read-only roles; shown on the collapsed rail; read again on a socket notification:new, every
- * 60 s, on window focus, and after any decision (apiFetch signals it; the hub and review mode too).
+ * 60 s, and after any decision (apiFetch signals it; the hub and review mode too). Phase PERF: not
+ * on window focus (fresh for 30 s).
  */
 
 let mockUser: any = null;
@@ -164,12 +165,15 @@ describe('Review Hub badge: updates', () => {
     await waitFor(() => expect(rail()).toHaveTextContent('1'));
   });
 
-  it('on window focus', async () => {
+  it('window focus does not read again (Phase PERF)', async () => {
     await start();
+    const before = countCalls();
     act(() => {
       window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
     });
-    await waitFor(() => expect(rail()).toHaveTextContent('1'));
+    await new Promise((r) => setTimeout(r, REVIEW_COUNTS_DEBOUNCE_MS + 100));
+    expect(countCalls()).toBe(before);
   });
 
   it('every 60 seconds', async () => {

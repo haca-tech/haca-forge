@@ -85,5 +85,10 @@ export async function changePersonAccess(personOrId, changes = {}, actor = null,
     { session }
   );
   sendAccessChanged([person._id], { disconnect: true });
+  // Team Chat follows role and status here (GET /api/chat/channels no longer syncs it).
+  if (changed.includes('role') || changed.includes('status')) {
+    const { syncUserTeamChatMembership } = await import('../chat/service.js');
+    await syncUserTeamChatMembership(person._id).catch(() => {});
+  }
   return person;
 }

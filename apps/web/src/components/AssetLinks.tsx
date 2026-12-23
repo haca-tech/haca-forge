@@ -70,7 +70,7 @@ export const AssetLinks: React.FC<{ items: AssetItem[]; emptyText?: string; test
                 target="_blank"
                 rel="noopener noreferrer"
                 data-kind={item.kind}
-                className="shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-ui-line hover:bg-white text-ui-ink font-semibold flex items-center gap-1.5"
+                className="shrink-0 min-h-[36px] [@media(pointer:coarse)]:min-h-11 px-3 py-1.5 rounded-lg bg-white border border-ui-line hover:bg-white text-ui-ink font-semibold flex items-center gap-1.5"
               >
                 {item.kind === 'drive' ? (
                   <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />

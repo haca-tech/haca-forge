@@ -145,6 +145,7 @@ describe('Toolbar', () => {
     const pills = await screen.findByTestId('hub-pills');
     expect(pills.className).toContain('xl:flex-nowrap');
     expect(pills.className).toContain('overflow-x-auto');
+    await within(pills).findByTestId(`tab-${APPROVER_TABS[0].key}`); // the tabs arrive with the list
     for (const t of APPROVER_TABS) expect(within(pills).getByTestId(`tab-${t.key}`).className).toContain('whitespace-nowrap');
   });
 });

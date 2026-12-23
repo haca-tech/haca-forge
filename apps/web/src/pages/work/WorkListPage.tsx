@@ -1,5 +1,7 @@
 import { getStepStatusLabel } from '@mmp/shared';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { workKeys, WORK_STALE_MS } from '../../lib/workQueries';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
@@ -47,46 +49,58 @@ interface WorkItemRow {
   ownerId?: { _id: string; name: string; email: string; jobRole?: string };
 }
 
+type LabelFilter = 'all' | 'overdue' | 'done_late' | 'blocked';
+export const TRACKER_PAGE_SIZE = 50;
+interface TrackerPage {
+  data: WorkItemRow[];
+  meta: { page: number; limit: number; total: number; hasMore: boolean; counts: Record<LabelFilter, number> };
+}
+
 const formatDeadline = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
 export const WorkListPage: React.FC = () => {
   const navigate = useNavigate();
 
-  const [items, setItems] = useState<WorkItemRow[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
   // Filters
   const [statusFilter, setStatusFilter] = useState('all');
   const [workTypeFilter, setWorkTypeFilter] = useState('all');
   // Phase 7: Overdue, Done late or Blocked, by the computed time labels.
-  const [labelFilter, setLabelFilter] = useState<'all' | 'overdue' | 'done_late' | 'blocked'>('all');
+  const [labelFilter, setLabelFilter] = useState<LabelFilter>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  // The search applies on Enter (as before), so typing does not reload the list.
+  const [appliedSearch, setAppliedSearch] = useState('');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
 
-  const fetchData = async () => {
-    setIsLoading(true);
-    try {
-      const queryParams = new URLSearchParams();
-      if (statusFilter !== 'all') queryParams.append('status', statusFilter);
-      if (workTypeFilter !== 'all') queryParams.append('workType', workTypeFilter);
-      if (labelFilter !== 'all') queryParams.append('timeLabel', labelFilter);
-      if (searchTerm.trim()) queryParams.append('search', searchTerm.trim());
+  // Phase PERF: 50 rows a page from the server, "Load more" for the next; the filter counts are the
+  // server's totals over all matching steps. Cached (30 s) and refreshed by work:changed.
+  const params = useMemo(() => {
+    const q = new URLSearchParams();
+    if (statusFilter !== 'all') q.append('status', statusFilter);
+    if (workTypeFilter !== 'all') q.append('workType', workTypeFilter);
+    if (labelFilter !== 'all') q.append('timeLabel', labelFilter);
+    if (appliedSearch) q.append('search', appliedSearch);
+    // Pass allWork=true so team members can see items across their brand
+    q.append('allWork', 'true');
+    return q.toString();
+  }, [statusFilter, workTypeFilter, labelFilter, appliedSearch]);
 
-      // Pass allWork=true so team members can see items across their brand
-      queryParams.append('allWork', 'true');
-
-      const res = await apiFetch<{ data: WorkItemRow[] }>(`/api/work?${queryParams.toString()}`);
-      setItems((res.data || []).map((it) => withDisplayStatus(it as any)));
-    } catch (err) {
-      console.error('Failed to load work items', err);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
+  const list = useInfiniteQuery({
+    queryKey: workKeys.tracker(params),
+    queryFn: ({ pageParam }) =>
+      apiFetch<TrackerPage>(`/api/work?${params}&page=${pageParam}&limit=${TRACKER_PAGE_SIZE}`),
+    initialPageParam: 1,
+    getNextPageParam: (last) => (last.meta?.hasMore ? last.meta.page + 1 : undefined),
+    staleTime: WORK_STALE_MS,
+  });
+  const items = useMemo(
+    () => (list.data?.pages || []).flatMap((pg) => (pg.data || []).map((it) => withDisplayStatus(it as any) as WorkItemRow)),
+    [list.data]
+  );
+  const meta = list.data?.pages[0]?.meta;
+  const isLoading = list.isPending;
   useEffect(() => {
-    fetchData();
-  }, [statusFilter, workTypeFilter, labelFilter]);
+    if (list.error) console.error('Failed to load work items', list.error);
+  }, [list.error]);
 
   // Normal or Urgent; older stored values (Low, Medium, High) show as Normal.
   const priorityTone = (p?: string) => (normalizePriority(p) === 'Urgent' ? 'status-blocked' : 'status-not-started');
@@ -183,6 +197,9 @@ export const WorkListPage: React.FC = () => {
                     data-testid={`work-filter-${value}`}
                   >
                     {label}
+                    {meta?.counts && typeof meta.counts[value] === 'number' && (
+                      <span className="ml-1.5 tabular-nums opacity-80" data-testid={`work-count-${value}`}>{meta.counts[value]}</span>
+                    )}
                   </button>
                 ))}
               </div>
@@ -200,7 +217,11 @@ export const WorkListPage: React.FC = () => {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') fetchData();
+                  if (e.key === 'Enter') {
+                    const next = searchTerm.trim();
+                    if (next === appliedSearch) void list.refetch();
+                    else setAppliedSearch(next);
+                  }
                 }}
                 className="ui-input h-11 w-full pl-9"
               />
@@ -332,6 +353,25 @@ export const WorkListPage: React.FC = () => {
             );
           })}
         </ul>
+      )}
+
+      {!isLoading && items.length > 0 && (
+        <div className="flex flex-col items-center gap-2 pt-2" data-testid="work-list-more">
+          <p className="text-xs text-ui-muted" aria-live="polite">
+            Showing {items.length} of {meta?.total ?? items.length}
+          </p>
+          {list.hasNextPage && (
+            <button
+              type="button"
+              onClick={() => void list.fetchNextPage()}
+              disabled={list.isFetchingNextPage}
+              className="ui-btn ui-btn-secondary h-11 px-6"
+              data-testid="work-load-more"
+            >
+              {list.isFetchingNextPage ? 'Loading…' : 'Load more'}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

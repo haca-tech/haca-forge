@@ -352,7 +352,7 @@ export const TeamWorkloadPage: React.FC = () => {
                 <BandChip band={p.band} />
                 <span className="text-[11px] text-ui-muted">limit {p.limit}</span>
                 {data.canEditLimit && (
-                  <button type="button" onClick={() => setLimitFor(p)} className="ui-icon-btn h-9 w-9" aria-label={`Change ${p.name}'s limit`}>
+                  <button type="button" onClick={() => setLimitFor(p)} className="ui-icon-btn h-9 w-9 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11" aria-label={`Change ${p.name}'s limit`}>
                     <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 )}

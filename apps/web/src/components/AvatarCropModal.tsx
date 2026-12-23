@@ -3,6 +3,9 @@ import { X, Upload, ZoomIn, ZoomOut, RotateCcw, Check, Trash2, AlertCircle } fro
 import { apiFetch } from '../lib/api';
 import { confirmDialog } from '../lib/uiFeedback';
 
+/** New avatar uploads: a square JPEG of this many pixels (existing avatars are not changed). */
+export const AVATAR_OUTPUT_PX = 256;
+
 interface AvatarCropModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -137,36 +140,36 @@ export const AvatarCropModal: React.FC<AvatarCropModalProps> = ({
     setError(null);
 
     try {
-      // Create output 512x512 canvas for high-quality avatar
+      // Output canvas: AVATAR_OUTPUT_PX square (Phase PERF: 256, shown at 32-40px; was 512).
       const outCanvas = document.createElement('canvas');
-      outCanvas.width = 512;
-      outCanvas.height = 512;
+      outCanvas.width = AVATAR_OUTPUT_PX;
+      outCanvas.height = AVATAR_OUTPUT_PX;
       const outCtx = outCanvas.getContext('2d');
       if (!outCtx) throw new Error('Could not initialize canvas context');
 
       // Draw circular mask on output
       outCtx.save();
       outCtx.beginPath();
-      outCtx.arc(256, 256, 256, 0, Math.PI * 2);
+      outCtx.arc(AVATAR_OUTPUT_PX / 2, AVATAR_OUTPUT_PX / 2, AVATAR_OUTPUT_PX / 2, 0, Math.PI * 2);
       outCtx.closePath();
       outCtx.clip();
 
       const img = imageRef.current;
       if (img) {
-        outCtx.translate(256, 256);
-        const scaleFactor = 512 / canvas.width;
+        outCtx.translate(AVATAR_OUTPUT_PX / 2, AVATAR_OUTPUT_PX / 2);
+        const scaleFactor = AVATAR_OUTPUT_PX / canvas.width;
         outCtx.translate(pan.x * scaleFactor, pan.y * scaleFactor);
         outCtx.scale(zoom, zoom);
 
         const aspect = img.width / img.height;
-        let dw = 512;
-        let dh = 512;
+        let dw = AVATAR_OUTPUT_PX;
+        let dh = AVATAR_OUTPUT_PX;
         if (aspect > 1) {
-          dw = 512 * aspect;
-          dh = 512;
+          dw = AVATAR_OUTPUT_PX * aspect;
+          dh = AVATAR_OUTPUT_PX;
         } else {
-          dw = 512;
-          dh = 512 / aspect;
+          dw = AVATAR_OUTPUT_PX;
+          dh = AVATAR_OUTPUT_PX / aspect;
         }
         outCtx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
       }

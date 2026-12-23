@@ -2,6 +2,8 @@ import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { PausePanel, type PauseInfo } from '../../components/pause/PauseControls';
 import { useNavigate } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { workKeys, WORK_STALE_MS } from '../../lib/workQueries';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
 import { hasTimeLabel, normalizePriority, stepReviewState, stepStatusLabel, todayKey } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
@@ -159,8 +161,17 @@ export const MyWorkPage: React.FC = () => {
   const [meTick, setMeTick] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const [data, setData] = useState<MyWorkResponse | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Phase PERF: cached (30 s) and refreshed by work:changed; a return visit shows the list at once.
+  const myWorkQuery = useQuery({
+    queryKey: workKeys.myWork,
+    queryFn: () => apiFetch<{ data: MyWorkResponse }>('/api/my-work').then((res) => res.data),
+    staleTime: WORK_STALE_MS,
+  });
+  const data: MyWorkResponse | null = myWorkQuery.data ?? null;
+  const isLoading = myWorkQuery.isPending;
+  useEffect(() => {
+    if (myWorkQuery.error) console.error('Failed to load My Work data', myWorkQuery.error);
+  }, [myWorkQuery.error]);
   const [showCompleted, setShowCompleted] = useState(false);
   const [activeFilter, setActiveFilter] = useState<FilterCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -182,25 +193,13 @@ export const MyWorkPage: React.FC = () => {
   useDialogFocus(blockDialogRef, Boolean(selectedItemForBlock), () => setSelectedItemForBlock(null));
 
   const loadMyWork = async () => {
-    setIsLoading(true);
-    try {
-      const res = await apiFetch<{ data: MyWorkResponse }>('/api/my-work');
-      setData(res.data);
-    } catch (err) {
-      console.error('Failed to load My Work data', err);
-    } finally {
-      setIsLoading(false);
-    }
+    await myWorkQuery.refetch();
   };
   /** After an action: the list and the "your day" section reload together. */
   const fetchMyWork = async () => {
     await loadMyWork();
     setMeTick((t) => t + 1);
   };
-
-  useEffect(() => {
-    loadMyWork();
-  }, []);
 
   const handleCopyLink = (url: string, id: string) => {
     navigator.clipboard.writeText(url);
@@ -520,7 +519,7 @@ export const MyWorkPage: React.FC = () => {
                     href={item.previousStage.deliverableUrl || item.previousStage.publishedUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-ui-ink hover:underline flex items-center gap-1 font-semibold truncate"
+                    className="text-ui-ink hover:underline flex items-center gap-1 font-semibold truncate [@media(pointer:coarse)]:min-h-11"
                   >
                     <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                     <span className="truncate">{item.previousStage.deliverableUrl || item.previousStage.publishedUrl}</span>
@@ -561,7 +560,7 @@ export const MyWorkPage: React.FC = () => {
                   href={item.deliverableUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-ui-ink hover:underline font-semibold truncate flex items-center gap-1"
+                  className="text-ui-ink hover:underline font-semibold truncate flex items-center gap-1 [@media(pointer:coarse)]:min-h-11"
                 >
                   <span className="truncate">{item.deliverableUrl}</span>
                   <ExternalLink className="w-3 h-3 shrink-0" />
@@ -596,7 +595,7 @@ export const MyWorkPage: React.FC = () => {
                   href={item.publishedUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="text-ui-ink hover:underline font-semibold truncate flex items-center gap-1"
+                  className="text-ui-ink hover:underline font-semibold truncate flex items-center gap-1 [@media(pointer:coarse)]:min-h-11"
                 >
                   <span className="truncate">{item.publishedUrl}</span>
                   <ExternalLink className="w-3 h-3 shrink-0" />

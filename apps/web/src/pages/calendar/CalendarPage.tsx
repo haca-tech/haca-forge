@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { workKeys, WORK_STALE_MS } from '../../lib/workQueries';
 import { dueDayKey, dueDayText } from '../../lib/dueDay';
 import { ROLE_LABELS, WORK_ITEM_STATUSES, CALENDAR_LIST, getCalendarDefinition, getStepStatusLabel, type CalendarKey, type WorkType, type Priority, type WorkItemStatus } from '@mmp/shared';
 import { statusClass, statusTone, withDisplayStatus } from '../../lib/statusTone';
@@ -184,10 +186,8 @@ export const CalendarPage: React.FC = () => {
   const [selectedOwner, setSelectedOwner] = useState<string>('all');
 
   // Data States
-  const [items, setItems] = useState<WorkItemCalendar[]>([]);
   const [users, setUsers] = useState<UserOption[]>([]);
   const [departments, setDepartments] = useState<DepartmentOption[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
 
   // Modal States
   const [selectedItem, setSelectedItem] = useState<WorkItemCalendar | null>(null);
@@ -217,45 +217,36 @@ export const CalendarPage: React.FC = () => {
     fetchAux();
   }, []);
 
-  // Fetch Work Items for the Calendar Range
-  const fetchRequestRef = useRef(0);
-  const fetchCalendarItems = async () => {
-    const requestId = ++fetchRequestRef.current;
-    if (customError) {
-      setItems([]);
-      setIsLoading(false);
-      return;
-    }
-    setIsLoading(true);
-    try {
-      // Custom: the chosen days, start to end inclusive, in local time.
-      // Otherwise: the month with padding (covering the whole month grid).
-      const startDate = isCustom ? new Date(`${customFrom}T00:00:00`).toISOString() : new Date(year, month - 1, 20).toISOString();
-      const endDate = isCustom ? new Date(`${customTo}T23:59:59.999`).toISOString() : new Date(year, month + 2, 10).toISOString();
-
-      const params = new URLSearchParams({
-        start: startDate,
-        end: endDate,
-      });
-
-      if (selectedDepartment !== 'all') params.set('departmentId', selectedDepartment);
-      if (selectedStatus !== 'all') params.set('status', selectedStatus);
-      if (selectedOwner !== 'all') params.set('ownerId', selectedOwner);
-      if (currentCalendar !== 'all') params.set('calendar', currentCalendar);
-
-      const res = await apiFetch<{ data: WorkItemCalendar[] }>(`/api/work/calendar?${params.toString()}`);
-      // Dates can change quickly: only the latest request may update the list.
-      if (requestId === fetchRequestRef.current) setItems((res.data || []).map((it) => withDisplayStatus(it as any)));
-    } catch (err) {
-      console.error('Failed to fetch calendar work items', err);
-    } finally {
-      if (requestId === fetchRequestRef.current) setIsLoading(false);
-    }
-  };
-
+  // Fetch Work Items for the Calendar Range. Phase PERF: cached per range and filters (30 s),
+  // refreshed by work:changed; while a new range loads, the last one stays on screen.
+  const calendarParams = useMemo(() => {
+    if (customError) return '';
+    // Custom: the chosen days, start to end inclusive, in local time.
+    // Otherwise: the month with padding (covering the whole month grid).
+    const startDate = isCustom ? new Date(`${customFrom}T00:00:00`).toISOString() : new Date(year, month - 1, 20).toISOString();
+    const endDate = isCustom ? new Date(`${customTo}T23:59:59.999`).toISOString() : new Date(year, month + 2, 10).toISOString();
+    const params = new URLSearchParams({ start: startDate, end: endDate });
+    if (selectedDepartment !== 'all') params.set('departmentId', selectedDepartment);
+    if (selectedStatus !== 'all') params.set('status', selectedStatus);
+    if (selectedOwner !== 'all') params.set('ownerId', selectedOwner);
+    if (currentCalendar !== 'all') params.set('calendar', currentCalendar);
+    return params.toString();
+  }, [customError, year, month, selectedDepartment, selectedStatus, selectedOwner, currentCalendar, isCustom, customFrom, customTo]);
+  const calendarQuery = useQuery({
+    queryKey: workKeys.calendar(calendarParams),
+    queryFn: () => apiFetch<{ data: WorkItemCalendar[] }>(`/api/work/calendar?${calendarParams}`).then((res) => res.data || []),
+    enabled: Boolean(calendarParams),
+    staleTime: WORK_STALE_MS,
+    placeholderData: keepPreviousData,
+  });
   useEffect(() => {
-    fetchCalendarItems();
-  }, [year, month, selectedDepartment, selectedStatus, selectedOwner, currentCalendar, isCustom, customFrom, customTo]);
+    if (calendarQuery.error) console.error('Failed to fetch calendar work items', calendarQuery.error);
+  }, [calendarQuery.error]);
+  const items: WorkItemCalendar[] = useMemo(
+    () => (customError ? [] : (calendarQuery.data || []).map((it) => withDisplayStatus(it as any) as WorkItemCalendar)),
+    [customError, calendarQuery.data]
+  );
+  const isLoading = !customError && (calendarQuery.isPending || calendarQuery.isPlaceholderData);
 
   // Navigate Calendar
   const handlePrev = () => {

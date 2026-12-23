@@ -1329,6 +1329,12 @@ input[type='range'].ui-range::-webkit-slider-runnable-track {
 body {
   padding-bottom: env(safe-area-inset-bottom);
 }
+/* Phase PERF: a full-height shell inside that padded body is the screen minus the home bar, so the
+   page is never one inset taller than the screen (the 34px scroll in the installed app). */
+.shell-min-h {
+  min-height: calc(100vh - env(safe-area-inset-bottom));
+  min-height: calc(100dvh - env(safe-area-inset-bottom));
+}
 header.shell-scope {
   padding-top: env(safe-area-inset-top);
   padding-left: env(safe-area-inset-left);

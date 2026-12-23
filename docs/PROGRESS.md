@@ -5496,3 +5496,55 @@ The Telegram bot (Phase TG1 and its follow-ups above) is no longer wanted. It wa
 ### Known issues → next phase
 
 - **iPhone installed app scrolls 34 px:** in app mode on iPhone every page can scroll by the home-bar height (34 px). Cause: the `body` safe-area bottom padding (`padding-bottom: env(safe-area-inset-bottom)` in `index.css`) is added on top of the app shell, which is already one full screen tall (`min-h-screen`, 100dvh). Not changed in this phase.
+
+
+## Phase PERF — Speed & Mobile Polish (2026-12-22)
+
+Measured first on a local copy (13 users, 1,464 steps, `marketing_portal_perf`), then changed in two commits on `perf-mobile`. Responses, access rules (RBAC, 404/403, read-only redaction) and the timing rules are unchanged; snapshot tests compare the old and new code on seeded data.
+
+### Batch A — API (`perf(api): batch queries, paginate tracker, trim payloads`)
+
+- **My Work:** the earlier-step checks and the previous-step owners are read in one query each (`$in`, lean) instead of one per step; the unlock writes go together in one `bulkWrite`. Same JSON for every role (snapshot test).
+- **Tracker `GET /api/work`:** optional `page`/`limit` (default 50, max 200) with a field projection; the reply is `{ data, meta: { page, limit, total, hasMore, counts } }`, where `counts` (all, overdue, done late, blocked) cover every matching step. Without `page`/`limit` the reply is the same as before.
+- **Chat channels:** unread and member counts by aggregation, one DM lookup. `GET /api/chat/channels` no longer writes: Team Chat membership is updated when a person is approved, created, or their role or status changes. `apps/api/scripts/sync-team-chat.js` fixes an existing database (dry run by default, `--confirm` to apply).
+- **Calendar:** steps carry only the fields the Calendar page uses (1,313 kB → 570 kB on the lab data).
+- **Dashboard:** the open-steps filter uses `$in` instead of `$nin` (same result). New indexes declared: `workitems { updatedAt: 1 }` and `contentpieces { "pendingEdit.status": 1 }`. `apps/api/scripts/sync-indexes.js` prints the plan (create / conflict / undeclared, never drops) and creates only with `--confirm`.
+- **Work Detail and Team:** the activity endpoint checks access with a light read; the team directory reads every member's open steps in one query.
+- **Lab timings (p50/p95 ms, queries):** SM My Work 1393/1820, 1000 queries → 192/236, 23 queries; editor My Work 348/475 → 118/163 (331 → 32 queries); Tracker first page 453/535, 2,321 kB → 133/200, 35.6 kB; chat channels 20/34 → 9/14 (23 → 8 queries); step activity 19/21 → 3/4; team (admin) 67/80 → 53/62 (36 → 13 queries). Dashboard and step detail are unchanged within noise.
+
+### Batch B — Web (`perf(web): cache, live updates, lighter first load, mobile fixes`)
+
+- **Cache:** My Work, Tracker, Team, Review Hub, Work Detail and Calendar use React Query (30 s fresh), so a return visit shows the list at once. The header's chat list is read once (60 s) instead of on every route change, and refreshes on chat socket events. Review Hub counts: 30 s fresh, the 60 s poll stays, no refetch on window focus. `/auth/me` keeps the same user object when nothing changed. App query defaults moved to `lib/queryClient.ts`.
+- **Live updates:** a successful write that changes steps or pieces sends `work:changed { workItemIds, pieceIds }` (ids only) to the step owners on those pieces and to the roles that see all work (admin, heads, leads, SM Manager, Viewer) within their calendar scope, never to a worker (executive) with no step on the piece and never to suspended people. Server: `lib/workChangeTracking.js` (schema hooks on WorkItem and ContentPiece, per request) and `lib/workEvents.js` (middleware, recipients, emit). The client refreshes only the matching lists and the named step pages. Reads (including My Work's unlock writes) and refused writes send nothing.
+- **Tracker:** 50 rows and "Load more"; filter counts from the server totals. Phone profile (390 px, 4× CPU, Fast 3G), admin: long tasks 10 → 9, total 11,540 ms → 881 ms, longest 8,431 ms → 164 ms, 29,870 → 1,341 DOM nodes, settled in 17.2 s → 6.0 s.
+- **First load:** sign-in, Set password and Access restricted load on demand; socket.io-client loads after first paint. First-load JS 168.2 → 148.5 kB gzip (582.9 → 516.7 kB raw). `"sideEffects": false` on `packages/shared` was measured and not kept: the package is one bundled file, so the gain is 0 kB, and it would be a risk if top-level code is added later. The only top-level code today is `HEADER_TO_COLUMN.set(...)` (plan-grid header names), used inside the same module.
+- **Mobile:** the installed app no longer scrolls 34 px (`.shell-min-h` = screen height minus the bottom inset, used by the app shell and the sign-in pages). Touch targets raised to 44 px on touch screens only (`[@media(pointer:coarse)]`): Published titles, Work Detail step links, SM My Work Drive links, Live status chips, Workload "Change limit", Plan grid toolbar and review Cancel, Reports prev/next (`shrink-0`). Desktop looks the same. Touch check at 390 px on those screens: 35 controls under 44 px → 0. New avatar uploads are cropped to 256×256 (was 512). The glass blur is unchanged.
+- **Workflow check (lab):** plan approval → the writer's open My Work shows the new step in 0.8 s, and a submit → the reviewer's open Review Hub in 0.5 s, both without a reload (before: only after a reload). 50 calls, 0 errors.
+
+### Tests and gate
+
+- **New tests:** API 7 files (My Work batched vs old for every role, paged Tracker, chat channels, calendar fields, team and activity, indexes, `work:changed` recipients and emits); web 2 files (live updates and caching; Tracker pages, window focus, shell height, avatar size). Updated: `chat_system`, `ReviewHubBadge` (no refetch on focus), `ChatSuite` (clears the shared query cache), `ReviewHubLegacyLinks` (waits for the tabs).
+- **Gate on `perf-mobile`:** shared build, typecheck 0 errors, web build clean (only the large-chunk warning that was already there). Baseline (develop `1c161e6`): API 148 files / 2349 tests, web 103 / 955. Batch A: API 154 / 2377. Batch B: API 155 / 2381, web 105 / 965. No skips, no failures.
+
+### Production check
+
+Read-only timings for `/api/auth/me`, `/api/my-work`, `/api/dashboard/v2`, `/api/chat/channels` and `/api/review-hub/v2/counts` (10 samples each, with the socket transport), and the sign-out check: still to do, waiting for the test leadership account.
+
+### Hosting recommendations (not changed here)
+
+- **Database:** keep MongoDB Atlas in the same region as the API, M10 or higher (VERIFY the current region and tier).
+- **API region:** `render.yaml` says `region: oregon`. If Atlas and most users are in Asia, move the API next to Atlas (for example Singapore) (VERIFY).
+- **API plan:** `starter`; move to Standard if CPU stays high under normal use (VERIFY in the Render metrics).
+- **Redis:** the code has not used Redis or BullMQ since `9d0cbb4`. Cancel any Redis add-on that is still billed (VERIFY).
+- **To run on production by the owner:** `node apps/api/scripts/sync-indexes.js` (prints the plan), then with `--confirm`; `node apps/api/scripts/sync-team-chat.js` (dry run), then with `--confirm`. Both are safe to run again.
+
+### Docs note
+
+The brief said `CONTEXT.md` and `WORKSPACES.md` list BullMQ/Redis; they do not. The stale mention is in `README.md` (project tree "MongoDB & Redis containers" and the Docker steps). Docs fix only, not done in this phase.
+
+### VERIFY
+
+- Atlas region and tier; Render region and CPU; any Redis billing.
+- Production timings and socket transport (see Production check).
+- Run the two scripts above on production (owner).
+- Live updates with several API instances need a shared Socket.IO adapter (not installed); today there is one instance.
