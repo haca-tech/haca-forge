@@ -234,7 +234,7 @@ export const PipelineStepper: React.FC<PipelineStepperProps> = ({ stages: rawSta
                             type="button"
                             onClick={() => navigate(`/work/${st._id}`)}
                             aria-label={`Open ${st.stageKey} step`}
-                            className="min-w-0 flex-1 text-left text-sm font-semibold text-ui-ink truncate focus:outline-none after:absolute after:inset-0 after:content-['']"
+                            className="min-w-0 flex-1 text-left text-sm font-semibold text-ui-ink truncate focus:outline-none after:absolute after:inset-0 after:content-[''] [@media(pointer:coarse)]:min-h-11"
                           >
                             {st.stageKey}
                           </button>

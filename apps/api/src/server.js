@@ -67,6 +67,7 @@ import { startScheduler, stopScheduler } from "./lib/scheduler.js";
 import { verifyEmailOnStartup } from "./lib/email/index.js";
 import { mountDevRoutes } from "./modules/dev/routes.js";
 import { initDomainEventListeners } from "./modules/notifications/service.js";
+import { workChangeTracker } from "./lib/workEvents.js";
 
 const app = express();
 const server = http.createServer(app);
@@ -196,6 +197,8 @@ io.on("connection", (socket) => {
 registerChatSocketIO(io);
 
 // 6. API Routes
+// Phase PERF: a successful write that changes steps or pieces sends work:changed to the people who see them.
+app.use(workChangeTracker);
 app.use(redactContact);
 // Stored file keys become URLs on the way out (local /uploads paths, or signed Bunny URLs).
 app.use(signFileUrls);

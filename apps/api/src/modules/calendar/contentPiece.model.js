@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { ROW_STATUSES, WORK_TYPES, CALENDAR_KEYS } from '@mmp/shared';
+import { trackChanges } from '../../lib/workChangeTracking.js';
 
 const contentPieceSchema = new mongoose.Schema(
   {
@@ -266,6 +267,9 @@ contentPieceSchema.index({ calendar: 1, postingDate: 1 });
 contentPieceSchema.index({ postingDate: 1, rowStatus: 1 });
 // Phase PERF: the dashboard's pending row-edit requests.
 contentPieceSchema.index({ 'pendingEdit.status': 1 });
+
+// Phase PERF: live updates (work:changed) for the pieces a write request changes.
+trackChanges(contentPieceSchema, { stepModel: false });
 
 export const ContentPiece = mongoose.model('ContentPiece', contentPieceSchema);
 export default ContentPiece;

@@ -29,7 +29,7 @@ export const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children })
   };
 
   return (
-    <div className="auth-light relative min-h-screen overflow-x-hidden bg-ui-canvas text-ui-text">
+    <div className="auth-light relative shell-min-h overflow-x-hidden bg-ui-canvas text-ui-text">
       {/* #221D14 is the inverse of --ui-canvas (#DDE2EB): after the invert filter the field is the app canvas. */}
       {/* Kept faint (low brightness, 55% opacity over the canvas) so the dense centre of the
           streaks stays a soft tint instead of a dark patch. */}
@@ -46,7 +46,7 @@ export const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children })
         aria-hidden="true"
       />
 
-      <main className="relative z-10 flex min-h-screen items-center justify-center px-4 py-8 sm:py-12">
+      <main className="relative z-10 flex shell-min-h items-center justify-center px-4 py-8 sm:py-12">
         <div ref={cardRef} onPointerMove={trackPointer} className="auth-card w-full max-w-[1020px]">
           <div className="grid grid-cols-1 overflow-hidden rounded-[31px] md:grid-cols-[1fr_1fr]">
             {/* Clear window onto the animation */}

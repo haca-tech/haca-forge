@@ -1,11 +1,40 @@
-import { useEffect, useState, useCallback } from 'react';
-import { io, Socket } from 'socket.io-client';
+import { useEffect, useCallback, useSyncExternalStore } from 'react';
+import type { Socket } from 'socket.io-client';
 import { useAuth } from '../context/AuthContext';
 import { directApiOrigin, getDirectToken, refreshSession } from '../lib/api';
 import { wireAccessEvents } from '../lib/accessEvents';
 import { reportPresence, setPresenceSocket } from '../lib/presenceReporter';
 
 let socketInstance: Socket | null = null;
+
+/**
+ * Phase PERF: the socket client (socket.io-client) loads after the first paint, in its own chunk,
+ * so it is not in the first-load JavaScript. Until it exists:
+ * - on() queues the handler and attaches it when the socket is created;
+ * - isConnected is one shared value for every useSocket() (it was per component before).
+ */
+let wanted = false;
+let loading = false;
+const pendingHandlers = new Set<[string, Function]>();
+let connectedSnapshot = false;
+const connectedListeners = new Set<() => void>();
+function setConnected(value: boolean) {
+  if (connectedSnapshot === value) return;
+  connectedSnapshot = value;
+  connectedListeners.forEach((listener) => listener());
+}
+const subscribeConnected = (listener: () => void) => {
+  connectedListeners.add(listener);
+  return () => {
+    connectedListeners.delete(listener);
+  };
+};
+const getConnected = () => connectedSnapshot;
+/** After the browser has painted (two frames), or at once where there are no frames (tests). */
+function afterFirstPaint(fn: () => void) {
+  if (typeof window === 'undefined' || typeof window.requestAnimationFrame !== 'function') return void setTimeout(fn, 0);
+  window.requestAnimationFrame(() => setTimeout(fn, 0));
+}
 
 
 /**
@@ -36,16 +65,17 @@ export function useSocket() {
   } catch {
     user = null;
   }
-  const [isConnected, setIsConnected] = useState(false);
+  const isConnected = useSyncExternalStore(subscribeConnected, getConnected, getConnected);
 
   useEffect(() => {
     // If not authenticated, disconnect existing socket
     if (!user) {
+      wanted = false;
       if (socketInstance) {
         socketInstance.disconnect();
         socketInstance = null;
         setPresenceSocket(null);
-        setIsConnected(false);
+        setConnected(false);
       }
       return;
     }
@@ -55,8 +85,26 @@ export function useSocket() {
       return;
     }
 
-    // Connect socket if not already connected
-    if (!socketInstance) {
+    // Connect socket if not already connected (after the first paint, see above)
+    wanted = true;
+    if (!socketInstance && !loading) {
+      loading = true;
+      afterFirstPaint(() => {
+        import('socket.io-client')
+          .then(({ io }) => {
+            loading = false;
+            if (!wanted || socketInstance) return;
+            createSocket(io);
+          })
+          .catch(() => {
+            loading = false;
+          });
+      });
+    } else if (socketInstance?.connected) {
+      setConnected(true);
+    }
+
+    function createSocket(io: typeof import('socket.io-client').io) {
       const socketUrl =
         (typeof import.meta !== 'undefined' && import.meta.env?.VITE_SOCKET_URL
           ? String(import.meta.env.VITE_SOCKET_URL).trim().replace(/\/+$/, '')
@@ -77,13 +125,16 @@ export function useSocket() {
       });
       socketInstance = socket;
       setPresenceSocket(socket);
+      // Handlers registered before the socket existed.
+      for (const [eventName, handler] of pendingHandlers) socket.on(eventName, handler as any);
+      pendingHandlers.clear();
       // access:changed and reconnects reload /auth/me (AuthContext listens).
       wireAccessEvents(socket);
       let renewedSinceLastConnect = false;
 
       socket.on('connect', () => {
         renewedSinceLastConnect = false;
-        setIsConnected(true);
+        setConnected(true);
         reportPresence();
       });
 
@@ -92,7 +143,7 @@ export function useSocket() {
       // reload the user (/auth/me) and try once; the handshake decides whether this browser
       // may still connect, and joins the new role's room.
       socket.on('disconnect', (reason) => {
-        setIsConnected(false);
+        setConnected(false);
         void handleServerDisconnect(reason, {
           refreshUser,
           reconnect: () => {
@@ -105,13 +156,11 @@ export function useSocket() {
       // renew it once and reconnect; a second refusal in a row means the session is over.
       socket.on('connect_error', async (err) => {
         if (!err.message || !err.message.toLowerCase().includes('authentication')) return;
-        setIsConnected(false);
+        setConnected(false);
         if (renewedSinceLastConnect) return;
         renewedSinceLastConnect = true;
         if (await refreshSession() && socketInstance === socket) socket.connect();
       });
-    } else if (socketInstance.connected) {
-      setIsConnected(true);
     }
 
     return () => {
@@ -145,7 +194,15 @@ export function useSocket() {
   }, []);
 
   const on = useCallback((eventName: string, handler: Function) => {
-    if (!socketInstance) return () => {};
+    if (!socketInstance) {
+      // Not loaded yet: attached when the socket is created.
+      const entry: [string, Function] = [eventName, handler];
+      pendingHandlers.add(entry);
+      return () => {
+        pendingHandlers.delete(entry);
+        if (socketInstance) socketInstance.off(eventName, handler as any);
+      };
+    }
 
     socketInstance.on(eventName, handler as any);
     return () => {

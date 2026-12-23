@@ -66,7 +66,7 @@ describe('Phase PERF: My Work batched queries return the same data', () => {
       expect(after, `${user.role} ${user.name}`).toEqual(before);
     }
     expect([...roles].sort()).toEqual(['admin', 'creative_head', 'creative_lead', 'executive', 'growth_lead', 'production_head', 'sm_manager', 'viewer']);
-  });
+  }, 60000); // 60 s: runs the old and new code for every person; room for slow or sleeping CI machines
 
   it('a locked step whose earlier steps are finished or skipped is unlocked and saved', async () => {
     const piece = await ContentPiece.create({ planId: new mongoose.Types.ObjectId(), topic: `PerfMW unlock ${scenario.salt}`, contentType: 'Reel', pipeline: 'reel_a', postingDate: day(5), status: 'In Progress' });

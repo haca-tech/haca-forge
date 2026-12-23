@@ -241,7 +241,7 @@ export const LiveStatusPage: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2">
               <div className="ui-tabs" role="tablist" aria-label="Show">
                 {tabs.map((t) => (
-                  <button key={t.key} type="button" role="tab" aria-selected={filter === t.key} onClick={() => setFilter(t.key)} className="ui-tab !min-h-[36px] !px-3">
+                  <button key={t.key} type="button" role="tab" aria-selected={filter === t.key} onClick={() => setFilter(t.key)} className="ui-tab !min-h-[36px] [@media(pointer:coarse)]:!min-h-11 !px-3">
                     {t.label}
                     <span className="tabular-nums opacity-70">{t.count}</span>
                   </button>

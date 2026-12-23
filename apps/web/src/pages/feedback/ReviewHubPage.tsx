@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { CALENDAR_LIST, CANONICAL_REVISION_ROOT_CAUSES, formatShortDate, formatShortDateTime, type CanonicalRevisionRootCause } from '@mmp/shared';
 import { apiFetch } from '../../lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { REVIEW_HUB_LIST_KEY, WORK_STALE_MS } from '../../lib/workQueries';
 import { useAccess } from '../../lib/access';
 import { pauseApi } from '../../components/pause/PauseControls';
 import { StepSubmitDialog } from '../../components/StepSubmitDialog';
@@ -403,7 +405,6 @@ export const ReviewHubPage: React.FC = () => {
   const [qDraft, setQDraft] = useState(q);
   const [searchOpen, setSearchOpen] = useState(Boolean(q));
   const [resubmitting, setResubmitting] = useState<HubItem | null>(null);
-  const seq = useRef(0);
 
   const query = useMemo(() => {
     const s = new URLSearchParams();
@@ -414,25 +415,34 @@ export const ReviewHubPage: React.FC = () => {
     return s.toString();
   }, [tab, calendar, q, page]);
 
-  const load = useCallback(async () => {
-    const mine = ++seq.current;
-    setError(null);
-    try {
+  // Phase PERF: cached per tab/filter/page (30 s) and refreshed by work:changed; a return visit
+  // shows the list at once.
+  const hub = useQuery({
+    queryKey: [...REVIEW_HUB_LIST_KEY, query],
+    queryFn: async () => {
       const res = await apiFetch<{ data: HubData }>(`/api/review-hub/v2${query ? `?${query}` : ''}`);
-      if (mine !== seq.current) return;
       if (!res?.data || !Array.isArray(res.data.items) || !Array.isArray(res.data.tabs)) throw new Error('Could not load the Review Hub.');
-      setData(res.data);
-    } catch (err: any) {
-      if (mine === seq.current) setError(err?.message || 'Could not load the Review Hub.');
-    } finally {
-      if (mine === seq.current) setLoading(false);
-    }
-  }, [query]);
-
+      return res.data;
+    },
+    staleTime: WORK_STALE_MS,
+  });
   useEffect(() => {
-    setLoading(true);
-    load();
-  }, [load]);
+    if (hub.data) {
+      setData(hub.data);
+      setError(null);
+    }
+  }, [hub.data]);
+  useEffect(() => {
+    if (hub.error) setError((hub.error as Error)?.message || 'Could not load the Review Hub.');
+  }, [hub.error]);
+  useEffect(() => {
+    setLoading(hub.isFetching && !hub.data);
+  }, [hub.isFetching, hub.data]);
+  const refetchHub = hub.refetch;
+  const load = useCallback(async () => {
+    setError(null);
+    await refetchHub();
+  }, [refetchHub]);
 
   // H4: old stored links keep working.
   // - /feedback?tab=stages&workItemId=… (and ?workItemId=…): the step in Review Studio.

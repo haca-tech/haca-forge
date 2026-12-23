@@ -1563,7 +1563,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       {/* Header: title and plan facts on the left, the main actions on the right */}
       <div className="glass-panel rounded-ui-panel px-4 py-4 sm:px-5 space-y-4">
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary h-10 px-3.5" aria-label="Back to plans" title="Back to plans">
+          <button type="button" onClick={onClose} className="ui-btn ui-btn-secondary h-10 [@media(pointer:coarse)]:h-11 px-3.5" aria-label="Back to plans" title="Back to plans">
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span className="hidden sm:inline">Plans</span>
           </button>
@@ -1619,7 +1619,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
               <input ref={fileRef} type="file" accept=".xlsx,.csv" className="sr-only" id="plan-grid-upload" aria-label="Upload an Excel or CSV plan file" onChange={(e) => onFileChosen(e.target.files?.[0])} disabled={!canEdit} />
             )}
             {canEdit && (
-              <button type="button" className="ui-btn ui-btn-secondary h-10" onClick={addRow}>
+              <button type="button" className="ui-btn ui-btn-secondary h-10 [@media(pointer:coarse)]:h-11" onClick={addRow}>
                 <Plus className="w-4 h-4" aria-hidden="true" />
                 Add row
               </button>
@@ -1627,7 +1627,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             {data?.permissions.canEdit && (
               <button
                 type="button"
-                className="ui-btn ui-btn-primary h-10"
+                className="ui-btn ui-btn-primary h-10 [@media(pointer:coarse)]:h-11"
                 onClick={submitPlan}
                 disabled={!plan || toSubmit === 0 || submitting}
                 title={toSubmit === 0 ? 'No draft rows to send.' : unsavedWithContent > 0 ? 'Rows in your working copy are not part of the plan yet and are not sent.' : undefined}
@@ -1640,7 +1640,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
               <>
                 <button
                   type="button"
-                  className="ui-btn ui-btn-secondary h-10"
+                  className="ui-btn ui-btn-secondary h-10 [@media(pointer:coarse)]:h-11"
                   disabled={selectedIds.size === 0 || reviewBusy}
                   onClick={approveSelected}
                 >
@@ -1649,7 +1649,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                 </button>
                 <button
                   type="button"
-                  className="ui-btn ui-btn-secondary h-10"
+                  className="ui-btn ui-btn-secondary h-10 [@media(pointer:coarse)]:h-11"
                   disabled={submittedMonthly.length === 0 || ownWaiting > 0 || reviewBusy}
                   title={ownWaitingNote}
                   onClick={() => setConfirm({ kind: 'planChanges' })}
@@ -1659,7 +1659,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                 </button>
                 <button
                   type="button"
-                  className="ui-btn ui-btn-primary h-10"
+                  className="ui-btn ui-btn-primary h-10 [@media(pointer:coarse)]:h-11"
                   disabled={!canApproveWhole || reviewBusy}
                   title={ownWaitingNote || (!canApproveWhole && submittedMonthly.length > 0 ? 'Some rows are still drafts or sent back, so approve rows one by one.' : undefined)}
                   onClick={() => setConfirm({ kind: 'approveAll' })}
@@ -1679,7 +1679,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             <label htmlFor="plan-grid-calendar" className="text-[13px] font-medium text-ui-muted">Calendar</label>
             <select
               id="plan-grid-calendar"
-              className="ui-select h-10 min-h-0 min-w-0 flex-1 sm:flex-none sm:min-w-[10rem]"
+              className="ui-select h-10 [@media(pointer:coarse)]:h-11 min-h-0 min-w-0 flex-1 sm:flex-none sm:min-w-[10rem]"
               value={calendar}
               onChange={(e) => {
                 setPlanId(undefined);
@@ -1696,7 +1696,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             <input
               id="plan-grid-month"
               type="month"
-              className="ui-input h-10 min-h-0"
+              className="ui-input h-10 [@media(pointer:coarse)]:h-11 min-h-0"
               value={month}
               onChange={(e) => {
                 if (!e.target.value) return;
@@ -1708,7 +1708,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
           {data && data.plans.length > 1 && (
             <div className="flex items-center gap-2">
               <label htmlFor="plan-grid-plan" className="text-[13px] font-medium text-ui-muted">Plan for this month</label>
-              <select id="plan-grid-plan" className="ui-select h-10 min-h-0" value={planId || ''} onChange={(e) => setPlanId(e.target.value || undefined)}>
+              <select id="plan-grid-plan" className="ui-select h-10 [@media(pointer:coarse)]:h-11 min-h-0" value={planId || ''} onChange={(e) => setPlanId(e.target.value || undefined)}>
                 <option value="">Choose a plan</option>
                 {data.plans.map((p) => (
                   <option key={p._id} value={p._id}>
@@ -1727,7 +1727,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
 
           <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
             {view === 'detailed' && hasProgress && !isPhone && (
-              <button type="button" className="ui-btn ui-btn-secondary h-10" aria-pressed={showProgress} onClick={() => setShowProgress((v) => !v)}>
+              <button type="button" className="ui-btn ui-btn-secondary h-10 [@media(pointer:coarse)]:h-11" aria-pressed={showProgress} onClick={() => setShowProgress((v) => !v)}>
                 <ListChecks className="w-4 h-4" aria-hidden="true" />
                 {showProgress ? 'Hide progress' : 'Show progress'}
               </button>

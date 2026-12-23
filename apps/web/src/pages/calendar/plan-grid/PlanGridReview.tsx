@@ -105,7 +105,7 @@ const ChangeForm: React.FC<{
         />
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
-        <button type="button" onClick={onCancel} disabled={busy} className="ui-btn ui-btn-secondary h-10">
+        <button type="button" onClick={onCancel} disabled={busy} className="ui-btn ui-btn-secondary h-10 [@media(pointer:coarse)]:h-11">
           Cancel
         </button>
         <button type="submit" disabled={!message || busy} className="ui-btn ui-btn-primary h-10">
