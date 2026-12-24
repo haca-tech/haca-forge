@@ -14,6 +14,31 @@ describe('public/sw.js', () => {
     // /api and /socket.io return before anything else, and other origins too.
     expect(code).toMatch(/\^\\\/\(api\|socket\\\.io\|auth\|uploads\)/);
     expect(code).toMatch(/url\.origin !== self\.location\.origin\) return/);
-    expect(read('../../../public/_headers')).toMatch(/^\/sw\.js\r?\n\s+Cache-Control: no-cache\s*$/);
+  });
+});
+
+/** Cloudflare Pages rules: a path line, then indented headers; blank lines between rules. */
+function headerRules(text: string) {
+  const rules = new Map<string, string[]>();
+  let current: string[] | null = null;
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    if (/^\s/.test(line)) current?.push(line.trim());
+    else rules.set(line.trim(), (current = []));
+  }
+  return rules;
+}
+
+describe('public/_headers', () => {
+  const rules = headerRules(read('../../../public/_headers'));
+  it('/sw.js stays no-cache', () => {
+    expect(rules.get('/sw.js')).toEqual(['Cache-Control: no-cache']);
+  });
+  it('Phase PERF: hashed build files under /assets/ are cached for a year, immutable', () => {
+    expect(rules.get('/assets/*')).toEqual(['Cache-Control: public, max-age=31536000, immutable']);
+  });
+  it('nothing else is cached: no rule for /, index.html, the manifest or the icons', () => {
+    expect([...rules.keys()].sort()).toEqual(['/assets/*', '/sw.js']);
+    for (const path of ['/', '/*', '/index.html', '/site.webmanifest', '/favicon.svg']) expect(rules.has(path)).toBe(false);
   });
 });

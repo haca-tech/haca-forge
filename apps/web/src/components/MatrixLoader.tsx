@@ -9,6 +9,10 @@
  * - Drawn on a canvas twice the grid's size, so halos are never clipped; the layout box is the
  *   grid itself (`size`), and the canvas overflows it without taking space.
  * - Pauses when off screen or in a hidden tab; under prefers-reduced-motion it draws one still frame.
+ * - Phase PERF: at most 24 frames a second (time-based skip, so a cycle still takes 3.1 s); the
+ *   colour ramp and glow sprites are built once per page; the resting dots (level 0) sit on an
+ *   offscreen layer built once per canvas size and pixel ratio, so a frame draws only the glow
+ *   and the lit dots.
  *
  * Use DataLoader (./DataLoader) for loading states; this is the animation only.
  */
@@ -27,6 +31,9 @@ const LEVEL_HIGH = 0.9;
 /** Phase shown under prefers-reduced-motion. */
 const REST_PHASE = 0.3;
 const LUT_STEPS = 64;
+/** Phase PERF: frame cap. */
+export const MATRIX_LOADER_FPS = 24;
+const FRAME_MS = 1000 / MATRIX_LOADER_FPS;
 
 /** The preset look (Originkit "tide" preset). */
 const LOOK = {
@@ -139,6 +146,13 @@ function buildLook(ctx: CanvasRenderingContext2D) {
   return { lut, sprite, bloomSprite };
 }
 
+/** The ramp and sprites never change (fixed look): built once, shared by every loader. */
+let sharedLook: ReturnType<typeof buildLook> | null = null;
+const lookFor = (ctx: CanvasRenderingContext2D) => (sharedLook ??= buildLook(ctx));
+
+/** Test hook: how many times a resting-dot layer was built. */
+export const matrixLoaderStats = { layerBuilds: 0 };
+
 export interface MatrixLoaderProps {
   /** Width of the dot grid in CSS px (the space it takes in the layout). */
   size?: number;
@@ -166,33 +180,64 @@ export const MatrixLoader: React.FC<MatrixLoaderProps> = ({ size = 48, dots = 15
 
     const n = Math.max(2, Math.round(dots));
     const E = new Float32Array(n * n);
-    const { lut, sprite, bloomSprite } = buildLook(ctx);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const bw = Math.max(1, Math.round((size / GRID_IN_BOX) * dpr));
-    canvas.width = bw;
-    canvas.height = bw;
-
-    const grid = GRID_IN_BOX * bw;
-    const pitch = grid / n;
+    const { lut, sprite, bloomSprite } = lookFor(ctx);
     const c = (n - 1) / 2;
-    const o = bw / 2;
-    const r0 = (LOOK.idleSize / 100) * pitch * 0.5;
-    const r1 = (LOOK.litSize / 100) * pitch * 0.5;
     const halo = LOOK.haloReach / 100;
     const glow = LOOK.glow / 5;
     const bloomA = glow * (LOOK.bloom / 100) * BLOOM_ALPHA;
-    const BR = LOOK.bloomReach * pitch;
+
+    // Canvas geometry and the resting-dot layer, for the current size and pixel ratio.
+    let bw = 1;
+    let pitch = 1;
+    let o = 0.5;
+    let r0 = 0;
+    let r1 = 0;
+    let BR = 0;
+    let layerDpr = 0;
+    let layer: HTMLCanvasElement | null = null;
+    /** Rebuilds when the pixel ratio changed (screen move, zoom); true if it did. */
+    const setup = () => {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      if (layer && dpr === layerDpr) return false;
+      layerDpr = dpr;
+      bw = Math.max(1, Math.round((size / GRID_IN_BOX) * dpr));
+      canvas.width = bw;
+      canvas.height = bw;
+      pitch = (GRID_IN_BOX * bw) / n;
+      o = bw / 2;
+      r0 = (LOOK.idleSize / 100) * pitch * 0.5;
+      r1 = (LOOK.litSize / 100) * pitch * 0.5;
+      BR = LOOK.bloomReach * pitch;
+      // Resting dots never change: drawn once here, the same discs the frame loop used to draw.
+      layer = layer || document.createElement('canvas');
+      layer.width = bw;
+      layer.height = bw;
+      const lc = layer.getContext('2d');
+      if (lc && r0 > 0) {
+        lc.clearRect(0, 0, bw, bw);
+        lc.fillStyle = lut[0];
+        for (let k = 0; k < n * n; k++) {
+          lc.beginPath();
+          lc.arc(o + ((k % n) - c) * pitch, o + (Math.floor(k / n) - c) * pitch, r0, 0, TAU);
+          lc.fill();
+        }
+      }
+      matrixLoaderStats.layerBuilds += 1;
+      return true;
+    };
 
     const draw = (t: number) => {
+      setup();
       patTide(E, n, t);
       ctx.clearRect(0, 0, bw, bw);
-      // Bloom and halos first (additive), then crisp discs over them.
+      // Bloom and halos first (additive), then the resting layer and the lit discs over them.
       ctx.globalCompositeOperation = 'lighter';
       for (let k = 0; k < n * n; k++) {
         const e = E[k];
+        if (e <= 0.02) continue;
         const x = o + ((k % n) - c) * pitch;
         const y = o + (Math.floor(k / n) - c) * pitch;
-        if (bloomA > 0 && e > 0.02) {
+        if (bloomA > 0) {
           ctx.globalAlpha = Math.min(1, bloomA * e);
           ctx.drawImage(bloomSprite, x - BR, y - BR, 2 * BR, 2 * BR);
         }
@@ -205,52 +250,83 @@ export const MatrixLoader: React.FC<MatrixLoaderProps> = ({ size = 48, dots = 15
       }
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
+      if (layer) ctx.drawImage(layer, 0, 0);
+      // A lit disc is opaque and at least as large as the resting disc under it, so it covers it.
       for (let k = 0; k < n * n; k++) {
         const e = E[k];
-        const r = r0 + (r1 - r0) * e;
-        if (r <= 0) continue;
+        if (e <= 0) continue;
         ctx.fillStyle = lut[Math.round(e * LUT_STEPS)];
         ctx.beginPath();
-        ctx.arc(o + ((k % n) - c) * pitch, o + (Math.floor(k / n) - c) * pitch, r, 0, TAU);
+        ctx.arc(o + ((k % n) - c) * pitch, o + (Math.floor(k / n) - c) * pitch, r0 + (r1 - r0) * e, 0, TAU);
         ctx.fill();
       }
     };
 
     let clock = REST_PHASE;
     draw(clock); // first paint at once, so the dots never show empty
-    if (reduce || speed <= 0) return;
+    // A pixel-ratio change (another screen, zoom, rotation) redraws at the new resolution, even when still.
+    const onResize = () => {
+      if (setup()) draw(clock);
+    };
+    window.addEventListener('resize', onResize);
+    if (reduce || speed <= 0) return () => window.removeEventListener('resize', onResize);
 
     const rate = speed / 5;
     let raf = 0;
-    let last = -1;
+    let lastNow = -1;
+    let lastDraw = -1;
     let visible = true;
+    let stopped = false;
+    const halt = () => {
+      if (raf) cancelAnimationFrame(raf);
+      raf = 0;
+      lastNow = -1;
+      lastDraw = -1;
+    };
     const tick = (now: number) => {
       raf = 0;
-      const dt = last < 0 ? 0 : Math.min(0.05, (now - last) / 1000);
-      last = now;
+      if (stopped || !visible || document.hidden) {
+        halt();
+        return;
+      }
+      // 24 fps: skip frames until a frame interval has passed; the clock follows real time.
+      if (lastDraw >= 0) {
+        const elapsed = now - lastDraw;
+        if (elapsed < FRAME_MS - 0.5) {
+          raf = requestAnimationFrame(tick);
+          return;
+        }
+        lastDraw = now - (elapsed >= FRAME_MS ? elapsed % FRAME_MS : 0);
+      } else {
+        lastDraw = now;
+      }
+      const dt = lastNow < 0 ? 0 : Math.min(0.1, (now - lastNow) / 1000);
+      lastNow = now;
       clock += (dt * rate) / CYCLE_S;
       draw(clock);
-      if (visible && !document.hidden) raf = requestAnimationFrame(tick);
-      else last = -1;
+      raf = requestAnimationFrame(tick);
     };
     const wake = () => {
-      if (!raf && visible && !document.hidden) raf = requestAnimationFrame(tick);
+      if (!raf && !stopped && visible && !document.hidden) raf = requestAnimationFrame(tick);
     };
     const io =
       typeof IntersectionObserver !== 'undefined'
         ? new IntersectionObserver((entries) => {
             visible = entries[entries.length - 1].isIntersecting;
             if (visible) wake();
+            else halt();
           })
         : null;
     io?.observe(root);
-    const onVisibility = () => !document.hidden && wake();
+    const onVisibility = () => (document.hidden ? halt() : wake());
     document.addEventListener('visibilitychange', onVisibility);
     wake();
     return () => {
-      cancelAnimationFrame(raf);
+      stopped = true;
+      halt();
       io?.disconnect();
       document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('resize', onResize);
     };
   }, [size, dots, speed]);
 
