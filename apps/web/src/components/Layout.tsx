@@ -86,6 +86,11 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
   const chatUnreadCount = headerChat.unread;
   const chatPeople: ChatPerson[] = headerChat.people;
   const chatTeamMore = headerChat.more;
+  // Phase PERF: the Team Chat faces load on idle, or as soon as the user reaches for chat.
+  const loadChatMembers = headerChat.loadMembers;
+  useEffect(() => {
+    if (location.pathname.startsWith('/chat')) loadChatMembers();
+  }, [location.pathname, loadChatMembers]);
   // Live step updates (work:changed): refresh the cached work screens.
   useWorkChangedSync();
   const [headerHidden, setHeaderHidden] = useState(false);
@@ -682,6 +687,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               {usesChat && (
               <Link
                 to="/chat"
+                onPointerEnter={loadChatMembers}
+                onFocus={loadChatMembers}
+                onTouchStart={loadChatMembers}
                 title="Team Chat"
                 data-testid="top-bar-chat-btn"
                 aria-label={chatUnreadCount > 0 ? `Team Chat, ${chatUnreadCount} unread` : 'Team Chat'}
@@ -722,6 +730,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             {usesChat && (
             <Link
               to="/chat"
+              onPointerEnter={loadChatMembers}
+              onFocus={loadChatMembers}
+              onTouchStart={loadChatMembers}
               title="Team Chat"
               aria-label="Team Chat"
               className={`relative hidden min-[390px]:flex md:hidden w-11 h-11 items-center justify-center rounded-full transition-all ${
@@ -796,6 +807,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                 {usesChat && (
                 <Link
                   to="/chat"
+                  onPointerEnter={loadChatMembers}
+                  onFocus={loadChatMembers}
+                  onTouchStart={loadChatMembers}
                   onClick={() => setShowMobileMenu(false)}
                   title="Team Chat"
                   className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 min-h-[44px] min-w-[44px] flex items-center justify-center relative"
