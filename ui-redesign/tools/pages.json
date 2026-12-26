@@ -184,7 +184,7 @@
     "file": "creative_lead-team-workload",
     "role": "creative_lead",
     "title": "Team",
-    "note": "Team · Workload. Step-taking people only (Executives, SM Manager), sorted by name (workload/service.js:91-101). Due this week = steps to act on due in the next 7 days, overdue included, against the person's limit (default 4); unclamped (\"6 of 4 · 2 over the limit\"). Bands Available / Busy / Over (shared index.ts:4802-4806). DECISION PENDING: the brief asks Healthy <65 % / High 65-85 % / Overloaded >85 %; the code has no percentages (workload/routes.js:6-7). Edit limit: people.manage_operational (Creative Manager, Marketing Growth Manager, Admin). Suggest an owner: assignment.override.",
+    "note": "Team · Workload. Step-taking people only (Executives, SM Manager), sorted by name (workload/service.js:91-101). Due this week = steps to act on due in the next 7 days, overdue included, against the person's limit (default 4); unclamped (\"6 of 4 · 2 over the limit\"). Bands Available / Busy / Over (shared index.ts:4802-4806). DECIDED: keep step counts; the unused % bands are removed. Edit limit: people.manage_operational (Creative Manager, Marketing Growth Manager, Admin). Suggest an owner: assignment.override.",
     "routeNote": "Team becomes one page with two tabs. <code>/team</code> opens Directory (unchanged). <code>/workload</code> redirects to <code>/team?tab=workload</code>. <code>/team/members/:id/work</code> still redirects to <code>/team</code>.",
     "old": "admin_workload"
   },
@@ -238,7 +238,7 @@
     "file": "creative_lead-profile-changes",
     "role": "creative_lead",
     "title": "Riya Thomas",
-    "note": "Changes Log tab: Date and time, Changed by, Field, Old value, New value, Reason (WorkerProfilePage.tsx:1238-1270). Shown to Admin, Creative Manager and Marketing Growth Manager only. GAP: the API also allows Marketing Head, Production Head and SM Manager (team/routes.js:45).",
+    "note": "Changes Log tab: Date and time, Changed by, Field, Old value, New value, Reason (WorkerProfilePage.tsx:1238-1270). Shown to Admin, Creative Manager and Marketing Growth Manager only. BUG decided: the API (team/routes.js:45) is narrowed to the same three roles.",
     "routeNote": "",
     "old": null
   },
@@ -265,7 +265,7 @@
     "file": "executive-edit-profile",
     "role": "executive",
     "title": "My profile",
-    "note": "Edit profile modal (self). Registered email locked for non-admins with the explanation (WorkerProfilePage.tsx:1530-1570). Mobile number and WhatsApp with \"Same as mobile\" exactly as the code; no verification-code step because PHONE_VERIFICATION_REQUIRED is false (shared index.ts:1433). Bio counter shows 200, the server limit (BUG: the code shows 500, WorkerProfilePage.tsx:1737-1741, server max 200, index.ts:1462). Languages up to 5, skills up to 10 at 30 characters each (index.ts:1461-1466), with the skill-length error shown.",
+    "note": "Edit profile modal (self). Registered email locked for non-admins with the explanation (WorkerProfilePage.tsx:1530-1570). Mobile number and WhatsApp with \"Same as mobile\" exactly as the code; no verification-code step because PHONE_VERIFICATION_REQUIRED is false (shared index.ts:1433). Bio counter shows 500, the decided limit (BUG decided: raise the server limit from 200 to 500, index.ts:1462; the screen already shows 500, WorkerProfilePage.tsx:1737-1741). Languages up to 5, skills up to 10 at 30 characters each (index.ts:1461-1466), with the skill-length error shown.",
     "routeNote": "",
     "old": null
   },
@@ -302,6 +302,168 @@
     "role": "executive",
     "title": "Settings",
     "note": "Preferences: Start page (Home, My Work, Calendar), Date format (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD), Time format (12 or 24 hour), Week starts on (Monday or Sunday) from shared index.ts:1396-1406.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "sm_manager-chat-list",
+    "role": "sm_manager",
+    "title": "Team Chat",
+    "note": "Chat list (phone screen 1 of 2). Sections as the code: Team, Groups (n), Direct messages, Archived (ChatPage.tsx:1341-1385). Each row: name, time, preview, unread count, muted bell. DM rows show the role display title (fix: the code falls back to the raw key such as \"growth_lead\", ChatPage.tsx:704, 1201, 1431). No presence dots. New group needs chat.group.create.",
+    "routeNote": "",
+    "old": "admin_chat"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "sm_manager-chat-thread",
+    "role": "sm_manager",
+    "title": "Admissions 2027 campaign",
+    "note": "Thread (phone screen 2 of 2, back to the list). Pinned message bar, day separators, @mention, reactions, the share-to-chat media card (MediaCardPlayer.tsx: Video deliverable, title, owner, Play, Download; the owner can Unshare), composer with attach (up to 5), emoji, send, and the Enter hint (ChatPage.tsx:1674, 1720). Chat info (members, media, pinned, mute) opens from the info button; not drawn.",
+    "routeNote": "",
+    "old": "admin_chat_id"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "creative_head-chat-readonly",
+    "role": "creative_head",
+    "title": "Admissions 2027 campaign",
+    "note": "Read-only chat: Marketing Head and Production Head hold chat.read, not chat.use (shared SYSTEM_ROLES; chat routes.js:76-105). The composer becomes a note. BUG: the code's note says \"Executives have read-only access in team channels.\" (ChatPage.tsx:1572-1575) and is keyed on isReadOnly, so it is shown to these two roles, not to Executives. Executives have chat.use and post normally. The Viewer has no chat at all (no menu item; route guard App.tsx:590).",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "executive-notifications",
+    "role": "executive",
+    "title": "Notifications",
+    "note": "Grouped by day (redesign; the code shows a date on each item). Unread: tinted row, left bar and the word \"Unread\", never colour alone. Tabs from the code: All, Unread, Tasks and deadlines, Requests, Mentions. Mark all as read, Mark as read, Delete, Preferences (links to Settings · Notifications; today it opens /settings). Paging: 20 numbered pages today → 25 + Load more. BUG: a failed load is swallowed and shows as an empty list (NotificationsPage.tsx:38).",
+    "routeNote": "",
+    "old": "admin_notifications"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "creative_lead-reports",
+    "role": "creative_lead",
+    "title": "Reports",
+    "note": "Reports (reportKit.tsx): period, calendar, person filter (names only); Planned, Completed, Pending, Late / overdue now; Why delays happened (DELAY_REASONS, shared index.ts:2352); By calendar; Works with its sort options (publish date, most days late, most reworks: works, never people). \"No totals per person\" (reportKit.tsx:33). Works paging 50 numbered pages today → 25 + Load more. Downloads: PDF and CSV.",
+    "routeNote": "",
+    "old": "admin_reports"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "sm_manager-published",
+    "role": "sm_manager",
+    "title": "Published",
+    "note": "Published: Posted / Handed over tabs, month stepper, calendar, type, search, grid or list (PublishedPage.tsx). Card: picture, title, type, calendar, date, platform; open the live post. Numbered pages today → 25 + Load more. No counts per person.",
+    "routeNote": "",
+    "old": "admin_published"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "admin-admin-requests",
+    "role": "admin",
+    "title": "Admin",
+    "note": "Admin · Access requests (AccessRequestsPage.tsx): select and approve several (\"Approve N access requests? Each person gets an onboarding invite.\"), Approve (choose final role, job role, department), Reject (reason required), Ask for info (question required).",
+    "routeNote": "Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.",
+    "old": "admin_admin_access-requests"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "admin-admin-requests-reject",
+    "role": "admin",
+    "title": "Admin",
+    "note": "Reject in its error state, with the code's own words: \"Rejection Reason *\", placeholder \"Explain why this request is not approved...\", error \"Please enter a rejection reason.\" (AccessRequestsPage.tsx:195, 636-646). VERIFY: whether the applicant sees the reason at sign-in (the login shows \"Access rejected\" with the server message, LoginPage.tsx:267).",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "admin-admin-access",
+    "role": "admin",
+    "title": "Admin",
+    "note": "Admin · Access and approvals (AccessApprovalsPage.tsx): People and roles, Calendar approvals, History, Role guide. Edit access with the code's gain/lose preview (\"They will lose:\") and the required reason \"(required, kept in History)\"; a change that removes access is shown in a danger area and the save button turns red. You can't change your own role or status (line 348). History has \"Restore this version\" with its own confirm (line 690-692).",
+    "routeNote": "Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.",
+    "old": "admin_settings_access"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "admin-admin-live",
+    "role": "admin",
+    "title": "Admin",
+    "note": "Admin · Live status (LiveStatusPage.tsx): Active now, Away, Offline, Seen today as plain text and numbers; the code's coloured dots are removed. Each person: \"Active · <page>\", \"Away · portal open in the background\", \"Last seen …\", \"Has not signed in yet\", \"Online for …\". Recent activity with All, Sign-ins, Work, Plans, People.",
+    "routeNote": "Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.",
+    "old": "admin_admin_live"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "public-sign-in",
+    "role": "executive",
+    "title": "Sign in",
+    "note": "Sign-in, light glass (approved for auth pages only). Error from the code: title \"Couldn't sign in\" and the server message \"Invalid email or password\" (auth/service.js:113; LoginPage.tsx:263-273). Other titles: Pending approval, Access rejected, Account suspended. Rate limit: \"Too many login attempts. Please try again after 15 minutes.\" (auth/routes.js:28). Request access stays a second view.",
+    "routeNote": "",
+    "old": "public_login"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "public-forgot-password",
+    "role": "executive",
+    "title": "Reset password",
+    "note": "Forgot password (the \"Reset password\" view of the sign-in page, LoginPage.tsx:535-580) after sending: the code's neutral message, which never says whether the account exists (line 116).",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "public-set-password",
+    "role": "executive",
+    "title": "Set password",
+    "note": "Set password (invite and reset share /set-password, SetPasswordPage.tsx). Account shown, rules from the code with the live checklist, error \"Password must contain at least one uppercase letter (A-Z).\" (line 79). Server rule: 8+ characters, an uppercase letter, a number (shared index.ts:1355-1360). The page gets the same glass shell as sign-in (today it does not use AuthShell). Copy changes: \"Set your password\" for \"Set Account Password\", \"Save password and continue\" for \"Save Password & Proceed\".",
+    "routeNote": "",
+    "old": "public_set-password"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "public-reset-expired",
+    "role": "executive",
+    "title": "Reset password",
+    "note": "Expired or used link: the code's heading \"Invalid or Expired Link\" and message (SetPasswordPage.tsx:54, 134-136), with a direct \"Request a new link\" (opens Reset password) as well as Back to sign in.",
+    "routeNote": "",
+    "old": "public_set-password_token_invalid"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "state-loading-review-hub",
+    "role": "creative_lead",
+    "title": "Review Hub",
+    "note": "State · loading: skeleton rows the size of the final table, no spinner on first load, aria-busy (component-guidelines.md \"Empty, loading and error states\"). Replaces DataLoader / MatrixLoader on lists.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "state-error-reports",
+    "role": "creative_lead",
+    "title": "Reports",
+    "note": "State · error with retry: what happened, that nothing changed, one Try again; the technical code small and last. The same block replaces the per-page error boxes (for example TeamDirectoryPage \"Failed to load directory\").",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "state-empty-notifications",
+    "role": "executive",
+    "title": "Notifications",
+    "note": "State · empty: says what will appear here and offers the next useful place. The code's text is \"No notifications found / You're all caught up on your marketing operations.\"",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "state-noaccess-team",
+    "role": "executive",
+    "title": "Team",
+    "note": "State · no access: an Executive opening /team. Today the route shows \"Page Not Found / The requested page is not accessible or does not exist.\" (RoleBoundary.tsx) and the API answers 404 on purpose (team/routes.js:10-19). Redesign: say plainly that the page is not part of the role and link to what is. VERIFY with the owner whether hiding the page's existence (404) is a requirement; if so keep the not-found wording with the same layout.",
     "routeNote": "",
     "old": null
   }
