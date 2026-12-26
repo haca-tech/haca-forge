@@ -76,8 +76,98 @@
     "file": "sm_manager-work-issues",
     "role": "sm_manager",
     "title": "Work",
-    "note": "Issues and blockers, now a tab of Work. Figures shown are consistent with the dashboard (the audit saw 0 here vs 9 blocked on the dashboard: VERIFY in code).",
+    "note": "Issues and blockers, now a tab of Work. Counts Blocker records (4); the dashboard tile counts blocked or paused steps (9). Why they differ: roles.md, Batch 1 answers §2.",
     "routeNote": "Old URL <code>/issues</code> redirects to <code>/work?tab=issues</code> (same filters kept in the query). The \"Issues and Blockers\" menu item is removed; its count shows on the tab. Role note: Resolve needs <code>blocker.resolve.any</code> (SM Manager, Admin). Approvers classify revision flags (<code>revision.classify</code>) and do not see Resolve. VERIFY who may report a blocker.",
     "old": "admin_issues"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-hub",
+    "role": "creative_lead",
+    "title": "Review Hub",
+    "note": "Approver view (Creative Manager, Marketing Growth Manager, Admin). Tabs and order from apps/api/src/modules/reviewHub/v2.service.js:53-68 and order.js (urgent or overdue first, then longest waiting, then due soonest). Quiet row actions; one primary: Open Review Studio (a secondary button today). VERIFY: no step-type filter exists in code (filters are calendar and search, v2.service.js:114-117), so none is drawn. Paging changes from 20 per page to the 25 + Load more pattern.",
+    "routeNote": "",
+    "old": "creative_lead_feedback"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-studio-video",
+    "role": "creative_lead",
+    "title": "Review Studio",
+    "note": "Edit step: video player with timecode comment pins (VideoPlayerViewer.tsx), version tabs (versions list today in ReviewStudioSidebar.tsx:195), side tabs Comments / Brief / Earlier outputs / Versions, queue position with previous and next, sticky decision bar with the existing shortcuts. Phone: viewer, then tabs, decision bar fixed at the bottom.",
+    "routeNote": "",
+    "old": "admin_feedback_review-studio_workItemId_id"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-studio-approve",
+    "role": "creative_lead",
+    "title": "Review Studio",
+    "note": "Design step with image point pins (ImageViewer.tsx: x/y percent). Approve modal in its error state: rating 1-5 is required (DecisionBar.tsx:109-110); quality tags optional (DecisionBar.tsx:6-13); optional feedback; \"Also share to Team chat\". The 3-ratings rule for averages is stated, not changed.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-studio-revision",
+    "role": "creative_lead",
+    "title": "Review Studio",
+    "note": "Script step (document viewer, Malayalam in Manjari). Request revision modal in its error state: one of the 7 canonical root causes (packages/shared/src/index.ts:652-660, \"Choose the cause of this change request.\") and at least one pinned comment or a written note (DecisionBar.tsx:124-128).",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-studio-shoot",
+    "role": "creative_lead",
+    "title": "Review Studio",
+    "note": "Shoot review per clip: Approve clip / Reshoot (ShootReviewView.tsx, ClipCard.tsx), clip thread count, then Approve shoot. VERIFY: whether Approve shoot is blocked until every clip is decided; the bar only shows the count.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "executive-ws-writing",
+    "role": "executive",
+    "title": "Writing Studio",
+    "note": "Writer (Executive). A4 canvas with Manjari Malayalam, scene table with a Visual column that feeds the automatic shot list (WritingStudioSidebar.tsx:169-172, 484-490), duration estimate vs reel target, hook check, comments. Own due date and own time since Start only. VERIFY: caption and hashtag counters are not in the Writing Studio code (captions are written on the Post step, MediaWorkspacePage.tsx:242), so they are not drawn; scene-table header names are not fixed in code (insertTable 4×4, WritingStudioRibbon.tsx:117-122). Desktop-only: fonts, zoom, inserting a scene table, Find and replace, PDF export. The old capture shows the workspace locked in the demo.",
+    "routeNote": "",
+    "old": "writer1_work_id_writing-studio"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "executive-ws-design",
+    "role": "executive",
+    "title": "Design workspace",
+    "note": "Graphic Designer (Executive) on rework. Approved copy panel with copy buttons (Headline, Subhead, Body copy, Call to action), size guides (Feed square 1080×1080, Story/Reel 1080×1920, multi-page PDF), slide order strip, upload; the review note and root cause. Phone: slides reorder with move buttons instead of drag (VERIFY: drag order exists, move buttons are a phone proposal).",
+    "routeNote": "",
+    "old": "designer1_work_id_design"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "executive-ws-shoot",
+    "role": "executive",
+    "title": "Shoot workspace",
+    "note": "Cinematographer (Executive). Record clip and upload, upload progress (UploadManager.tsx), per-clip metadata, status and thread (ClipCard.tsx, MediaThread.tsx), Replace this clip on a reshoot, shot coverage checklist from the approved script. Phone is the main shoot device: the same page, one column, Record clip first.",
+    "routeNote": "",
+    "old": "video1_work_id_shoot"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "executive-ws-edit",
+    "role": "executive",
+    "title": "Edit workspace",
+    "note": "Video Editor (Executive) on rework. Own cut with timecode notes, automatic 9:16 and 90-second checks (EditWorkspace.tsx), revision checklist with Mark addressed, footage from Shoot (read-only, download), upload revised cut with notes. Desktop-only: none; on a phone the footage list starts collapsed.",
+    "routeNote": "",
+    "old": "editor1_work_id_edit"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "sm_manager-ws-post",
+    "role": "sm_manager",
+    "title": "Post workspace",
+    "note": "Post step (SM Manager). Approved deliverable with Download, the 4-item pre-posting checklist and posting notes (PostWorkspace.tsx), optional post asset upload, live link required to Mark as posted (PostWorkspace.tsx:51, 378-433). No publish-date timer. VERIFY: \"copy caption / hashtags\" is not in the Post workspace code, so it is not drawn.",
+    "routeNote": "",
+    "old": "sm_manager_work_id_post"
   }
 ]

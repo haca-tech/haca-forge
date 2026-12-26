@@ -115,3 +115,58 @@ All pass WCAG AA as text on their own background; ratios are in [color-palette.m
 | viewer | `#E8E8E4` | `#45453D` |
 
 The badge **label** is always the display title, never the key. Today, chat shows raw keys (`ChatPage.tsx:1201`, `GroupModal.tsx:276`), which the audit lists as a bug.
+
+## Answers to the Batch 1 questions (from the code at `0a15386`, report only)
+
+### 1. Who can report a blocker
+
+| | Rule | Source |
+|---|---|---|
+| API gate | `POST /api/blockers` needs `work.request` **or** `work.update.own` | `apps/api/src/modules/blockers/routes.js:11` |
+| Own scope | An Executive must be a participant of the work item, or gets 404 | `apps/api/src/modules/blockers/service.js:18-19` (`requireParticipant`, `apps/api/src/modules/workItems/access.js:86-93`) |
+| Other roles | No participant check: they may report on **any** work item | same lines (the check runs only when `isTeamMember`) |
+| Web | The "Report Deliverable Blocker" button uses the same two permissions | `apps/web/src/pages/issues/IssuesBlockersPage.tsx:117` |
+
+| Role | Can report | Scope |
+|---|---|---|
+| Executive | yes (`work.request`, `work.update.own`) | own work items only (participant) |
+| SM Manager | yes (`work.update.own`) | any work item |
+| Creative Manager, Marketing Growth Manager | yes (`work.update.own`) | any work item |
+| Admin | yes (all permissions) | any work item |
+| Marketing Head, Production Head | **no** | — |
+| Viewer | **no**; it also cannot open `/issues`, which needs `people.view` (`apps/web/src/App.tsx:454-460`) | — |
+
+**Resolving and reminding are narrower.** `PATCH /:id/resolve` and `POST /:id/notify` pass `requireBlockerAccess` (`apps/api/src/modules/workItems/access.js:168-181`). Only roles with `blocker.resolve.any` (SM Manager, Admin) pass outright. An Executive passes only as the step **owner**. Every other role is refused with "Only the step owner, an SM Manager or an Admin can act on this blocker". So the approvers can report a blocker but cannot resolve it.
+
+The comment at `IssuesBlockersPage.tsx:116` says only creative_head and production_head lose these actions; the Viewer lacks them too. This is a comment-only inaccuracy, since the Viewer cannot reach the page.
+
+### 2. Dashboard "Blocked or paused" vs Issues "Active blockers"
+
+The two count different things:
+
+| | Dashboard tile "Blocked or paused" | Issues "Active blockers" |
+|---|---|---|
+| What is counted | **Steps** | **Blocker records** (the `Blocker` collection) |
+| Query | `open.filter((x) => x.state === "blocked" \|\| x.state === "paused").length` | `Blocker.find({ status: 'Active', ... })` |
+| Where | `packages/shared/src/reports.ts:1251`, list at `apps/api/src/modules/reports/dashboardV2.service.js:178` | `apps/api/src/modules/blockers/service.js:303-336`, called from `IssuesBlockersPage.tsx:169` (`/api/blockers?status=Active`) |
+| "Blocked" means | `s.blockedSince \|\| s.status === "Blocked"` (`reports.ts:1172`) | a Blocker document whose status is Active |
+| Includes paused | yes: `s.pauseState === "paused"` (`reports.ts:1173`) | no |
+| Rows covered | only steps on **approved** plan rows, not yet done (`nowOpenSteps`, `reports.ts:1215-1226`) | every work item, approved row or not |
+| Worker scope | n/a (the dashboard is not shown to workers) | Executive: only work items they take part in (`service.js:325-333`) |
+
+The counts can therefore differ legitimately: paused steps appear only on the dashboard. A step can also show as Blocked through `status`/`blockedSince` without an Active Blocker record. The audit's 9-vs-0 came from the performance seed, which set step status to Blocked without creating Blocker records.
+
+**VERIFY:** can the live app ever set a step to Blocked without a Blocker record? If a transition path allows it, the two screens will disagree in production too. The redesign labels the tiles precisely: "Blocked or paused (steps)" and "Active blockers (reports)".
+
+### 3. The Executive's Calendar
+
+| Piece | What the Executive gets | Source |
+|---|---|---|
+| Menu item | "Creative Calendar" is in the own-scope menu | `apps/web/src/components/Layout.tsx:534` |
+| Route | `/calendar` has no permission guard, so the page opens | `apps/web/src/App.tsx:212-221` |
+| Month tab | **Their own items only.** `/api/work/calendar` accepts `work.update.own`, and the service filters to `ownerId = self` | `apps/api/src/modules/workItems/routes.js:23`, `service.js:936-941` |
+| Banner | "Creative Team Members view their personal stage assignments… in the My Work portal" with **Go to My Work** | `CalendarPage.tsx:409-420` |
+| Plans and approval tab | Shown (tabs are not filtered by role, `CalendarPage.tsx:369-373`). The API refuses: `listPlans` throws **403** "Team members cannot access calendar plans." | `apps/api/src/modules/calendar/plan.service.js:259-264` |
+| Content flow tracker tab | Shown. `/api/content-pieces` needs `calendar.plan`, `calendar.approve` or `calendar.view`, so it returns **403** | `TrackerTab.tsx:107`, `apps/api/src/modules/calendar/contentPiece.routes.js:10-14` |
+
+Verdict: the menu item does lead somewhere, a month view of the worker's own deadlines. **Likely bug:** two of the three tabs are visible to the Executive but every request behind them is refused (403), so they show an error or an empty state (**VERIFY** which, in the browser). The redesign shows the Executive the Month view only, with no tab bar, and keeps the "My Work" link.

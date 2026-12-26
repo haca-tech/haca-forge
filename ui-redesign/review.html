@@ -45,7 +45,7 @@
   <p><b>Phase A</b> (approved: Flat SaaS) is first; <b>Phase B</b> batches follow below.</p>
   <p>Each screen is shown three times: <b>Old</b> (the UI/UX audit capture of the current app) and the two <b>New</b> directions. Old desktop captures are full-page; new desktop captures are the 1440 × 900 viewport.</p>
   <p>Design system: <a href="design-system/roles.md">roles</a> · <a href="design-system/color-palette.md">colour</a> · <a href="design-system/typography.md">type</a> · <a href="design-system/component-guidelines.md">components</a> · <a href="design-system/tokens.css">tokens.css</a></p>
-  <nav class="toc"><a href="#creative_lead-dashboard">A · creative_lead-dashboard</a><a href="#sm_manager-dashboard">A · sm_manager-dashboard</a><a href="#admin-dashboard">A · admin-dashboard</a><a href="#creative_head-dashboard">A · creative_head-dashboard</a><a href="#executive-my-work">A · executive-my-work</a><a href="#sm_manager-calendar-month">B · sm_manager-calendar-month</a><a href="#sm_manager-calendar-plans">B · sm_manager-calendar-plans</a><a href="#creative_lead-calendar-tracker">B · creative_lead-calendar-tracker</a><a href="#sm_manager-plan-grid">B · sm_manager-plan-grid</a><a href="#creative_lead-plan-grid-review">B · creative_lead-plan-grid-review</a><a href="#sm_manager-plan-row-form">B · sm_manager-plan-row-form</a><a href="#creative_lead-work-items">B · creative_lead-work-items</a><a href="#creative_lead-work-detail">B · creative_lead-work-detail</a><a href="#sm_manager-work-issues">B · sm_manager-work-issues</a></nav>
+  <nav class="toc"><a href="#creative_lead-dashboard">A · creative_lead-dashboard</a><a href="#sm_manager-dashboard">A · sm_manager-dashboard</a><a href="#admin-dashboard">A · admin-dashboard</a><a href="#creative_head-dashboard">A · creative_head-dashboard</a><a href="#executive-my-work">A · executive-my-work</a><a href="#sm_manager-calendar-month">B · sm_manager-calendar-month</a><a href="#sm_manager-calendar-plans">B · sm_manager-calendar-plans</a><a href="#creative_lead-calendar-tracker">B · creative_lead-calendar-tracker</a><a href="#sm_manager-plan-grid">B · sm_manager-plan-grid</a><a href="#creative_lead-plan-grid-review">B · creative_lead-plan-grid-review</a><a href="#sm_manager-plan-row-form">B · sm_manager-plan-row-form</a><a href="#creative_lead-work-items">B · creative_lead-work-items</a><a href="#creative_lead-work-detail">B · creative_lead-work-detail</a><a href="#sm_manager-work-issues">B · sm_manager-work-issues</a><a href="#creative_lead-review-hub">B · creative_lead-review-hub</a><a href="#creative_lead-review-studio-video">B · creative_lead-review-studio-video</a><a href="#creative_lead-review-studio-approve">B · creative_lead-review-studio-approve</a><a href="#creative_lead-review-studio-revision">B · creative_lead-review-studio-revision</a><a href="#creative_lead-review-studio-shoot">B · creative_lead-review-studio-shoot</a><a href="#executive-ws-writing">B · executive-ws-writing</a><a href="#executive-ws-design">B · executive-ws-design</a><a href="#executive-ws-shoot">B · executive-ws-shoot</a><a href="#executive-ws-edit">B · executive-ws-edit</a><a href="#sm_manager-ws-post">B · sm_manager-ws-post</a></nav>
 </header>
 <section id="creative_lead-dashboard">
   <h2>Dashboard · <code>creative_lead-dashboard</code></h2>
@@ -202,11 +202,102 @@
 </section>
 <section id="sm_manager-work-issues">
   <h2>Work · <code>sm_manager-work-issues</code></h2>
-  <p class="seen">Issues and blockers, now a tab of Work. Figures shown are consistent with the dashboard (the audit saw 0 here vs 9 blocked on the dashboard: VERIFY in code).</p><p class="seen route"><b>Routes:</b> Old URL <code>/issues</code> redirects to <code>/work?tab=issues</code> (same filters kept in the query). The "Issues and Blockers" menu item is removed; its count shows on the tab. Role note: Resolve needs <code>blocker.resolve.any</code> (SM Manager, Admin). Approvers classify revision flags (<code>revision.classify</code>) and do not see Resolve. VERIFY who may report a blocker.</p>
+  <p class="seen">Issues and blockers, now a tab of Work. Counts Blocker records (4); the dashboard tile counts blocked or paused steps (9). Why they differ: roles.md, Batch 1 answers §2.</p><p class="seen route"><b>Routes:</b> Old URL <code>/issues</code> redirects to <code>/work?tab=issues</code> (same filters kept in the query). The "Issues and Blockers" menu item is removed; its count shows on the tab. Role note: Resolve needs <code>blocker.resolve.any</code> (SM Manager, Admin). Approvers classify revision flags (<code>revision.classify</code>) and do not see Resolve. VERIFY who may report a blocker.</p>
   <div class="row3 b">
     <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_issues_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
     <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-work-issues.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-work-issues.png" alt="New · desktop" loading="lazy"></div></figure>
     <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-work-issues.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-work-issues-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section class="batch"><h2 class="bh">Phase B · Batch 2 · Review and workspaces</h2><p class="seen">Flat SaaS. Desktop 1440 × 900 viewport; phone 390 × 844, full page.</p></section>
+<section id="creative_lead-review-hub">
+  <h2>Review Hub · <code>creative_lead-review-hub</code></h2>
+  <p class="seen">Approver view (Creative Manager, Marketing Growth Manager, Admin). Tabs and order from apps/api/src/modules/reviewHub/v2.service.js:53-68 and order.js (urgent or overdue first, then longest waiting, then due soonest). Quiet row actions; one primary: Open Review Studio (a secondary button today). VERIFY: no step-type filter exists in code (filters are calendar and search, v2.service.js:114-117), so none is drawn. Paging changes from 20 per page to the 25 + Load more pattern.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/creative_lead_feedback_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-hub.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-hub.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-hub.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-hub-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-review-studio-video">
+  <h2>Review Studio · <code>creative_lead-review-studio-video</code></h2>
+  <p class="seen">Edit step: video player with timecode comment pins (VideoPlayerViewer.tsx), version tabs (versions list today in ReviewStudioSidebar.tsx:195), side tabs Comments / Brief / Earlier outputs / Versions, queue position with previous and next, sticky decision bar with the existing shortcuts. Phone: viewer, then tabs, decision bar fixed at the bottom.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_feedback_review-studio_workItemId_id_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-studio-video.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-studio-video.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-studio-video.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-studio-video-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-review-studio-approve">
+  <h2>Review Studio · <code>creative_lead-review-studio-approve</code></h2>
+  <p class="seen">Design step with image point pins (ImageViewer.tsx: x/y percent). Approve modal in its error state: rating 1-5 is required (DecisionBar.tsx:109-110); quality tags optional (DecisionBar.tsx:6-13); optional feedback; "Also share to Team chat". The 3-ratings rule for averages is stated, not changed.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-studio-approve.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-studio-approve.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-studio-approve.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-studio-approve-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-review-studio-revision">
+  <h2>Review Studio · <code>creative_lead-review-studio-revision</code></h2>
+  <p class="seen">Script step (document viewer, Malayalam in Manjari). Request revision modal in its error state: one of the 7 canonical root causes (packages/shared/src/index.ts:652-660, "Choose the cause of this change request.") and at least one pinned comment or a written note (DecisionBar.tsx:124-128).</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-studio-revision.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-studio-revision.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-studio-revision.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-studio-revision-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-review-studio-shoot">
+  <h2>Review Studio · <code>creative_lead-review-studio-shoot</code></h2>
+  <p class="seen">Shoot review per clip: Approve clip / Reshoot (ShootReviewView.tsx, ClipCard.tsx), clip thread count, then Approve shoot. VERIFY: whether Approve shoot is blocked until every clip is decided; the bar only shows the count.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-studio-shoot.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-studio-shoot.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-studio-shoot.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-studio-shoot-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-ws-writing">
+  <h2>Writing Studio · <code>executive-ws-writing</code></h2>
+  <p class="seen">Writer (Executive). A4 canvas with Manjari Malayalam, scene table with a Visual column that feeds the automatic shot list (WritingStudioSidebar.tsx:169-172, 484-490), duration estimate vs reel target, hook check, comments. Own due date and own time since Start only. VERIFY: caption and hashtag counters are not in the Writing Studio code (captions are written on the Post step, MediaWorkspacePage.tsx:242), so they are not drawn; scene-table header names are not fixed in code (insertTable 4×4, WritingStudioRibbon.tsx:117-122). Desktop-only: fonts, zoom, inserting a scene table, Find and replace, PDF export. The old capture shows the workspace locked in the demo.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/writer1_work_id_writing-studio_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-ws-writing.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-ws-writing.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-ws-writing.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-ws-writing-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-ws-design">
+  <h2>Design workspace · <code>executive-ws-design</code></h2>
+  <p class="seen">Graphic Designer (Executive) on rework. Approved copy panel with copy buttons (Headline, Subhead, Body copy, Call to action), size guides (Feed square 1080×1080, Story/Reel 1080×1920, multi-page PDF), slide order strip, upload; the review note and root cause. Phone: slides reorder with move buttons instead of drag (VERIFY: drag order exists, move buttons are a phone proposal).</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/designer1_work_id_design_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-ws-design.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-ws-design.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-ws-design.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-ws-design-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-ws-shoot">
+  <h2>Shoot workspace · <code>executive-ws-shoot</code></h2>
+  <p class="seen">Cinematographer (Executive). Record clip and upload, upload progress (UploadManager.tsx), per-clip metadata, status and thread (ClipCard.tsx, MediaThread.tsx), Replace this clip on a reshoot, shot coverage checklist from the approved script. Phone is the main shoot device: the same page, one column, Record clip first.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/video1_work_id_shoot_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-ws-shoot.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-ws-shoot.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-ws-shoot.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-ws-shoot-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-ws-edit">
+  <h2>Edit workspace · <code>executive-ws-edit</code></h2>
+  <p class="seen">Video Editor (Executive) on rework. Own cut with timecode notes, automatic 9:16 and 90-second checks (EditWorkspace.tsx), revision checklist with Mark addressed, footage from Shoot (read-only, download), upload revised cut with notes. Desktop-only: none; on a phone the footage list starts collapsed.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/editor1_work_id_edit_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-ws-edit.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-ws-edit.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-ws-edit.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-ws-edit-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-ws-post">
+  <h2>Post workspace · <code>sm_manager-ws-post</code></h2>
+  <p class="seen">Post step (SM Manager). Approved deliverable with Download, the 4-item pre-posting checklist and posting notes (PostWorkspace.tsx), optional post asset upload, live link required to Mark as posted (PostWorkspace.tsx:51, 378-433). No publish-date timer. VERIFY: "copy caption / hashtags" is not in the Post workspace code, so it is not drawn.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/sm_manager_work_id_post_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-ws-post.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-ws-post.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-ws-post.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-ws-post-full.png" alt="New · phone" loading="lazy"></div></figure>
   </div>
 </section>
 </body>

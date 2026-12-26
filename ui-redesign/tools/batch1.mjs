@@ -16,6 +16,8 @@ MENUS.viewer = { desk: ['dashboard', 'calendar', 'published', 'work', 'reports']
 MENUS.growth_lead = MENUS.creative_lead;
 MENUS.production_head = MENUS.creative_head;
 
+export const pager = (count, sort, more) => `<div class="pager" aria-live="polite"><span>${count}${sort ? ` <span class="meta">· ${sort}</span>` : ''}</span>${more ? '<button class="btn btn-secondary" type="button">Load more</button>' : ''}</div>`;
+const mpager = (n) => `<p class="meta" style="text-align:center" aria-live="polite">Showing 25 of ${n}</p><button class="btn btn-secondary" type="button">Load more</button>`;
 const chip = (tone, text) => `<span class="chip ${tone}">${text}</span>`;
 const sel = (label, value, cls = '') => `<label class="field ${cls}"><span>${label}</span><span class="select">${value} ${ic('chevron')}</span></label>`;
 const search = (ph, cls = '') => `<label class="field grow ${cls}"><span>Search</span><span class="input">${ic('search')}${ph}</span></label>`;
@@ -121,7 +123,7 @@ const calendarPlans = () => `        <div class="page-head">
           <tbody>
             ${PLANS.map(([t, c, m, n, tone, st, split, up]) => `<tr><td class="t"><a href="#">${t}</a></td><td>${c}</td><td>${m}</td><td class="num" style="text-align:right">${n}</td><td>${chip(tone, st)}</td><td><span style="display:inline-flex;align-items:center;gap:8px">${meter(split, n)}<span class="meta num">${split[0]}/${n}</span></span></td><td class="num" style="color:var(--text-2)">${up}</td><td style="text-align:right"><a class="btn btn-ghost" href="#">Open ${ic('arrow')}</a></td></tr>`).join('\n            ')}
           </tbody></table>
-          <div class="pager"><span>6 plans</span></div>
+          ${pager('Showing 6 of 6', 'newest first', false)}
         </section>
         <div class="m-rows m-only">
           ${PLANS.map(([t, c, m, n, tone, st, split]) => `<a class="card" href="#" style="padding:var(--s-4);display:flex;flex-direction:column;gap:var(--s-2)"><b style="color:var(--ink);font-weight:600">${t}</b><span class="line" style="display:flex;gap:8px;color:var(--text-2);flex-wrap:wrap">${c}${dot}<span class="num">${n} rows</span>${dot}<span class="num">${split[0]} approved</span></span><span>${chip(tone, st)}</span></a>`).join('\n          ')}
@@ -152,11 +154,11 @@ const calendarTracker = () => `        <div class="page-head">
           <tbody>
             ${TR.map(([t, c, d, steps]) => `<tr><td><a href="#" style="font-weight:600;color:var(--ink)">${t}</a><div class="meta">${c}</div></td><td class="num">${d}</td>${steps.map((s) => `<td>${stepCell(s)}</td>`).join('')}</tr>`).join('\n            ')}
           </tbody></table>
-          <div class="pager"><span>Showing 1-25 of 214 not yet published</span><span style="display:flex;gap:8px"><a class="btn btn-secondary" href="#" aria-label="Previous page">${ic('back')}</a><a class="btn btn-secondary" href="#" aria-label="Next page">${ic('right')}</a></span></div>
+          ${pager('Showing 25 of 214', 'publish date, soonest first', true)}
         </section>
         <div class="m-rows m-only">
           ${TR.slice(0, 5).map(([t, c, d, steps]) => `<a class="card" href="#" style="padding:var(--s-4);display:flex;flex-direction:column;gap:var(--s-2)"><b style="color:var(--ink);font-weight:600">${t}</b><span style="display:flex;gap:8px;color:var(--text-2)">${c}${dot}<span>Publish ${d}</span></span><span style="display:flex;flex-wrap:wrap;gap:6px">${steps.map((s, i) => (s ? chip(s[0], `${['Script', 'Shoot', 'Design', 'Edit', 'Post'][i]}: ${TONE_LABEL[s[0]]}`) : '')).join('')}</span></a>`).join('\n          ')}
-          <a class="btn btn-secondary" href="#">Load 25 more</a>
+          ${mpager(214)}
         </div>`;
 
 // ── 4. Plan grid · edit ─────────────────────────────────────────────────────
@@ -262,7 +264,7 @@ const WORK = [
 ];
 const workTabs = (active) => `<nav class="page-tabs" role="tablist" aria-label="Work views">
           <a href="#" role="tab" aria-selected="${active === 'all'}">${ic('film')}All work <span class="n">(1,422)</span></a>
-          <a href="#" role="tab" aria-selected="${active === 'issues'}">${ic('alert')}Issues and blockers <span class="n">(9)</span></a>
+          <a href="#" role="tab" aria-selected="${active === 'issues'}">${ic('alert')}Issues and blockers <span class="n">(4)</span></a>
         </nav>`;
 const workItems = () => `        <div class="page-head">
           <div><h1>Work</h1><p>Every step of every work item.</p></div>
@@ -278,11 +280,11 @@ const workItems = () => `        <div class="page-head">
           <tbody>
             ${WORK.map(([t, o, jr, c, d, tone, st, late]) => `<tr><td class="t"><a href="#">${t}</a></td><td><span class="owner">${av(ini(o))}<span>${o}<br><span class="meta">${jr}</span></span></span></td><td>${c}</td><td class="num">${d}${late ? `<br><span class="overdue" style="font-size:12px">${ic('clock')}${late}</span>` : ''}</td><td>${chip(tone, st)}</td><td style="text-align:right"><a class="btn btn-ghost" href="#" aria-label="Open ${t}">${ic('arrow')}</a></td></tr>`).join('\n            ')}
           </tbody></table>
-          <div class="pager"><span>Showing 1-25 of 133 open steps · sorted by deadline, soonest first</span><span style="display:flex;gap:8px"><a class="btn btn-secondary" href="#" aria-label="Previous page">${ic('back')}</a><a class="btn btn-secondary" href="#" aria-label="Next page">${ic('right')}</a></span></div>
+          ${pager('Showing 25 of 133 open steps', 'deadline, soonest first', true)}
         </section>
         <div class="m-rows m-only">
           ${WORK.slice(0, 6).map(([t, o, , c, d, tone, st, late]) => `<a class="card" href="#" style="padding:var(--s-4);display:flex;flex-direction:column;gap:var(--s-2)"><b style="color:var(--ink);font-weight:600">${t}</b><span style="display:flex;gap:8px;color:var(--text-2);flex-wrap:wrap">${c}${dot}<span>${o}</span></span><span style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">${chip(tone, st)}<span class="meta">Due ${d}</span>${late ? `<span class="overdue">${ic('clock')}${late}</span>` : ''}</span></a>`).join('\n          ')}
-          <a class="btn btn-secondary" href="#">Load 25 more</a>
+          ${mpager(133)}
         </div>`;
 
 // ── 8. Work detail ──────────────────────────────────────────────────────────
@@ -343,20 +345,20 @@ const workIssues = () => `        <div class="page-head">
         </div>
         ${workTabs('issues')}
         <div class="tiles t4" style="margin-bottom:var(--s-6)">
-          <button class="card tile"><span class="label">${ic('pause')}Active blockers</span><span class="value num">9</span><span class="sub">steps</span></button>
+          <button class="card tile"><span class="label">${ic('pause')}Active blockers</span><span class="value num">4</span><span class="sub">reported blockers</span></button>
           <button class="card tile"><span class="label">${ic('clock')}Blocked over 48&nbsp;h</span><span class="value num">3</span><span class="sub">steps</span></button>
           <button class="card tile"><span class="label">${ic('flag')}Revision flags</span><span class="value num">2</span><span class="sub">repeated changes</span></button>
           <button class="card tile"><span class="label">${ic('alert')}Unclassified over 48&nbsp;h</span><span class="value num">1</span><span class="sub">needs a root cause</span></button>
         </div>
         <section class="card">
-          <div class="tabs" role="tablist"><a aria-selected="true" href="#">Active blockers <span class="n">(9)</span></a><a href="#">Revision flags <span class="n">(2)</span></a></div>
+          <div class="tabs" role="tablist"><a aria-selected="true" href="#">Active blockers <span class="n">(4)</span></a><a href="#">Revision flags <span class="n">(2)</span></a></div>
           <div class="card-body">
             <div class="filters" style="margin:var(--s-3) 0 0">${search('Title or owner')}${sel('Reason', 'All reasons')}</div>
             <ul class="rows">
               ${BLOCKERS.map(([t, c, o, r, d, since, long]) => `<li class="row"><span class="kind">${ic('pause')}</span><div class="body"><a class="title" href="#">${t}</a><div class="line">${c}${dot}<span>${o}</span>${dot}<b>${r}</b></div><div class="line"><span>${d}</span></div></div><span class="end"><span class="${long ? 'overdue' : 'meta'}" style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap">${ic('clock')}Blocked ${since}</span><a class="btn btn-ghost" href="#">Resolve ${ic('arrow')}</a></span></li>`).join('\n              ')}
             </ul>
           </div>
-          <div class="pager"><span>Showing 4 of 9 · longest blocked first</span><a class="btn btn-ghost" href="#">Show all 9</a></div>
+          ${pager('Showing 4 of 4', 'longest blocked first', false)}
         </section>`;
 
 // ── Page list ───────────────────────────────────────────────────────────────
@@ -379,5 +381,5 @@ export const BATCH1 = [
     note: 'Work detail for an approver with a step waiting: Approve deliverable (primary) and Request rework, as in WorkDetailPage. Read-only roles: no buttons. Owner contact shown because the code shows it to this role; hidden for Viewer and Executive.' },
   { file: 'sm_manager-work-issues', role: 'sm_manager', active: 'work', title: 'Work', bell: 4, counts: { review: 2 }, body: workIssues, old: 'admin_issues',
     routeNote: 'Old URL <code>/issues</code> redirects to <code>/work?tab=issues</code> (same filters kept in the query). The "Issues and Blockers" menu item is removed; its count shows on the tab. Role note: Resolve needs <code>blocker.resolve.any</code> (SM Manager, Admin). Approvers classify revision flags (<code>revision.classify</code>) and do not see Resolve. VERIFY who may report a blocker.',
-    note: 'Issues and blockers, now a tab of Work. Figures shown are consistent with the dashboard (the audit saw 0 here vs 9 blocked on the dashboard: VERIFY in code).' },
+    note: 'Issues and blockers, now a tab of Work. Counts Blocker records (4); the dashboard tile counts blocked or paused steps (9). Why they differ: roles.md, Batch 1 answers §2.' },
 ];

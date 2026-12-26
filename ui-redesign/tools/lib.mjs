@@ -75,7 +75,7 @@ export function sidebar(menu, active, person, counts = {}) {
     return `<a href="#"${k === active ? ' aria-current="page"' : ''}>${ic(icon)}<span>${label}</span>${c}</a>`;
   }).join('\n        ');
   return `<aside class="sidebar" aria-label="Main menu">
-      <div class="brand"><img src="${BRAND}/haca-teamspace-lockup.png" alt="HACA Team-Space" width="188" height="20"></div>
+      <div class="brand"><img class="lockup" src="${BRAND}/haca-teamspace-lockup.png" alt="HACA Team-Space" width="188" height="20"><img class="mark" src="${BRAND}/mark.svg" alt="HACA Team-Space" width="24" height="24"></div>
       <nav class="nav">
         ${items}
       </nav>
@@ -111,7 +111,7 @@ export const mheader = (title, bell, back) => `<header class="m-header">
     <button class="icon-btn" aria-label="Notifications, ${bell} new">${ic('bell')}<span class="dot-count num">${bell}</span></button>
   </header>`;
 
-export function page({ dir = 'flat', title, body, note, menu, active, person, counts, bell, overlay = '', routeNote = '', back = '', phoneChrome = true }) {
+export function page({ dir = 'flat', title, body, note, menu, active, person, counts, bell, overlay = '', routeNote = '', back = '', phoneChrome = true, rail = false }) {
   const dirName = dir === 'glass' ? 'Direction 1 · Refined glass' : 'Direction 2 · Flat SaaS';
   return `<!DOCTYPE html>
 <html lang="en" data-direction="${dir}">
@@ -127,7 +127,7 @@ export function page({ dir = 'flat', title, body, note, menu, active, person, co
 </head>
 <body>
   ${mheader(title, bell, back)}
-  <div class="app">
+  <div class="app${rail ? ' rail' : ''}">
     ${sidebar(menu, active, person, counts)}
     <div class="main">
       ${topbar(bell)}

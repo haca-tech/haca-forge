@@ -61,12 +61,25 @@ Flat cards have no shadow, only a 1 px `--border`.
 Desktop table:
 - The header row is 12/500 `--text-2` on `--surface-2`, sticky. Rows are 48 high, 14 text, 1 px `--border` dividers, and `--surface-2` on hover.
 - The first column is the link. Actions sit in the last column, as ghost buttons or one overflow menu.
-- **Paging is required:** 25 rows per page, with "Showing 1-25 of 1,422" and next/previous. The default sort is newest or soonest first. Today, `/work` loads 1,422 rows oldest first, and the Tracker tab is 110,277 px tall.
+- **Paging is required**: see [Paging: one pattern](#paging-one-pattern). The default sort is newest or soonest first. Today, `/work` loads 1,422 rows oldest first, and the Tracker tab is 110,277 px tall.
 
 Phone, at ≤640 px, the same data becomes a **card list**:
 - Line 1: title 16/600. Line 2: calendar dot, calendar name and step, 14 `--text-2`. Line 3: status chip and due date.
 - The whole card is the tap target (≥44 high). At most one trailing action.
-- Same paging. A "Load 25 more" button replaces next/previous.
+- Same paging pattern as desktop.
+
+## Paging: one pattern
+
+Every list in the app uses the same pattern, on desktop and phone: tables, card lists, queues, feeds, search results and drawers.
+
+- The first load shows **25** rows.
+- Below the list sits a footer line with the total: **"Showing 25 of 312"**, plus the sort in `--muted` when it is not obvious ("soonest deadline first").
+- Under it, one secondary button: **"Load more"**. It appends the next 25 and the count updates ("Showing 50 of 312"). While loading, the button shows a spinner and reads "Loading…"; the rows above stay put.
+- When everything is shown, the button goes away and the line reads "Showing 312 of 312".
+- Lists of 25 or fewer show only the line ("Showing 6 of 6").
+- No page numbers and no next/previous arrows. A filter change resets the list to the first 25 and scrolls to its top.
+- Keyboard and screen readers: the button is a real `<button>`. After loading, focus moves to the first new row, and the count is announced (`aria-live="polite"`).
+- Table headers stay sticky while scrolling through appended rows.
 
 ## Tabs
 

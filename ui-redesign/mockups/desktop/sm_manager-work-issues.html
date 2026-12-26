@@ -20,7 +20,7 @@
   </header>
   <div class="app">
     <aside class="sidebar" aria-label="Main menu">
-      <div class="brand"><img src="../../../apps/web/public/brand/haca-teamspace-lockup.png" alt="HACA Team-Space" width="188" height="20"></div>
+      <div class="brand"><img class="lockup" src="../../../apps/web/public/brand/haca-teamspace-lockup.png" alt="HACA Team-Space" width="188" height="20"><img class="mark" src="../../../apps/web/public/brand/mark.svg" alt="HACA Team-Space" width="24" height="24"></div>
       <nav class="nav">
         <a href="#"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Dashboard</span></a>
         <a href="#"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg><span>My Work</span></a>
@@ -50,16 +50,16 @@
         </div>
         <nav class="page-tabs" role="tablist" aria-label="Work views">
           <a href="#" role="tab" aria-selected="false"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2"/><path d="M7 2v20M17 2v20M2 12h20M2 7h5M2 17h5M17 17h5M17 7h5"/></svg>All work <span class="n">(1,422)</span></a>
-          <a href="#" role="tab" aria-selected="true"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/></svg>Issues and blockers <span class="n">(9)</span></a>
+          <a href="#" role="tab" aria-selected="true"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/></svg>Issues and blockers <span class="n">(4)</span></a>
         </nav>
         <div class="tiles t4" style="margin-bottom:var(--s-6)">
-          <button class="card tile"><span class="label"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></svg>Active blockers</span><span class="value num">9</span><span class="sub">steps</span></button>
+          <button class="card tile"><span class="label"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></svg>Active blockers</span><span class="value num">4</span><span class="sub">reported blockers</span></button>
           <button class="card tile"><span class="label"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Blocked over 48&nbsp;h</span><span class="value num">3</span><span class="sub">steps</span></button>
           <button class="card tile"><span class="label"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></svg>Revision flags</span><span class="value num">2</span><span class="sub">repeated changes</span></button>
           <button class="card tile"><span class="label"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><path d="m21.7 18-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3z"/><path d="M12 9v4M12 17h.01"/></svg>Unclassified over 48&nbsp;h</span><span class="value num">1</span><span class="sub">needs a root cause</span></button>
         </div>
         <section class="card">
-          <div class="tabs" role="tablist"><a aria-selected="true" href="#">Active blockers <span class="n">(9)</span></a><a href="#">Revision flags <span class="n">(2)</span></a></div>
+          <div class="tabs" role="tablist"><a aria-selected="true" href="#">Active blockers <span class="n">(4)</span></a><a href="#">Revision flags <span class="n">(2)</span></a></div>
           <div class="card-body">
             <div class="filters" style="margin:var(--s-3) 0 0"><label class="field grow "><span>Search</span><span class="input"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>Title or owner</span></label><label class="field "><span>Reason</span><span class="select">All reasons <svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></span></label></div>
             <ul class="rows">
@@ -69,7 +69,7 @@
               <li class="row"><span class="kind"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 15V9M14 15V9"/></svg></span><div class="body"><a class="title" href="#">Parent meet invite · Content</a><div class="line"><span class="cal am">A&amp;M</span><span class="sep">·</span><span>Nikhil Das</span><span class="sep">·</span><b>Waiting on approval outside the team</b></div><div class="line"><span>Principal to confirm the meeting date.</span></div></div><span class="end"><span class="meta" style="display:inline-flex;gap:4px;align-items:center;white-space:nowrap"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Blocked 5 h</span><a class="btn btn-ghost" href="#">Resolve <svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 5l7 7-7 7"/></svg></a></span></li>
             </ul>
           </div>
-          <div class="pager"><span>Showing 4 of 9 · longest blocked first</span><a class="btn btn-ghost" href="#">Show all 9</a></div>
+          <div class="pager" aria-live="polite"><span>Showing 4 of 4 <span class="meta">· longest blocked first</span></span></div>
         </section>
         <aside class="route-note"><b>Mockup note · routes</b> Old URL <code>/issues</code> redirects to <code>/work?tab=issues</code> (same filters kept in the query). The "Issues and Blockers" menu item is removed; its count shows on the tab. Role note: Resolve needs <code>blocker.resolve.any</code> (SM Manager, Admin). Approvers classify revision flags (<code>revision.classify</code>) and do not see Resolve. VERIFY who may report a blocker.</aside>
       </main>
@@ -83,6 +83,6 @@
     <a href="#"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>More</span></a>
   </nav>
   
-  <!-- Issues and blockers, now a tab of Work. Figures shown are consistent with the dashboard (the audit saw 0 here vs 9 blocked on the dashboard: VERIFY in code). -->
+  <!-- Issues and blockers, now a tab of Work. Counts Blocker records (4); the dashboard tile counts blocked or paused steps (9). Why they differ: roles.md, Batch 1 answers §2. -->
 </body>
 </html>
