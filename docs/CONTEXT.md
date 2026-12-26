@@ -52,6 +52,7 @@
    - Registered email locked for users; editable only by Administrator.
    - Mobile phone number verified via 6-digit SMS OTP (`POST /api/me/phone-otp/send`, `POST /api/me/phone-otp/verify`).
 9. **Rebrand (18 Dec 2026):** FORGE / HACA Marketing OS → HACA Team-Space | Marketing OS.
+10. **Brand icons (26 Dec 2026):** the Tile H mark (seven white tiles forming an H on a black rounded square) on the tab, installed app, header, sign-in, print and emails. Files and where each is used: `docs/UI.md` §5.1; paths in `BRAND` (`@mmp/shared`).
 
 ---
 

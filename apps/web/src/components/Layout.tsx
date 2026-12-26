@@ -641,7 +641,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               data-testid="header-brand"
             >
               <BrandLogo size="sm" variant="mark" className="sm:hidden" />
-              <BrandLogo size="sm" variant="compact" className="hidden sm:block" />
+              <BrandLogo size="sm" variant="full" className="hidden sm:block" />
             </Link>
 
             {currentPageTitle && (
@@ -771,7 +771,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             />
             <div className="absolute inset-y-0 left-0 w-[min(20rem,85vw)] bg-white shadow-xl overflow-y-auto overscroll-contain space-y-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] animate-in slide-in-from-left duration-200">
             <div className="flex items-center justify-between">
-              <BrandLogo size="sm" variant="compact" />
+              <BrandLogo size="sm" variant="full" />
               <button
                 type="button"
                 onClick={() => setShowMobileMenu(false)}

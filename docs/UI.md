@@ -133,6 +133,26 @@ Navigation per role (sidebar and mobile menu):
 
 There is no separate Admin Users screen and no "Users" navigation item. `/admin/users` redirects to `/team`.
 
+### 5.1 Brand (Tile H)
+
+The mark is **Tile H**: seven white rounded tiles forming an H on a black rounded square. The files are in `apps/web/public/` and are used as supplied: never edit, resize or regenerate them. Paths come from `BRAND` in `@mmp/shared` (`packages/shared/src/brand.ts`); never hardcode a brand path.
+
+| File | `BRAND` key | Where it is used |
+|---|---|---|
+| `brand/haca-teamspace-lockup.png` (1203×128) | `lockup` | Mark + wordmark on light surfaces: header from 640px, mobile menu, sign-in / forgot / reset, Set password, report print views, emails |
+| `brand/haca-teamspace-lockup-white.png` | `lockupWhite` | `<BrandLogo invert />` on dark surfaces |
+| `brand/mark.svg` (= `favicon.svg`) | `mark` | `<BrandLogo variant="mark" />`: header below 640px |
+| `brand/mark-inverted.svg` | `markInverted` | `<BrandLogo variant="mark" invert />` |
+| `brand/haca-teamspace-logo.png`, `-logo-white.png` (1035×128) | `logo`, `logoWhite` | Wordmark only, no mark. Kept for layouts where the mark already shows; not used in the app today |
+| `favicon.ico` (16/32/48), `favicon.svg`, `favicon-32.png`, `favicon-16.png` | — | Browser tab (`index.html`) |
+| `apple-touch-icon.png` (180×180, opaque) | — | iPhone and iPad home screen |
+| `icon-192.png`, `icon-512.png` (transparent corners), `icon-512-maskable.png` (full bleed, mark inside the 40% safe zone) | — | `site.webmanifest`: Chrome / Edge install, Android home screen |
+
+- **`<BrandLogo>`** (`components/brand/BrandLogo.tsx`): `variant` `full` (lockup) or `mark`; `size` sm 24 / md 32 / lg 48 px tall; `invert` swaps to the `-white` / `mark-inverted` file (no CSS filter). It sets `width` and `height`, so the box is reserved before the file loads.
+- **Header:** the mark below 640px, the lockup (24px tall, 226px wide) from 640px, inside the 44px home link.
+- **Cache busting:** the icon and manifest links in `index.html` and the icon `src`s in `site.webmanifest` end in `?v=2`. Raise it when the icon files change.
+- **Tests:** `__tests__/BrandIcons.test.ts` checks the exact `<head>` links, the manifest (sizes read from the PNG headers), the ICO frames and that the removed files stay gone; `BrandLogo.test.tsx` checks the files per variant.
+
 ---
 
 ## 6. Screens and workspaces (current rules)

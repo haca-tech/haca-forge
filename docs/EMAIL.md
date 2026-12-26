@@ -32,7 +32,7 @@ Failures are logged with the error message and code, never the SMTP password, an
 | `SMTP_SECURE` | `true` for 465, `false` for 587 |
 | `SMTP_USER` | The Gmail address |
 | `SMTP_PASS` | The 16-character app password |
-| `EMAIL_LOGO_URL` | Optional PNG for the email header. Empty uses the web app's logo, `FRONTEND_URL` + `/brand/haca-teamspace-logo.png`. SVG is refused, because most email apps don't show it. |
+| `EMAIL_LOGO_URL` | Optional PNG for the email header; when set, it wins. Leave it empty, or point it at the lockup: `<web origin>/brand/haca-teamspace-lockup.png`. Empty uses `FRONTEND_URL` + `/brand/haca-teamspace-lockup.png` (`BRAND.lockup`). SVG is refused, because most email apps don't show it. |
 | `PHONE_OTP_CHANNEL` | `email` (default). `sms` is refused at startup until an SMS provider exists. |
 | `FRONTEND_URL` | Used for the links in emails and the app URL in the footer. |
 
@@ -59,7 +59,7 @@ If you change the account password, Google revokes its app passwords; create a n
 
 All templates use the same layout:
 - **Card:** a 600px centered card, built with tables and inline CSS so it renders in Gmail, Outlook, Apple Mail and phone apps. Light page, white card, black primary button, greys from docs/UI.md.
-- **Header:** the logo (alt text "HACA Team-Space — Marketing OS"); the text "HACA Team-Space | Marketing OS" only when there is no app URL.
+- **Header:** the Tile H lockup PNG, 32px tall (alt text "HACA Team-Space — Marketing OS"); the text "HACA Team-Space | Marketing OS" only when there is no app URL and no `EMAIL_LOGO_URL`.
 - **Subject:** every subject starts with "[HACA Team-Space]". The name comes from `BRAND` in `@mmp/shared`.
 - **Body:** a title, a short intro line, the content, at most one primary button, and an optional secondary link.
 - **Footer:** "You're receiving this because you have a HACA Team-Space account.", "Haris & Co Academy" and the app URL. Notification emails also link to notification settings (`/settings?tab=notifications`).
