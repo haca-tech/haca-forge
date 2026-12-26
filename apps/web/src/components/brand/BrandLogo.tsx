@@ -1,10 +1,11 @@
 import React from 'react';
 import { BRAND } from '@mmp/shared';
 
-export type BrandLogoSize = 'sm' | 'md' | 'lg';
+export type BrandLogoSize = 'xs' | 'sm' | 'md' | 'lg';
 
 /** Logo height in px. The width follows the image. */
-export const BRAND_LOGO_HEIGHT: Record<BrandLogoSize, number> = { sm: 24, md: 32, lg: 48 };
+/** xs: the lockup in the desktop header (about 188 x 20). */
+export const BRAND_LOGO_HEIGHT: Record<BrandLogoSize, number> = { xs: 20, sm: 24, md: 32, lg: 48 };
 
 /** Width the lockup takes at a height, from the file's aspect ratio. */
 export const lockupWidth = (height: number) => Math.round(height * BRAND.lockupAspect);

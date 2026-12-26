@@ -15,6 +15,7 @@ describe('BrandLogo', () => {
   });
 
   it.each([
+    ['xs', 20],
     ['sm', 24],
     ['md', 32],
     ['lg', 48],

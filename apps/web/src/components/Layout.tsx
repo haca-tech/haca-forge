@@ -641,7 +641,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               data-testid="header-brand"
             >
               <BrandLogo size="sm" variant="mark" className="sm:hidden" />
-              <BrandLogo size="sm" variant="full" className="hidden sm:block" />
+              <BrandLogo size="xs" variant="full" className="hidden sm:block" />
             </Link>
 
             {currentPageTitle && (
