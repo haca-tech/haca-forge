@@ -1,16 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Star, CheckCircle, AlertTriangle, MessageSquare } from 'lucide-react';
-import { type CanonicalRevisionRootCause } from '@mmp/shared';
+import { RATING_TAGS, type CanonicalRevisionRootCause } from '@mmp/shared';
 import { REWORK_CAUSE_MISSING, ReworkCauseSelect, type ReworkCauseValue } from '../../../components/ReworkCauseSelect';
 
-export const QUALITY_TAGS = [
-  'Sharp Hook',
-  'Clean Audio',
-  'On Brand',
-  'Punchy Edit',
-  'Great Pacing',
-  'Stunning Visuals',
-] as const;
+// Quality tags come from RATING_TAGS in @mmp/shared, the list the API validates against.
+// (A local copy here offered tags the API rejects, so approving with a tag failed with a 400.)
 
 // Revision requests use the 7 canonical root causes from @mmp/shared (no local list).
 export type RootCause = CanonicalRevisionRootCause;
@@ -204,7 +198,7 @@ export const DecisionBar: React.FC<DecisionBarProps> = ({
               <div>
                 <span className="text-xs text-ui-muted block mb-1.5">Quality Tags (Optional):</span>
                 <div className="flex flex-wrap gap-1.5">
-                  {QUALITY_TAGS.map((tag) => {
+                  {RATING_TAGS.map((tag) => {
                     const isSelected = selectedTags.includes(tag);
                     return (
                       <button

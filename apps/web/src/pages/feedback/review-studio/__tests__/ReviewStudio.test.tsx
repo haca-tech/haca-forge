@@ -2,6 +2,7 @@ import '@testing-library/jest-dom';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { RATING_TAGS } from '@mmp/shared';
 import { DecisionBar } from '../DecisionBar';
 import { DocumentViewer } from '../DocumentViewer';
 import { VideoPlayerViewer } from '../VideoPlayerViewer';
@@ -23,6 +24,30 @@ vi.mock('../../../../context/AuthContext', () => ({
 
 describe('Review Studio Components & Decision Rules', () => {
   describe('DecisionBar Rules & Shortcuts', () => {
+    it('offers only the tags the API accepts and sends the chosen one on approve', () => {
+      const onApprove = vi.fn();
+      render(
+        <DecisionBar
+          hasComments={false}
+          commentCount={0}
+          isSubmitting={false}
+          onApprove={onApprove}
+          onRequestRevision={vi.fn()}
+        />
+      );
+      // A with no rating opens the approve panel, the one place the tags are offered.
+      fireEvent.keyDown(window, { key: 'a' });
+      const shown = screen
+        .getAllByRole('button')
+        .filter((b) => b.hasAttribute('aria-pressed') && !/star/i.test(b.getAttribute('aria-label') || ''))
+        .map((b) => b.textContent?.trim());
+      expect(shown).toEqual([...RATING_TAGS]);
+      fireEvent.click(screen.getByLabelText('5 star'));
+      fireEvent.click(screen.getByRole('button', { name: 'Great hook' }));
+      fireEvent.click(screen.getByRole('button', { name: /confirm approval/i }));
+      expect(onApprove).toHaveBeenCalledWith(expect.objectContaining({ rating: 5, tags: ['Great hook'] }));
+    });
+
     it('disables Approve when no star rating (0) is selected and requires 1 to 5', () => {
       const onApprove = vi.fn();
       const onRequestRevision = vi.fn();
