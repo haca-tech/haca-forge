@@ -29,7 +29,7 @@ export const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children })
   };
 
   return (
-    <div className="auth-light relative min-h-screen overflow-x-hidden bg-ui-canvas text-ui-text">
+    <div className="auth-light relative shell-min-h overflow-x-hidden bg-ui-canvas text-ui-text">
       {/* #221D14 is the inverse of --ui-canvas (#DDE2EB): after the invert filter the field is the app canvas. */}
       {/* Kept faint (low brightness, 55% opacity over the canvas) so the dense centre of the
           streaks stays a soft tint instead of a dark patch. */}
@@ -46,12 +46,12 @@ export const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children })
         aria-hidden="true"
       />
 
-      <main className="relative z-10 flex min-h-screen items-center justify-center px-4 py-8 sm:py-12">
+      <main className="relative z-10 flex shell-min-h items-center justify-center px-4 py-8 sm:py-12">
         <div ref={cardRef} onPointerMove={trackPointer} className="auth-card w-full max-w-[1020px]">
           <div className="grid grid-cols-1 overflow-hidden rounded-[31px] md:grid-cols-[1fr_1fr]">
             {/* Clear window onto the animation */}
             <aside className="relative hidden min-h-[580px] flex-col justify-between bg-white/10 p-9 md:flex">
-              <BrandLogo size="md" variant="compact" className="self-start" />
+              <BrandLogo size="md" variant="full" className="self-start" />
               <div className="rounded-[24px] border border-white/80 bg-white/60 p-6 shadow-ui-card backdrop-blur-md">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-ui-muted">Marketing workspace</p>
                 <h2 className="mt-3 text-[26px] font-semibold leading-tight tracking-tight text-ui-ink">
@@ -72,7 +72,7 @@ export const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children })
 
             {/* Frosted form panel */}
             <div className="flex flex-col bg-white/80 px-6 py-8 backdrop-blur-2xl sm:px-11 sm:py-10">
-              <BrandLogo size="md" variant="compact" className="mb-8 self-start md:hidden" />
+              <BrandLogo size="md" variant="full" className="mb-8 self-start md:hidden" />
               {children}
             </div>
           </div>

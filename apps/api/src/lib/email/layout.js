@@ -160,7 +160,7 @@ export function renderLayout({ preheader, title, intro, blocks = [], button, sec
   const rendered = blocks.map(renderBlock);
 
   const wordmark = logoUrl
-    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(BRAND.logoAlt)}" height="28" style="display:block;height:28px;width:auto;border:0;outline:none;text-decoration:none;">`
+    ? `<img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(BRAND.logoAlt)}" height="32" style="display:block;height:32px;width:auto;border:0;outline:none;text-decoration:none;">`
     : `<span style="font-family:${FONT};font-size:16px;line-height:20px;font-weight:800;letter-spacing:0.5px;color:${COLORS.ink};">${escapeHtml(BRAND.fullName)}</span>`;
 
   const footerLink = (url, label) =>

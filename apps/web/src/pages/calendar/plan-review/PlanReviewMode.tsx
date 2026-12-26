@@ -624,7 +624,7 @@ export const PlanReviewMode: React.FC<Props> = ({ planId, reviewKey, onSelect, o
           <aside
             aria-label="Review panel"
             data-testid="review-panel"
-            className={`${sheetOpen ? 'fixed' : 'hidden'} inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto overscroll-contain rounded-t-ui-panel border-t border-ui-line bg-white p-4 shadow-ui-modal lg:sticky lg:top-4 lg:z-auto lg:block lg:max-h-[calc(100vh-2rem)] lg:rounded-ui-panel lg:border lg:border-white/70 lg:bg-white/85 lg:shadow-ui-card`}
+            className={`${sheetOpen ? 'fixed' : 'hidden'} inset-x-0 bottom-0 z-40 max-h-[75vh] overflow-y-auto overscroll-contain rounded-t-ui-panel border-t border-ui-line bg-white p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] lg:pb-4 shadow-ui-modal lg:sticky lg:top-4 lg:z-auto lg:block lg:max-h-[calc(100vh-2rem)] lg:rounded-ui-panel lg:border lg:border-white/70 lg:bg-white/85 lg:shadow-ui-card`}
           >
             {panel()}
           </aside>

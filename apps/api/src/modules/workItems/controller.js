@@ -21,7 +21,8 @@ export async function createWorkItem(req, res, next) {
 export async function listWorkItems(req, res, next) {
   try {
     const items = await workItemService.listWorkItems(req.query, req.user);
-    return res.status(200).json({ data: items });
+    // A paged request (page/limit) gets { data, meta }; otherwise the full list as before.
+    return res.status(200).json(Array.isArray(items) ? { data: items } : items);
   } catch (error) {
     next(error);
   }

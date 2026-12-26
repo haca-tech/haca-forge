@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { toStoredFile } from '../../lib/storage/keys.js';
+import { trackChanges } from '../../lib/workChangeTracking.js';
 import '../people/model.js';
 import '../calendar/plan.model.js';
 import '../calendar/contentPiece.model.js';
@@ -388,5 +389,10 @@ workItemSchema.index({ workType: 1, status: 1 });
 workItemSchema.index({ departmentId: 1, status: 1, deadline: 1 });
 workItemSchema.index({ contentPieceId: 1, stageOrder: 1 });
 workItemSchema.index({ contentPieceId: 1, stageKey: 1 });
+// Phase PERF: the dashboard's "changed since yesterday" branch.
+workItemSchema.index({ updatedAt: 1 });
+
+// Phase PERF: live updates (work:changed) for the steps a write request changes.
+trackChanges(workItemSchema, { stepModel: true });
 
 export const WorkItem = mongoose.model('WorkItem', workItemSchema);

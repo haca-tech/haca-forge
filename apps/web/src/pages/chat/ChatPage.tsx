@@ -1299,7 +1299,7 @@ export default function ChatPage() {
 
   return (
     <div
-      className="flex gap-3 font-sans h-[calc(100vh-136px)] supports-[height:100dvh]:h-[calc(100dvh-136px)] min-h-[520px]"
+      className="flex gap-3 font-sans h-[calc(100vh_-_136px_-_env(safe-area-inset-top))] supports-[height:100dvh]:h-[calc(100dvh_-_136px_-_env(safe-area-inset-top))] min-h-[520px]"
       data-testid="chat-page-root"
     >
       {/* ── Conversation list ─────────────────────────────────────────────── */}

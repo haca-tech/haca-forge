@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { workKeys, WORK_STALE_MS } from '../../lib/workQueries';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
 import { hasTimeLabel, formatDuration, reworkTimeMs, stepReviewState, stepStatusLabel } from '@mmp/shared';
 import { workspacesLocked } from '../../lib/workspaceLock';
@@ -224,7 +226,6 @@ export const WorkDetailPage: React.FC = () => {
 
   const [item, setItem] = useState<WorkItemDetail | null>(null);
   const [activities, setActivities] = useState<ActivityEventItem[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'brief' | 'deliverable' | 'activity'>('brief');
 
@@ -355,39 +356,48 @@ export const WorkDetailPage: React.FC = () => {
     );
   };
 
-  const fetchItemData = async () => {
-    if (!id) return;
-    setIsLoading(true);
-    setError(null);
-    try {
-      const res = await apiFetch<{ data: WorkItemDetail }>(`/api/work/${id}`);
-      setItem(res.data);
-
-      setEditTitle(res.data.title);
-      setEditWorkType(res.data.workType);
-      setEditPriority(normalizePriority(res.data.priority));
-      setEditDeadline(dueDayKey(res.data.deadline));
-      setEditDescription(res.data.description || res.data.brief?.description || '');
-      setEditDeliverableUrl(res.data.deliverableUrl || '');
-      setEditContentLink(res.data.contentLink || res.data.brief?.contentLink || '');
-      setEditAssetsLink(res.data.assetsLink || res.data.brief?.assetsLink || '');
-
-      try {
-        const actRes = await apiFetch<{ data: ActivityEventItem[] }>(`/api/work/${id}/activity`);
-        setActivities(actRes.data || []);
-      } catch (actErr) {
-        console.warn('Could not load activity events:', actErr);
-      }
-    } catch (err: any) {
-      setError(err.message || 'Failed to load work item');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
+  // Phase PERF: the step and its activity load together (no waterfall), cached (30 s) and refreshed
+  // by work:changed. A refresh never overwrites the edit form while it is open.
+  const detail = useQuery({
+    queryKey: workKeys.detail(id || ''),
+    enabled: Boolean(id),
+    queryFn: async () => {
+      const [res, actRes] = await Promise.all([
+        apiFetch<{ data: WorkItemDetail }>(`/api/work/${id}`),
+        apiFetch<{ data: ActivityEventItem[] }>(`/api/work/${id}/activity`).catch((actErr) => {
+          console.warn('Could not load activity events:', actErr);
+          return null;
+        }),
+      ]);
+      return { item: res.data, activities: actRes ? actRes.data || [] : null };
+    },
+    staleTime: WORK_STALE_MS,
+  });
+  const isLoading = detail.isPending;
+  const editOpenRef = useRef(false);
+  editOpenRef.current = showEditModal;
   useEffect(() => {
-    fetchItemData();
-  }, [id]);
+    const loaded = detail.data;
+    if (!loaded) return;
+    setItem(loaded.item);
+    if (loaded.activities) setActivities(loaded.activities);
+    setError(null);
+    if (editOpenRef.current) return;
+    setEditTitle(loaded.item.title);
+    setEditWorkType(loaded.item.workType);
+    setEditPriority(normalizePriority(loaded.item.priority));
+    setEditDeadline(dueDayKey(loaded.item.deadline));
+    setEditDescription(loaded.item.description || loaded.item.brief?.description || '');
+    setEditDeliverableUrl(loaded.item.deliverableUrl || '');
+    setEditContentLink(loaded.item.contentLink || loaded.item.brief?.contentLink || '');
+    setEditAssetsLink(loaded.item.assetsLink || loaded.item.brief?.assetsLink || '');
+  }, [detail.data]);
+  useEffect(() => {
+    if (detail.error) setError((detail.error as Error).message || 'Failed to load work item');
+  }, [detail.error]);
+  const fetchItemData = async () => {
+    await detail.refetch();
+  };
 
   // "Submit with a link" on the locked workspace screen lands here with ?submit=1.
   useEffect(() => {

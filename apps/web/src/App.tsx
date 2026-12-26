@@ -1,7 +1,8 @@
 import { useAccess } from './lib/access';
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createAppQueryClient } from './lib/queryClient';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { RoleBoundary } from './components/RoleBoundary';
@@ -9,22 +10,16 @@ import { Layout } from './components/Layout';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { UiFeedbackHost } from './lib/uiFeedback';
 
-import { LoginPage } from './pages/LoginPage';
-import { SetPasswordPage } from './pages/SetPasswordPage';
-import { UnauthorizedPage } from './pages/UnauthorizedPage';
+// Phase PERF: the sign-in, Set password and Access restricted pages load on demand, so a signed-in
+// first load does not carry them (and their animations) in the main chunk.
+const LoginPage = React.lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })));
+const SetPasswordPage = React.lazy(() => import('./pages/SetPasswordPage').then((m) => ({ default: m.SetPasswordPage })));
+const UnauthorizedPage = React.lazy(() => import('./pages/UnauthorizedPage').then((m) => ({ default: m.UnauthorizedPage })));
 
 // Pages are gated by permission or by data scope (RoleBoundary); read-only users skip My Work
 // for the dashboard (ProtectedRoute readOnlyRedirect). No role names here.
 
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      refetchOnWindowFocus: false,
-      retry: 1,
-      staleTime: 1000 * 30, // 30s
-    },
-  },
-});
+const queryClient = createAppQueryClient();
 
 // Lazy-loaded pages
 /** R6: the old Project KPI page now opens the same work in the Reports work panel. */

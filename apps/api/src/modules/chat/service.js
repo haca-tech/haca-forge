@@ -116,69 +116,105 @@ export async function syncUserTeamChatMembership(userId) {
 }
 
 /**
- * 2. List channels accessible by a user.
+ * What a Team Chat sync would change, read only (scripts/sync-team-chat.js dry run): whether the
+ * channel exists, the active chat users not yet in it, and the members who may not chat.
+ */
+export async function planTeamChatSync() {
+  const teamChannel = await Channel.findOne({ type: 'team', systemSlug: 'team-chat' }).select('_id').lean();
+  const chatRoles = [...new Set([...rolesWith('chat.use'), ...rolesWith('chat.read')])];
+  const activeUsers = await Person.find({ status: 'active', role: { $in: chatRoles } }).select('_id email').lean();
+  if (!teamChannel) return { channelExists: false, add: activeUsers, remove: [] };
+  const members = await ChannelMember.find({ channelId: teamChannel._id }).select('userId').lean();
+  const memberIds = new Set(members.map((m) => String(m.userId)));
+  const add = activeUsers.filter((u) => !memberIds.has(String(u._id)));
+  const remove = await Person.find({
+    _id: { $in: members.map((m) => m.userId) },
+    $or: [{ status: 'suspended' }, { role: { $nin: chatRoles } }],
+  })
+    .select('_id email')
+    .lean();
+  return { channelExists: true, channelId: teamChannel._id, add, remove };
+}
+
+/**
+ * 2. List channels accessible by a user. Read only: Team Chat membership is kept in step when a
+ * person is created, approved, reactivated, suspended or changes role (syncUserTeamChatMembership),
+ * and by scripts/sync-team-chat.js. Unread and member counts come from two aggregations.
  */
 export async function listUserChannels(userId, userRole) {
-  // Always guarantee Team Chat membership for active user
-  await syncUserTeamChatMembership(userId);
-
-  const memberships = await ChannelMember.find({ userId });
+  const userObjectId = new mongoose.Types.ObjectId(String(userId));
+  const memberships = await ChannelMember.find({ userId }).lean();
   const channelIds = memberships.map((m) => m.channelId);
 
   const channels = await Channel.find({ _id: { $in: channelIds } })
     .populate('createdById', 'name preferredName avatarUrl role jobRole')
     .sort({ lastMessageAt: -1 });
 
-  // Compute unread counts and enrich channels
   const memberMap = new Map(memberships.map((m) => [m.channelId.toString(), m]));
+  const lastReadOf = (c) => {
+    const member = memberMap.get(c._id.toString());
+    return member?.lastReadAt || member?.joinedAt || new Date(0);
+  };
 
-  const enriched = await Promise.all(
-    channels.map(async (c) => {
-      const member = memberMap.get(c._id.toString());
-      const lastReadAt = member?.lastReadAt || member?.joinedAt || new Date(0);
+  const dmIds = channels.filter((c) => c.type === 'dm').map((c) => c._id);
+  const [unreadRows, memberRows, dmOthers] = await Promise.all([
+    channels.length
+      ? ChatMessage.aggregate([
+          {
+            $match: {
+              $or: channels.map((c) => ({ channelId: c._id, createdAt: { $gt: lastReadOf(c) } })),
+              authorId: { $ne: userObjectId },
+              isDeleted: false,
+            },
+          },
+          { $group: { _id: '$channelId', n: { $sum: 1 } } },
+        ])
+      : [],
+    channels.length
+      ? ChannelMember.aggregate([
+          { $match: { channelId: { $in: channels.map((c) => c._id) } } },
+          { $group: { _id: '$channelId', n: { $sum: 1 } } },
+        ])
+      : [],
+    dmIds.length
+      ? ChannelMember.find({ channelId: { $in: dmIds }, userId: { $ne: userId } }).populate(
+          'userId',
+          'name preferredName avatarUrl role jobRole status'
+        )
+      : [],
+  ]);
+  const unreadOf = new Map(unreadRows.map((r) => [String(r._id), r.n]));
+  const membersOf = new Map(memberRows.map((r) => [String(r._id), r.n]));
+  const otherOf = new Map();
+  for (const m of dmOthers) {
+    const key = String(m.channelId);
+    if (!otherOf.has(key)) otherOf.set(key, m);
+  }
 
-      const unreadCount = await ChatMessage.countDocuments({
-        channelId: c._id,
-        createdAt: { $gt: lastReadAt },
-        authorId: { $ne: userId },
-        isDeleted: false,
-      });
-
-      const membersCount = await ChannelMember.countDocuments({ channelId: c._id });
-
-      let otherUser = null;
-      if (c.type === 'dm') {
-        const otherMember = await ChannelMember.findOne({
-          channelId: c._id,
-          userId: { $ne: userId },
-        }).populate('userId', 'name preferredName avatarUrl role jobRole status');
-
-        if (otherMember?.userId) {
-          otherUser = otherMember.userId;
-        }
-      }
-
-      return {
-        _id: c._id.toString(),
-        id: c._id.toString(),
-        type: c.type,
-        name: c.type === 'dm' && otherUser ? (otherUser.preferredName || otherUser.name) : c.name,
-        description: c.description,
-        systemSlug: c.systemSlug,
-        createdById: c.createdById,
-        isArchived: c.isArchived,
-        archivedAt: c.archivedAt,
-        lastMessageAt: c.lastMessageAt,
-        lastMessageSnippet: c.lastMessageSnippet,
-        unreadCount,
-        membersCount,
-        isMuted: member?.isMuted || false,
-        otherUser,
-        createdAt: c.createdAt,
-        updatedAt: c.updatedAt,
-      };
-    })
-  );
+  const enriched = channels.map((c) => {
+    const key = c._id.toString();
+    const member = memberMap.get(key);
+    const otherUser = c.type === 'dm' ? otherOf.get(key)?.userId || null : null;
+    return {
+      _id: key,
+      id: key,
+      type: c.type,
+      name: c.type === 'dm' && otherUser ? (otherUser.preferredName || otherUser.name) : c.name,
+      description: c.description,
+      systemSlug: c.systemSlug,
+      createdById: c.createdById,
+      isArchived: c.isArchived,
+      archivedAt: c.archivedAt,
+      lastMessageAt: c.lastMessageAt,
+      lastMessageSnippet: c.lastMessageSnippet,
+      unreadCount: unreadOf.get(key) || 0,
+      membersCount: membersOf.get(key) || 0,
+      isMuted: member?.isMuted || false,
+      otherUser,
+      createdAt: c.createdAt,
+      updatedAt: c.updatedAt,
+    };
+  });
 
   // Team chat pinned to top, followed by active channels sorted by lastMessageAt descending
   enriched.sort((a, b) => {

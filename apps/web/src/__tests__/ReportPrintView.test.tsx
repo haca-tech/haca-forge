@@ -3,7 +3,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, cleanup, within, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
-import { COLLECTING_BASELINE } from '@mmp/shared';
+import { BRAND, COLLECTING_BASELINE } from '@mmp/shared';
 
 // R5: the print view (Download PDF) and Export CSV, on GET /api/reports/v2/export.
 const calls: string[] = [];
@@ -142,7 +142,7 @@ describe('Print view: /reports/print', () => {
     expect(screen.getByTestId('print-calendar')).toHaveTextContent('SM Calendar');
     expect(screen.getByTestId('print-person')).toHaveTextContent('Everyone');
     expect(screen.getByTestId('print-generated')).toHaveTextContent(/5 Dec 2026.*12:00 IST by Marketing Head/);
-    expect(screen.getByAltText('HACA')).toHaveAttribute('src', '/haca-logo.png');
+    expect(screen.getByAltText(BRAND.logoAlt)).toHaveAttribute('src', BRAND.lockup);
   });
 
   it('the table filters travel too (status, delay, search, sort)', async () => {
@@ -210,7 +210,7 @@ describe('Print view: /reports/print', () => {
     // Not before the logo has loaded.
     expect(view).toHaveAttribute('data-print-ready', 'false');
     expect(printSpy).not.toHaveBeenCalled();
-    fireEvent.load(screen.getByAltText('HACA'));
+    fireEvent.load(screen.getByAltText(BRAND.logoAlt));
     await waitFor(() => expect(view).toHaveAttribute('data-print-ready', 'true'));
     // Both charts had drawn when it became ready.
     expect(view.querySelectorAll('[data-print-chart] svg')).toHaveLength(2);
@@ -220,7 +220,7 @@ describe('Print view: /reports/print', () => {
   it('autoprint=0 never prints', async () => {
     openPrint('/reports/print?period=week&date=2026-12-02&calendar=sm&autoprint=0');
     const view = await screen.findByTestId('report-print-view');
-    fireEvent.error(screen.getByAltText('HACA'));
+    fireEvent.error(screen.getByAltText(BRAND.logoAlt));
     await waitFor(() => expect(view).toHaveAttribute('data-print-ready', 'true'));
     await new Promise((r) => setTimeout(r, 150));
     expect(printSpy).not.toHaveBeenCalled();

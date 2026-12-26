@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft } from 'lucide-react';
 import { Area, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, XAxis, YAxis } from 'recharts';
-import { formatShortDate, type ReportTimelineStep, type RootCause, type StuckAt } from '@mmp/shared';
+import { BRAND, formatShortDate, type ReportTimelineStep, type RootCause, type StuckAt } from '@mmp/shared';
 import { apiFetch } from '../../lib/api';
 import { statusClass } from '../../lib/statusTone';
 import { useAuth } from '../../context/AuthContext';
@@ -29,7 +30,8 @@ import { ReworkCard, ReworkRoundsList } from './reworkKit';
  * and every late or overdue work explained (where it is stuck, why, who, the root cause). Charts
  * are drawn at a fixed size with no animation, and the print dialog opens only once the report,
  * its charts and the logo have rendered (`?autoprint=0` turns that off). No buttons, no
- * navigation, no contact details.
+ * navigation, no contact details on paper: the screen-only Back button (PrintBackButton) is hidden
+ * when printing.
  */
 
 export type ReportExportData = Omit<ReportV2Data, 'works'> & {
@@ -168,8 +170,10 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
           </dl>
         </div>
         <img
-          src="/haca-logo.png"
-          alt="HACA"
+          src={BRAND.lockup}
+          alt={BRAND.logoAlt}
+          width={Math.round(40 * BRAND.lockupAspect)}
+          height={40}
           className="h-10 w-auto shrink-0"
           onLoad={() => setLogoDone(true)}
           onError={() => setLogoDone(true)}
@@ -407,10 +411,45 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
 };
 
 /** /reports/print: the report with the URL filters. */
-export const ReportsPrintPage: React.FC = () => <ReportPrintView />;
+/**
+ * Screen-only Back (the installed app has no browser Back button). "Download PDF" opens this page in
+ * a new tab, where there is no page to go back to, so it then goes to `fallback`. Never printed:
+ * `no-print`, and the print CSS hides every button.
+ */
+export const PrintBackButton: React.FC<{ fallback: string }> = ({ fallback }) => {
+  const navigate = useNavigate();
+  const goBack = () => (window.history.length > 1 ? navigate(-1) : navigate(fallback));
+  return (
+    <div className="no-print print:hidden max-w-[794px] mx-auto px-6 pt-[calc(1rem+env(safe-area-inset-top))]">
+      <button
+        type="button"
+        onClick={goBack}
+        data-testid="print-back"
+        className="inline-flex items-center gap-1.5 min-h-[44px] text-[13px] font-semibold text-ui-muted hover:text-ui-ink transition-colors rounded-full"
+      >
+        <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+        Back
+      </button>
+    </div>
+  );
+};
+
+export const ReportsPrintPage: React.FC = () => (
+  <>
+    <PrintBackButton fallback="/reports" />
+    <ReportPrintView />
+  </>
+);
 
 /** /team/:id/report: the person's report (the person comes from the route, never the query). */
 export const ProfileReportPrintPage: React.FC = () => {
   const { id } = useParams();
-  return id ? <ReportPrintView personId={id} /> : <NotFoundState />;
+  return id ? (
+    <>
+      <PrintBackButton fallback={`/team/${encodeURIComponent(id)}`} />
+      <ReportPrintView personId={id} />
+    </>
+  ) : (
+    <NotFoundState />
+  );
 };

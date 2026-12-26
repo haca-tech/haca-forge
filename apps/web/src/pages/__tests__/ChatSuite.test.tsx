@@ -105,6 +105,8 @@ const mockChannels: ChatChannelTypeDetail[] = [
 
 describe('Team Chat Frontend Suite (Phase CH1)', () => {
   beforeEach(() => {
+    // Phase PERF: the header's channel list is cached; each test starts with an empty cache.
+    queryClient.clear();
     vi.clearAllMocks();
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
     mockCurrentUser = {

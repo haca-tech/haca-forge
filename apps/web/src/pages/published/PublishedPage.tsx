@@ -168,7 +168,7 @@ const Card: React.FC<{ item: PublishedItem; tab: PublishedTab; canOpen: boolean;
         <CalendarMark calendar={item.calendar} name={item.calendarName} />
       </div>
       <h2 className="text-sm font-semibold leading-5 text-ui-ink break-words line-clamp-2 min-h-[2.5rem]">
-        <button type="button" className="text-left hover:underline" title={item.title} onClick={onOpen}>
+        <button type="button" className="text-left hover:underline [@media(pointer:coarse)]:min-h-11" title={item.title} onClick={onOpen}>
           {item.title}
         </button>
       </h2>

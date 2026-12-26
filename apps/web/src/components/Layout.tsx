@@ -34,6 +34,8 @@ import { BRAND } from '@mmp/shared';
 import { useAccess } from '../lib/access';
 import { reportPresence } from '../lib/presenceReporter';
 import { useReviewHubBadge } from '../lib/reviewHubCounts';
+import { useHeaderChat } from '../lib/chatChannels';
+import { useWorkChangedSync } from '../lib/workQueries';
 import { ROLE_LABELS } from '@mmp/shared';
 
 interface LayoutProps {
@@ -78,11 +80,19 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchModal, setShowSearchModal] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
-  const [chatUnreadCount, setChatUnreadCount] = useState<number>(0);
-  // Faces for the header chat link: people from your own recent chats (no extra request, nothing you cannot already see).
-  const [chatPeople, setChatPeople] = useState<ChatPerson[]>([]);
-  const [chatTeamMore, setChatTeamMore] = useState(0);
-  const teamMembersCache = React.useRef<Array<{ _id: string; name?: string; preferredName?: string; avatarUrl?: string | null; status?: string }> | null>(null);
+  // Faces and unread total for the header chat link: people from your own recent chats (nothing you
+  // cannot already see). Phase PERF: one cached query, refreshed by chat socket events, not per route.
+  const headerChat = useHeaderChat(Boolean(user) && usesChat, String(user?.id || user?._id || ''));
+  const chatUnreadCount = headerChat.unread;
+  const chatPeople: ChatPerson[] = headerChat.people;
+  const chatTeamMore = headerChat.more;
+  // Phase PERF: the Team Chat faces load on idle, or as soon as the user reaches for chat.
+  const loadChatMembers = headerChat.loadMembers;
+  useEffect(() => {
+    if (location.pathname.startsWith('/chat')) loadChatMembers();
+  }, [location.pathname, loadChatMembers]);
+  // Live step updates (work:changed): refresh the cached work screens.
+  useWorkChangedSync();
   const [headerHidden, setHeaderHidden] = useState(false);
 
   // Hide the header while scrolling down, reveal it when scrolling up / near the top
@@ -98,54 +108,6 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-
-  useEffect(() => {
-    if (!user || !usesChat) return;
-    type ChatUser = { _id: string; name?: string; preferredName?: string; avatarUrl?: string | null; status?: string };
-    apiFetch<{
-      channels: Array<{ unreadCount?: number; type?: string; isArchived?: boolean; membersCount?: number; otherUser?: ChatUser | null; createdById?: ChatUser | string | null }>;
-    }>('/api/chat/channels')
-      .then((res) => {
-        const channels = res.channels || [];
-        const total = channels.reduce((acc, c) => acc + (c.unreadCount || 0), 0);
-        setChatUnreadCount(total);
-        // Most recent first (the API sorts by last message): direct-message partners, then group creators.
-        const me = String(user?.id || user?._id || '');
-        const seen = new Set<string>([me]);
-        const people: ChatPerson[] = [];
-        const add = (u?: ChatUser | string | null) => {
-          if (!u || typeof u !== 'object' || !u._id || seen.has(String(u._id)) || u.status === 'suspended') return;
-          seen.add(String(u._id));
-          people.push({ _id: String(u._id), name: u.preferredName || u.name || 'Teammate', avatarUrl: u.avatarUrl });
-        };
-        channels.filter((c) => c.type === 'dm' && !c.isArchived).forEach((c) => add(c.otherUser));
-        channels.filter((c) => c.type !== 'dm' && c.type !== 'team' && !c.isArchived).forEach((c) => add(c.createdById));
-        const team = channels.find((c) => c.type === 'team') as { _id?: string; membersCount?: number } | undefined;
-        const teamMembers = Math.max(0, (team?.membersCount || 0) - 1);
-        const finish = (list: ChatPerson[]) => {
-          setChatPeople(list);
-          // "+N": the rest of the team in Team Chat (everyone but you and the faces shown).
-          setChatTeamMore(Math.max(0, teamMembers - Math.min(list.length, 4)));
-        };
-        if (people.length >= 4 || !team?._id) return finish(people);
-        // Fill the remaining faces from Team Chat (every member already sees its members), photos first. Read once per session.
-        const fill = (members: ChatUser[]) => {
-          const rest = members.filter((m) => m && m._id && !seen.has(String(m._id)) && m.status !== 'suspended');
-          rest.sort((a, b) => Number(Boolean(b.avatarUrl)) - Number(Boolean(a.avatarUrl)));
-          rest.forEach((m) => add(m));
-          finish(people);
-        };
-        if (teamMembersCache.current) return fill(teamMembersCache.current);
-        apiFetch<{ members?: Array<{ userId?: ChatUser }>; data?: { members?: Array<{ userId?: ChatUser }> } }>(`/api/chat/channels/${team._id}`)
-          .then((d) => {
-            const members = ((d.members || d.data?.members || []) as Array<{ userId?: ChatUser }>).map((m) => m.userId).filter(Boolean) as ChatUser[];
-            teamMembersCache.current = members;
-            fill(members);
-          })
-          .catch(() => finish(people));
-      })
-      .catch(() => {});
-  }, [user, usesChat, location.pathname]);
 
   const handleLogout = async () => {
     await logout();
@@ -652,7 +614,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
   usePageTitle(currentPageTitle);
 
   return (
-    <div className="min-h-screen flex flex-col text-slate-800">
+    <div className="shell-min-h flex flex-col text-slate-800" data-testid="app-shell">
       {/* 1. Top Navigation Bar (64px) */}
       <header
         className={`shell-scope sticky top-0 z-40 transition-transform duration-300 ease-out ${
@@ -679,7 +641,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               data-testid="header-brand"
             >
               <BrandLogo size="sm" variant="mark" className="sm:hidden" />
-              <BrandLogo size="sm" variant="compact" className="hidden sm:block" />
+              <BrandLogo size="xs" variant="full" className="hidden sm:block" />
             </Link>
 
             {currentPageTitle && (
@@ -725,6 +687,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               {usesChat && (
               <Link
                 to="/chat"
+                onPointerEnter={loadChatMembers}
+                onFocus={loadChatMembers}
+                onTouchStart={loadChatMembers}
                 title="Team Chat"
                 data-testid="top-bar-chat-btn"
                 aria-label={chatUnreadCount > 0 ? `Team Chat, ${chatUnreadCount} unread` : 'Team Chat'}
@@ -765,6 +730,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             {usesChat && (
             <Link
               to="/chat"
+              onPointerEnter={loadChatMembers}
+              onFocus={loadChatMembers}
+              onTouchStart={loadChatMembers}
               title="Team Chat"
               aria-label="Team Chat"
               className={`relative hidden min-[390px]:flex md:hidden w-11 h-11 items-center justify-center rounded-full transition-all ${
@@ -803,7 +771,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             />
             <div className="absolute inset-y-0 left-0 w-[min(20rem,85vw)] bg-white shadow-xl overflow-y-auto overscroll-contain space-y-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] animate-in slide-in-from-left duration-200">
             <div className="flex items-center justify-between">
-              <BrandLogo size="sm" variant="compact" />
+              <BrandLogo size="sm" variant="full" />
               <button
                 type="button"
                 onClick={() => setShowMobileMenu(false)}
@@ -839,6 +807,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                 {usesChat && (
                 <Link
                   to="/chat"
+                  onPointerEnter={loadChatMembers}
+                  onFocus={loadChatMembers}
+                  onTouchStart={loadChatMembers}
                   onClick={() => setShowMobileMenu(false)}
                   title="Team Chat"
                   className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 min-h-[44px] min-w-[44px] flex items-center justify-center relative"

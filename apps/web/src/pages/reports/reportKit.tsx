@@ -865,7 +865,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: ren
         <div className="flex items-center gap-1 min-w-0">
           <button
             type="button"
-            className="ui-btn ui-btn-secondary h-11 w-11 p-0 justify-center"
+            className="ui-btn ui-btn-secondary h-11 w-11 shrink-0 p-0 justify-center"
             aria-label="Previous period"
             disabled={!period}
             onClick={() => period && update({ date: period.prevKey })}
@@ -875,7 +875,7 @@ export const ReportView: React.FC<ReportViewProps> = ({ fixedPerson, header: ren
           </button>
           <button
             type="button"
-            className="ui-btn ui-btn-secondary h-11 w-11 p-0 justify-center"
+            className="ui-btn ui-btn-secondary h-11 w-11 shrink-0 p-0 justify-center"
             aria-label="Next period"
             disabled={!period}
             onClick={() => period && update({ date: period.nextKey })}

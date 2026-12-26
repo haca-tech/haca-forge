@@ -5478,3 +5478,102 @@ The Telegram bot (Phase TG1 and its follow-ups above) is no longer wanted. It wa
 - **Tests (6 new):** `brand_guard.test.js` (1), `BrandLogo.test.tsx` (3: full, mark, invert), `LayoutBrand.test.tsx` (1), and 1 in `email_smtp.test.js` (OTP and other subjects carry the name, never the old one). Existing email tests and snapshots were updated to read the name from `BRAND`.
 - **Gate:** typecheck 0 errors, web build clean. Baseline: API 147 files / 2347 tests, web 98 / 944, total 245 / 3291, no skips. Now: API 148 / 2349, web 100 / 948, total 248 / 3297, no skips, no failures. Date tests 314/314 and clock-shift tests 129/129, each in UTC and IST, same files as the baseline.
 - **Branch:** `rb-rebrand`, not merged.
+
+## Phase PWA — Install App (2026-12-22)
+
+- **What it does:** the portal can be installed as an app that opens full-screen (no browser bar). The profile menu (all roles) has one item: "Install on Desktop" (MonitorDown icon) on laptops and desktops, "Add to Home Screen" (Smartphone icon) on phones and tablets. Chrome and Edge show their own install dialog; on iPhone and iPad a small dialog gives the two Safari steps (other iOS browsers: "Open this page in Safari to install."). The item is hidden once installed and where the browser cannot install (desktop Firefox). No banners or automatic pop-ups.
+- **Hook:** `apps/web/src/hooks/useInstallApp.ts` keeps `beforeinstallprompt` (captured in `main.tsx` before React renders, because it fires once and early) and gives `canInstall`, `isInstalled` (`display-mode: standalone` or `navigator.standalone`, plus `appinstalled`), `platform` and `promptInstall()`. Dialog: `components/InstallAppDialog.tsx`.
+- **Service worker:** `apps/web/public/sw.js`, hand-written, no dependencies. It caches nothing: install takes over at once, activate deletes any old cache, fetch never calls `respondWith` and returns first for other origins (the API host, the live socket, direct uploads) and for `/api`, `/socket.io`, `/auth` and `/uploads`. So a new deploy loads on the next open. Registered in `main.tsx` only in production builds, after the page `load` event. No offline mode, no push, no background sync.
+- **Hosting:** new `apps/web/public/_headers` with one rule, `/sw.js  Cache-Control: no-cache`. The Pages Function that forwards `/api` is unchanged; there is no `_redirects`.
+- **Manifest and head:** `site.webmanifest` gains `"id": "/"` and `"scope": "/"`; `index.html` gains `mobile-web-app-capable`, `apple-mobile-web-app-capable` and `apple-mobile-web-app-status-bar-style` (default). Icons: `favicon.svg` only until the PNG icons are added (see Known limits).
+- **Installed-app layout:** the header already pads for the notch. Added bottom padding for the iPhone home bar on the review decision bar, the shoot submit bar and the plan-review sheet; the chat page height also subtracts the top inset. The two print pages (`/reports/print`, `/team/:id/report`), which have no app header, got a screen-only Back button (hidden when printing; goes to Reports or the person's profile when the page was opened in a new tab). `lib/fileUrls.ts`: the tab opened for a refreshed file link gets `opener = null`.
+- **Checked in a browser** (production build, local demo API and database, headless Chrome): Chrome's installability check reports no errors; the service worker is active at `/`; no caches exist; Socket.io connects (101) to the API host; no sideways scroll at 360, 390, 768, 1024, 1280 and 1440 px, in a tab and as the installed app (with iPhone-sized insets); the menu label follows the platform (iPhone, iPad and Android: "Add to Home Screen"; computers: "Install on Desktop") and the item is hidden in the app.
+- **Known limits:** `icon-192.png`, `icon-512.png`, `icon-512-maskable.png` and `apple-touch-icon.png` are not in `apps/web/public/` yet (VERIFY). Until they are, the manifest lists only `favicon.svg`, so some Android launchers and iOS show a plain or screenshot icon. Real-device checks (Android, iPhone, Edge desktop) and Lighthouse are still to do after deploy.
+- **Tests (8 new, 3 files):** `hooks/__tests__/useInstallApp.test.ts` (4: stores the event and `promptInstall()` calls `prompt()`; installed app; iPhone opens the instructions; desktop Firefox cannot install), `components/__tests__/LayoutInstall.test.tsx` (3: label on desktop and phone with the iPhone steps; iPad that reports as a Mac, at 1024 px, gets "Add to Home Screen" and the steps; hidden when installed), `lib/__tests__/serviceWorker.test.ts` (1: no caching, no `respondWith`, `/api` and `/socket.io` skipped, `_headers` rule).
+- **Gate:** typecheck 0 errors, web build clean (only the large-chunk warning that was already there). Baseline: API 148 files / 2349 tests, web 100 / 948. Now: API 148 / 2349, web 103 / 955. No skips, no failures.
+- **Branch:** `pwa-install`, merged into `develop` (not pushed).
+
+### Known issues → next phase
+
+- **iPhone installed app scrolls 34 px:** in app mode on iPhone every page can scroll by the home-bar height (34 px). Cause: the `body` safe-area bottom padding (`padding-bottom: env(safe-area-inset-bottom)` in `index.css`) is added on top of the app shell, which is already one full screen tall (`min-h-screen`, 100dvh). Not changed in this phase.
+
+
+## Phase PERF — Speed & Mobile Polish (2026-12-22)
+
+Measured first on a local copy (13 users, 1,464 steps, `marketing_portal_perf`), then changed in two commits on `perf-mobile`. Responses, access rules (RBAC, 404/403, read-only redaction) and the timing rules are unchanged; snapshot tests compare the old and new code on seeded data.
+
+### Batch A — API (`perf(api): batch queries, paginate tracker, trim payloads`)
+
+- **My Work:** the earlier-step checks and the previous-step owners are read in one query each (`$in`, lean) instead of one per step; the unlock writes go together in one `bulkWrite`. Same JSON for every role (snapshot test).
+- **Tracker `GET /api/work`:** optional `page`/`limit` (default 50, max 200) with a field projection; the reply is `{ data, meta: { page, limit, total, hasMore, counts } }`, where `counts` (all, overdue, done late, blocked) cover every matching step. Without `page`/`limit` the reply is the same as before.
+- **Chat channels:** unread and member counts by aggregation, one DM lookup. `GET /api/chat/channels` no longer writes: Team Chat membership is updated when a person is approved, created, or their role or status changes. `apps/api/scripts/sync-team-chat.js` fixes an existing database (dry run by default, `--confirm` to apply).
+- **Calendar:** steps carry only the fields the Calendar page uses (1,313 kB → 570 kB on the lab data).
+- **Dashboard:** the open-steps filter uses `$in` instead of `$nin` (same result). New indexes declared: `workitems { updatedAt: 1 }` and `contentpieces { "pendingEdit.status": 1 }`. `apps/api/scripts/sync-indexes.js` prints the plan (create / conflict / undeclared, never drops) and creates only with `--confirm`.
+- **Work Detail and Team:** the activity endpoint checks access with a light read; the team directory reads every member's open steps in one query.
+- **Lab timings (p50/p95 ms, queries):** SM My Work 1393/1820, 1000 queries → 192/236, 23 queries; editor My Work 348/475 → 118/163 (331 → 32 queries); Tracker first page 453/535, 2,321 kB → 133/200, 35.6 kB; chat channels 20/34 → 9/14 (23 → 8 queries); step activity 19/21 → 3/4; team (admin) 67/80 → 53/62 (36 → 13 queries). Dashboard and step detail are unchanged within noise.
+
+### Batch B — Web (`perf(web): cache, live updates, lighter first load, mobile fixes`)
+
+- **Cache:** My Work, Tracker, Team, Review Hub, Work Detail and Calendar use React Query (30 s fresh), so a return visit shows the list at once. The header's chat list is read once (60 s) instead of on every route change, and refreshes on chat socket events. Review Hub counts: 30 s fresh, the 60 s poll stays, no refetch on window focus. `/auth/me` keeps the same user object when nothing changed. App query defaults moved to `lib/queryClient.ts`.
+- **Live updates:** a successful write that changes steps or pieces sends `work:changed { workItemIds, pieceIds }` (ids only) to the step owners on those pieces and to the roles that see all work (admin, heads, leads, SM Manager, Viewer) within their calendar scope, never to a worker (executive) with no step on the piece and never to suspended people. Server: `lib/workChangeTracking.js` (schema hooks on WorkItem and ContentPiece, per request) and `lib/workEvents.js` (middleware, recipients, emit). The client refreshes only the matching lists and the named step pages. Reads (including My Work's unlock writes) and refused writes send nothing.
+- **Tracker:** 50 rows and "Load more"; filter counts from the server totals. Phone profile (390 px, 4× CPU, Fast 3G), admin: long tasks 10 → 9, total 11,540 ms → 881 ms, longest 8,431 ms → 164 ms, 29,870 → 1,341 DOM nodes, settled in 17.2 s → 6.0 s.
+- **First load:** sign-in, Set password and Access restricted load on demand; socket.io-client loads after first paint. First-load JS 168.2 → 148.5 kB gzip (582.9 → 516.7 kB raw). `"sideEffects": false` on `packages/shared` was measured and not kept: the package is one bundled file, so the gain is 0 kB, and it would be a risk if top-level code is added later. The only top-level code today is `HEADER_TO_COLUMN.set(...)` (plan-grid header names), used inside the same module.
+- **Mobile:** the installed app no longer scrolls 34 px (`.shell-min-h` = screen height minus the bottom inset, used by the app shell and the sign-in pages). Touch targets raised to 44 px on touch screens only (`[@media(pointer:coarse)]`): Published titles, Work Detail step links, SM My Work Drive links, Live status chips, Workload "Change limit", Plan grid toolbar and review Cancel, Reports prev/next (`shrink-0`). Desktop looks the same. Touch check at 390 px on those screens: 35 controls under 44 px → 0. New avatar uploads are cropped to 256×256 (was 512). The glass blur is unchanged.
+- **Workflow check (lab):** plan approval → the writer's open My Work shows the new step in 0.8 s, and a submit → the reviewer's open Review Hub in 0.5 s, both without a reload (before: only after a reload). 50 calls, 0 errors.
+
+### Tests and gate
+
+- **New tests:** API 7 files (My Work batched vs old for every role, paged Tracker, chat channels, calendar fields, team and activity, indexes, `work:changed` recipients and emits); web 2 files (live updates and caching; Tracker pages, window focus, shell height, avatar size). Updated: `chat_system`, `ReviewHubBadge` (no refetch on focus), `ChatSuite` (clears the shared query cache), `ReviewHubLegacyLinks` (waits for the tabs).
+- **Gate on `perf-mobile`:** shared build, typecheck 0 errors, web build clean (only the large-chunk warning that was already there). Baseline (develop `1c161e6`): API 148 files / 2349 tests, web 103 / 955. Batch A: API 154 / 2377. Batch B: API 155 / 2381, web 105 / 965. Batch C: API 155 / 2381, web 107 / 977. No skips, no failures.
+
+### Batch C — Web (`perf(web): lighter loader, deferred chat members, immutable asset cache`)
+
+- **Why:** on the phone profile the Tracker's settle time broke down as JS 1.6 s (about 1.2 s of it the loading animation, redrawn every frame), rendering 1.15 s, API wait 1.1 s (round trips that wait on each other; server time ≤ 262 ms), static network 1.1 s.
+- **MatrixLoader:** at most 24 frames a second (time-based skip; the clock follows real time, so a cycle still takes 3.1 s). The colour ramp and glow sprites are built once per page. The resting dots (level 0) are drawn once to an offscreen layer per canvas size and pixel ratio; a frame draws only the glow and the lit dots. The canvas has a fixed CSS size (`size / 0.5` px, from the prop); a `size` change rebuilds the layer once, and a pixel-ratio change (another screen, zoom, rotation) rebuilds it once on `resize`. The loop stops when the tab is hidden, when the loader is off screen, and on unmount. Reduced motion still draws one still frame.
+- **Looks the same:** old and new loader compared pixel by pixel in headless Chrome over one full cycle (75 frames) at pixel ratio 1 and 2: at most 9 of 36,864 pixels differ (0.02 %), each a single anti-aliased edge pixel (largest difference 48/255).
+- **Loader cost (loader alone, 4× CPU, 5 s, 3 rounds):** JS in animation frames 2,301 ms → 488 ms (−79 %). Headless Chrome runs frames at about 130 a second, so the old loader drew more often than on a 60 Hz phone; the saving on a phone is smaller but of the same kind.
+- **Team Chat faces in the header:** the members list loads on `requestIdleCallback` (`{ timeout: 2000 }`; `setTimeout` 1.5 s where it is missing) or as soon as the user reaches for a chat link (hover, focus, touch) or opens a `/chat` page, not straight after the channel list. Unread counts are unchanged.
+- **`_headers`:** added `/assets/*  Cache-Control: public, max-age=31536000, immutable` (every file Vite writes there has a content hash; there is no `public/assets`). `/sw.js` stays `no-cache`; no rule for `/`, `index.html`, the manifest or the icons. Today Cloudflare Pages sends `public, max-age=0, must-revalidate` (with an ETag) for `/assets/*`, so every visit revalidates each file. No wrangler is installed, so the new header is VERIFY after deploy. `vite preview` ignores `_headers`, so the lab numbers below do not include it.
+- **Socket token:** unchanged.
+- **Tracker, phone profile, 3 interleaved runs each (median):** settle 6.44 s → 6.33 s, JS 2.00 → 1.56 s, rendering 1.48 → 1.29 s, API wait 0.91 → 0.79 s. The loader function's own time fell in every run (900–960 ms → 390–575 ms). Settle time did not move beyond noise: the same build varies by about ±1 s between runs on the lab machine, and the socket token (unchanged, after first paint) is the last request of the window in both builds.
+- **Tests:** `components/__tests__/MatrixLoaderPerf.test.tsx` (6: 24 fps on 60 Hz and 120 Hz, stops when hidden and restarts, stops on unmount, one rebuild per size or pixel-ratio change and none otherwise, a frame draws only lit dots over the layer, reduced motion), `__tests__/PerfChatMembersDeferred.test.tsx` (3: no members request until idle with a 2 s timeout; chat link intent loads at once; timer fallback), `lib/__tests__/serviceWorker.test.ts` (+3 for `_headers`).
+
+### Production check
+
+Read-only timings for `/api/auth/me`, `/api/my-work`, `/api/dashboard/v2`, `/api/chat/channels` and `/api/review-hub/v2/counts` (10 samples each, with the socket transport), and the sign-out check: still to do, waiting for the test leadership account.
+
+### Hosting recommendations (not changed here)
+
+- **Database:** keep MongoDB Atlas in the same region as the API, M10 or higher (VERIFY the current region and tier).
+- **API region:** `render.yaml` says `region: oregon`. If Atlas and most users are in Asia, move the API next to Atlas (for example Singapore) (VERIFY).
+- **API plan:** `starter`; move to Standard if CPU stays high under normal use (VERIFY in the Render metrics).
+- **Redis:** the code has not used Redis or BullMQ since `9d0cbb4`. Cancel any Redis add-on that is still billed (VERIFY).
+- **To run on production by the owner:** `node apps/api/scripts/sync-indexes.js` (prints the plan), then with `--confirm`; `node apps/api/scripts/sync-team-chat.js` (dry run), then with `--confirm`. Both are safe to run again.
+
+### Docs note
+
+The brief said `CONTEXT.md` and `WORKSPACES.md` list BullMQ/Redis; they do not. The stale mention is in `README.md` (project tree "MongoDB & Redis containers" and the Docker steps). Docs fix only, not done in this phase.
+
+### VERIFY
+
+- Atlas region and tier; Render region and CPU; any Redis billing.
+- Production timings and socket transport (see Production check).
+- Run the two scripts above on production (owner).
+- Live updates with several API instances need a shared Socket.IO adapter (not installed); today there is one instance.
+
+## Phase BI — Brand icons (Tile H) (2026-12-26)
+
+- **The mark:** Tile H (seven white rounded tiles forming an H on a black rounded square). The asset pack was copied into `apps/web/public/` byte for byte (sha256 checked); no image was edited, resized or regenerated. Files and where each is used: `docs/UI.md` §5.1.
+- **Files checked from their headers:** `favicon.ico` 16/32/48 (PNG frames); `favicon-16.png`, `favicon-32.png`; `apple-touch-icon.png` 180×180 opaque; `icon-192.png`, `icon-512.png` with transparent corners; `icon-512-maskable.png` 512×512 full bleed, the tiles 32.3% from the centre (inside the 40% safe zone); lockups 1203×128 (6.6 / 12.0 kB), logos 1035×128 (6.0 / 11.3 kB); `favicon.svg` = `brand/mark.svg`.
+- **One source:** `BRAND` in `packages/shared/src/brand.ts` gains `mark`, `markInverted`, `lockup`, `lockupWhite`, `logoWhite` and `lockupAspect`; `logo` keeps its path (now the wordmark-only file); `logoCompact` removed.
+- **`<BrandLogo>`:** `full` = the lockup (sm 24 / md 32 / lg 48 px tall, width and height set so the box is reserved), `mark` = `mark.svg`, square, name for screen readers. `invert` uses `lockupWhite` / `markInverted`; the CSS `invert` filter and the `compact` variant are gone.
+- **Where:** header: the mark below 640px, the lockup (226×24) from 640px; mobile menu, sign-in / forgot / reset and Set password: the lockup. Report print views: `BRAND.lockup` at 40px with the brand alt text (was `/haca-logo.png`, alt "HACA"). No 404 page or splash screen exists (unknown URLs redirect to `/`), so none changed.
+- **`index.html`:** exactly six links: `favicon.ico` (48x48), `favicon.svg`, `favicon-32.png`, `favicon-16.png`, `apple-touch-icon.png`, `site.webmanifest`, each with `?v=2`. Title, description, viewport and PWA meta unchanged. `site.webmanifest`: the pack's file with `?v=2` on the four icon `src`s, nothing else changed.
+- **Emails:** the header logo is `EMAIL_LOGO_URL` when set, otherwise `FRONTEND_URL` + `/brand/haca-teamspace-lockup.png`, 32px tall (was the logo at 28px). `docs/EMAIL.md` says to leave `EMAIL_LOGO_URL` empty or point it at the lockup.
+- **Removed (nothing referenced them):** `haca-icon-original.png`, `haca-logo-original.png`, `haca-logo-white.png`, `haca-logo.png`, `brand/haca-teamspace-compact.png`.
+- **Not changed:** business logic, routes, RBAC, auth, `sw.js`, `_headers` (icons and the manifest stay revalidated; only `/assets/*` is immutable), the perf work, glass tokens and role colours.
+- **Checked in a browser** (production build, local demo API and throwaway database `marketing_portal_bidemo`, console email, no scheduler; database dropped afterwards; headless Chrome): installability errors none; manifest read with 0 errors; every icon URL 200 with the right type; header at 360 and 639px shows the 24px mark, at 640 and 1280px the 226×24 lockup; no sideways scroll at 360, 639, 640, 1280; no layout shift from the logo (the only shifts on the dashboard come from its sections loading); the image is the file itself, with no CSS filter. Sign-in: lockup 301×32 (278×32 at 360px). Print view: lockup 376×40.
+- **Tests (+15 web, +1 API):** new `__tests__/BrandIcons.test.ts` (10: exact `<head>` links and nothing else, each file exists with `?v=2`, meta kept, manifest valid with 192/512 any and 512 maskable, every `src` exists and its sizes match the PNG header, favicon and Apple sizes, ICO 16/32/48, every `BRAND` path exists and `lockupAspect` matches, the removed files stay gone and no code names them); `BrandLogo.test.tsx` 3 → 7 (lockup, sizes, mark, invert files and no filter); `LayoutBrand` (lockup from 640px with reserved size, `mark.svg` below); `ReportPrintView` (lockup and alt); `email_smtp` +1 (lockup URL, 32px, `EMAIL_LOGO_URL` wins); 12 email snapshots updated (only the logo line). Mutation check: an extra icon link and a wrong manifest size each fail the new tests.
+- **Gate:** typecheck 0 errors, web build clean (only the large-chunk warning that was already there). Baseline (develop `71673c8`): API 155 files / 2381 tests, web 107 / 977. Now: API 155 / 2382, web 108 / 991. No skips, no failures.
+- **VERIFY after deploy:** the tab icon at 16/32 in Chrome, Edge, Firefox and Safari; Chrome Install and Android Add to Home Screen show the tile H and the adaptive icon is not clipped; iOS Add to Home Screen uses the 180px icon; Lighthouse (PWA / best practices) shows no icon warnings; an email received in Gmail shows the lockup.
+- **Branch:** `brand-icons`, merged into `develop` (not pushed).

@@ -95,16 +95,29 @@ export async function getTeamDirectory(query = {}, actor) {
   // Workload (step counts), one definition everywhere.
   const workloads = await workloadByPerson(people, now);
 
+  // Phase PERF: everyone's open steps in one query (was one per person), in the order the
+  // per-person query returned them (by status, then id), and one waiting-for-approval check.
+  const allOpen = people.length
+    ? await WorkItem.find({
+        ownerId: { $in: people.map((p) => p._id) },
+        status: { $nin: ['Approved', 'Published'] },
+      })
+        .sort({ ownerId: 1, status: 1, _id: 1 })
+        .populate('contentPieceId', 'title topic code')
+        .lean()
+    : [];
+  await markAwaitingReview(allOpen);
+  const openByOwner = new Map();
+  for (const it of allOpen) {
+    const key = String(it.ownerId);
+    if (!openByOwner.has(key)) openByOwner.set(key, []);
+    openByOwner.get(key).push(it);
+  }
+
   // Enhance each person with operational load, active counts, and current step
   const enhancedList = await Promise.all(
     people.map(async (person) => {
-      const openItems = await WorkItem.find({
-        ownerId: person._id,
-        status: { $nin: ['Approved', 'Published'] },
-      })
-        .populate('contentPieceId', 'title topic code')
-        .lean();
-      await markAwaitingReview(openItems);
+      const openItems = openByOwner.get(String(person._id)) || [];
 
       const inProgress = openItems.filter((it) => it.status === 'In Progress').length;
       const waitingApproval = openItems.filter((it) => it.awaitingReview).length;

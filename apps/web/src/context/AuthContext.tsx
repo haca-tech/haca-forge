@@ -61,20 +61,32 @@ const ACCOUNT_REFUSED = new Set(['ACCOUNT_SUSPENDED', 'ROLE_MIGRATION_PENDING'])
 const signsOut = (e: unknown) =>
   e instanceof ApiError && (e.statusCode === 401 || (e.statusCode === 403 && ACCOUNT_REFUSED.has(e.code)));
 
+/** The previous value when the new one has the same content (JSON), else the new one. */
+export function keepIfSame<T>(prev: T, next: T): T {
+  if (prev === next) return prev;
+  try {
+    return JSON.stringify(prev) === JSON.stringify(next) ? prev : next;
+  } catch {
+    return next;
+  }
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [permissions, setPermissions] = useState<PermissionKey[]>([]);
   const [access, setAccess] = useState<AccessInfo | null>(null);
+  // Phase PERF: an unchanged /auth/me keeps the same objects, so a focus or reconnect re-renders
+  // nothing and re-runs no effect that depends on the user.
   const applyAccess = (data: { permissions?: PermissionKey[]; access?: AccessInfo | null }) => {
-    setAccess(data.access || null);
-    setPermissions(((data.access?.permissions as PermissionKey[]) || data.permissions || []) as PermissionKey[]);
+    setAccess((prev) => keepIfSame(prev, data.access || null));
+    setPermissions((prev) => keepIfSame(prev, ((data.access?.permissions as PermissionKey[]) || data.permissions || []) as PermissionKey[]));
   };
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
   const refreshUser = useCallback(async () => {
     try {
       const data = await apiFetch<{ user: User; role: UserRole; permissions: PermissionKey[]; access?: AccessInfo }>('/auth/me');
-      setUser(data.user);
+      setUser((prev) => keepIfSame(prev, data.user));
       applyAccess(data);
     } catch (e) {
       // Signed out only when the API says the session is over: 401, or the account itself is
