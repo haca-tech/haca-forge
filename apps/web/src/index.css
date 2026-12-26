@@ -1451,3 +1451,52 @@ body,
 .fixed.inset-0 {
   margin: 0 !important;
 }
+
+/* ── Mobile navigation drawer ──────────────────────────────────────────────────────────────────
+   Layout keeps the drawer mounted for its slide-out (MOBILE_DRAWER_EXIT_MS = 220ms), toggling
+   data-state. Transform and opacity only, so it runs on the compositor; an iOS-like ease-out in,
+   a quicker ease-in out. */
+@keyframes mobile-drawer-in {
+  from { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(0, 0, 0); }
+}
+@keyframes mobile-drawer-out {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(-100%, 0, 0); }
+}
+@keyframes mobile-scrim-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes mobile-scrim-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+.mobile-drawer-panel {
+  animation: mobile-drawer-in 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+.mobile-drawer-scrim {
+  animation: mobile-scrim-in 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+.mobile-drawer[data-state='closed'] {
+  pointer-events: none;
+}
+.mobile-drawer[data-state='closed'] .mobile-drawer-panel {
+  animation: mobile-drawer-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+.mobile-drawer[data-state='closed'] .mobile-drawer-scrim {
+  animation: mobile-scrim-out 220ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-drawer-panel,
+  .mobile-drawer-scrim,
+  .mobile-drawer[data-state='closed'] .mobile-drawer-panel,
+  .mobile-drawer[data-state='closed'] .mobile-drawer-scrim {
+    animation: none;
+  }
+  .mobile-drawer[data-state='closed'] {
+    visibility: hidden;
+  }
+}
