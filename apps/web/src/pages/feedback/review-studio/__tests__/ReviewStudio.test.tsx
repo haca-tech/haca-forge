@@ -2,12 +2,13 @@ import '@testing-library/jest-dom';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { DecisionBar } from '../DecisionBar';
+import { RATING_TAGS } from '@mmp/shared';
+import { ReviewPanel } from '../ReviewPanel';
 import { DocumentViewer } from '../DocumentViewer';
 import { VideoPlayerViewer } from '../VideoPlayerViewer';
 import { ImageViewer } from '../ImageViewer';
-import { LinkOpenerViewer } from '../LinkOpenerViewer';
-import { ReviewStudioSidebar } from '../ReviewStudioSidebar';
+import { LinkCard } from '../ReviewSections';
+import { ReviewComments } from '../ReviewComments';
 import { ReviewStudioPage } from '../ReviewStudioPage';
 
 const mockApiFetch = vi.fn();
@@ -22,13 +23,14 @@ vi.mock('../../../../context/AuthContext', () => ({
 }));
 
 describe('Review Studio Components & Decision Rules', () => {
-  describe('DecisionBar Rules & Shortcuts', () => {
+  describe('ReviewPanel Rules & Shortcuts', () => {
     it('disables Approve when no star rating (0) is selected and requires 1 to 5', () => {
       const onApprove = vi.fn();
       const onRequestRevision = vi.fn();
 
       render(
-        <DecisionBar
+        <ReviewPanel
+          layout="desktop"
           hasComments={false}
           commentCount={0}
           isSubmitting={false}
@@ -57,12 +59,36 @@ describe('Review Studio Components & Decision Rules', () => {
       );
     });
 
+    it('offers only the tags the API accepts and sends the chosen one on approve', () => {
+      const onApprove = vi.fn();
+      render(
+        <ReviewPanel
+          layout="desktop"
+          hasComments={false}
+          commentCount={0}
+          isSubmitting={false}
+          onApprove={onApprove}
+          onRequestRevision={vi.fn()}
+        />
+      );
+      const shown = screen
+        .getAllByRole('button')
+        .filter((b) => b.hasAttribute('aria-pressed') && !/star/i.test(b.getAttribute('aria-label') || ''))
+        .map((b) => b.textContent?.trim());
+      expect(shown).toEqual([...RATING_TAGS]);
+      fireEvent.click(screen.getByLabelText(/5 stars/i));
+      fireEvent.click(screen.getByRole('button', { name: 'Great hook' }));
+      fireEvent.click(screen.getByRole('button', { name: /^approve$/i }));
+      expect(onApprove).toHaveBeenCalledWith(expect.objectContaining({ rating: 5, tags: ['Great hook'] }));
+    });
+
     it('disables Request Revision when there are no comments and no revision note', () => {
       const onApprove = vi.fn();
       const onRequestRevision = vi.fn();
 
       render(
-        <DecisionBar
+        <ReviewPanel
+          layout="desktop"
           hasComments={false}
           commentCount={0}
           isSubmitting={false}
@@ -99,7 +125,8 @@ describe('Review Studio Components & Decision Rules', () => {
       const onRequestRevision = vi.fn();
 
       render(
-        <DecisionBar
+        <ReviewPanel
+          layout="desktop"
           hasComments={true}
           commentCount={2}
           isSubmitting={false}
@@ -132,7 +159,8 @@ describe('Review Studio Components & Decision Rules', () => {
       const onNextItem = vi.fn();
 
       render(
-        <DecisionBar
+        <ReviewPanel
+          layout="desktop"
           hasComments={true}
           commentCount={1}
           isSubmitting={false}
@@ -295,84 +323,46 @@ describe('Review Studio Components & Decision Rules', () => {
     });
   });
 
-  describe('LinkOpenerViewer', () => {
-    it('renders destination URL, title, and open in new tab action', () => {
-      render(
-        <LinkOpenerViewer
-          url="https://figma.com/design/test-id"
-          title="Figma Prototype Design"
-          notes="Interactive prototype for review"
-        />
-      );
+  describe('LinkCard', () => {
+    it('shows the title, the domain and the URL, opens in a new tab and copies the link', async () => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.assign(navigator, { clipboard: { writeText } });
+      render(<LinkCard url="https://figma.com/design/test-id" label="Figma Prototype Design" />);
 
-      expect(screen.getByText(/figma prototype design/i)).toBeInTheDocument();
-      expect(screen.getByText(/https:\/\/figma\.com\/design\/test-id/i)).toBeInTheDocument();
-      expect(screen.getByText(/interactive prototype for review/i)).toBeInTheDocument();
-
-      const openLink = screen.getByRole('link', { name: /open in new tab/i });
+      expect(screen.getByText(/figma prototype design · figma\.com/i)).toBeInTheDocument();
+      expect(screen.getByText('https://figma.com/design/test-id')).toBeInTheDocument();
+      const openLink = screen.getByRole('link', { name: /^open$/i });
       expect(openLink).toHaveAttribute('href', 'https://figma.com/design/test-id');
       expect(openLink).toHaveAttribute('target', '_blank');
+      expect(openLink.getAttribute('rel')).toMatch(/noopener/);
+      fireEvent.click(screen.getByRole('button', { name: /copy link/i }));
+      await waitFor(() => expect(writeText).toHaveBeenCalledWith('https://figma.com/design/test-id'));
+      expect(await screen.findByRole('button', { name: /copied/i })).toBeInTheDocument();
     });
   });
 
-  describe('ReviewStudioSidebar', () => {
-    it('switches between Comments, Brief, Earlier Outputs, and Versions tabs', () => {
+  describe('ReviewComments', () => {
+    it('empty: "No comments yet." and no All / Unresolved / Resolved filter', () => {
+      render(<ReviewComments comments={[]} onSelectComment={vi.fn()} onAddGeneralComment={vi.fn()} />);
+      expect(screen.getByText('No comments yet.')).toBeInTheDocument();
+      expect(screen.queryByRole('group', { name: /show comments/i })).not.toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Add a comment')).toBeInTheDocument();
+    });
+
+    it('with comments: the thread, the filter, and resolving', () => {
+      const onResolve = vi.fn();
       const mockComments = [
-        {
-          id: 'c1',
-          author: { id: 'u1', name: 'Reviewer' },
-          content: 'Check the tone in hook',
-          createdAt: new Date().toISOString(),
-          anchor: { type: 'timecode', timecode: 5 },
-        },
-      ];
-
-      const mockEarlierOutputs = [
-        {
-          id: 'eo1',
-          stageName: 'Script',
-          workerName: 'Writer Alice',
-          textContent: 'Hook: Stop scrolling right now!',
-          updatedAt: new Date().toISOString(),
-        },
-      ];
-
-      render(
-        <ReviewStudioSidebar
-          brief="Make a 60s reel promoting product launch"
-          earlierOutputs={mockEarlierOutputs}
-          versions={[
-            { id: 'v1', versionNumber: 1, submittedAt: '2026-10-25' },
-            { id: 'v2', versionNumber: 2, submittedAt: '2026-10-26' },
-          ]}
-          activeVersionId="v2"
-          onSelectVersion={vi.fn()}
-          comments={mockComments}
-          activeCommentId="c1"
-          onSelectComment={vi.fn()}
-          onResolveComment={vi.fn()}
-          onAddGeneralComment={vi.fn()}
-          isDiffMode={false}
-          onToggleDiffMode={vi.fn()}
-        />
-      );
-
-      // Comments tab is active by default
+        { id: 'c1', author: { id: 'u1', name: 'Reviewer' }, content: 'Check the tone in hook', createdAt: new Date().toISOString(), anchor: { type: 'timecode', timecode: 5 } },
+        { id: 'c2', author: { id: 'u1', name: 'Reviewer' }, content: 'Logo is fine', createdAt: new Date().toISOString(), resolved: true },
+      ] as any;
+      render(<ReviewComments comments={mockComments} onSelectComment={vi.fn()} onResolveComment={onResolve} onAddGeneralComment={vi.fn()} />);
       expect(screen.getByText(/check the tone in hook/i)).toBeInTheDocument();
-
-      // Switch to Brief tab
-      fireEvent.click(screen.getByRole('tab', { name: /brief/i }));
-      expect(screen.getByText(/make a 60s reel promoting product launch/i)).toBeInTheDocument();
-
-      // Switch to Earlier Outputs tab
-      fireEvent.click(screen.getByRole('tab', { name: /outputs/i }));
-      expect(screen.getByText(/writer alice/i)).toBeInTheDocument();
-      expect(screen.getByText(/stop scrolling right now!/i)).toBeInTheDocument();
-
-      // Switch to Versions tab
-      fireEvent.click(screen.getByRole('tab', { name: /versions/i }));
-      expect(screen.getByText(/version 1/i)).toBeInTheDocument();
-      expect(screen.getByText(/version 2/i)).toBeInTheDocument();
+      expect(screen.getByText('0:05')).toBeInTheDocument();
+      expect(screen.getByRole('group', { name: /show comments/i })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /unresolved \(1\)/i }));
+      expect(screen.queryByText(/logo is fine/i)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: /mark as resolved/i }));
+      expect(onResolve).toHaveBeenCalledWith('c1', true);
     });
   });
 

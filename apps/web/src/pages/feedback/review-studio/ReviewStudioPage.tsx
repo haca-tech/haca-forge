@@ -3,34 +3,21 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../../lib/api';
 import { useAuth } from '../../../context/AuthContext';
 import { useSocket } from '../../../hooks/useSocket';
-import {
-  ChevronLeft,
-  ChevronRight,
-  Clock,
-  ArrowLeft,
-  FileText,
-  Video,
-  Image as ImageIcon,
-  ExternalLink,
-  CheckCircle,
-  Share2,
-} from 'lucide-react';
-import { ROLE_LABELS, type UserRole } from '@mmp/shared';
+import { ChevronLeft, ChevronRight, ArrowLeft, CheckCircle, Share2 } from 'lucide-react';
 
 import { DocumentViewer, DocumentCommentAnchor } from './DocumentViewer';
 import { VideoPlayerViewer } from './VideoPlayerViewer';
 import { ImageViewer, ImageCommentAnchor, ReviewComment } from './ImageViewer';
-import { LinkOpenerViewer } from './LinkOpenerViewer';
-import { InPersonWarning, NO_LINK_SUBMITTED_TEXT, isNoLinkVersion } from '../../../lib/stepLinks';
-import { ReviewStudioSidebar } from './ReviewStudioSidebar';
+import { NO_LINK_SUBMITTED_TEXT, isNoLinkVersion } from '../../../lib/stepLinks';
+import { ReviewComments } from './ReviewComments';
 import { OwnerReviewBar, OwnerReviewHeader, revisionRequestComments, useOwnerTimeline } from './OwnerReview';
-import { DecisionBar, RootCause } from './DecisionBar';
-import { DelayReasonNote } from '../../../components/DelayReasonNote';
-import { ShootDetailsNote } from '../../../components/ShootDetails';
+import { ReviewPanel, type RootCause } from './ReviewPanel';
+import { LinkCard, ProjectCard, ReviewCard, ReviewHeader, SubmissionCard, TimingLine, WorkflowCard } from './ReviewSections';
+import { daysBetween, idOf, queueLine, reviewerLine, timingLine, useIsDesktop, workflowSteps } from './reviewModel';
 import { ShootReviewView } from '../../work/workspaces/ShootReviewView';
 import { ShareToChatModal } from '../../chat/ShareToChatModal';
-import { DRIVE_LINK_HINT, isAppUploadPath } from '@mmp/shared';
-import { AssetLinks, assetKind, type AssetItem } from '../../../components/AssetLinks';
+import { isAppUploadPath } from '@mmp/shared';
+import { assetKind, type AssetItem } from '../../../components/AssetLinks';
 import { toast } from '../../../lib/uiFeedback';
 import { roleAccess, useAccess } from '../../../lib/access';
 
@@ -120,13 +107,15 @@ export const ReviewStudioPage: React.FC = () => {
 
   // Active submission details
   const [activeSubmission, setActiveSubmission] = useState<any | null>(null);
-  const [earlierOutputs, setEarlierOutputs] = useState<any[]>([]);
+  // Every step of the piece (GET /api/content-pieces/:id), for the Workflow card.
+  const [pieceSteps, setPieceSteps] = useState<any[]>([]);
   const [versionList, setVersionList] = useState<any[]>([]);
   const [comments, setComments] = useState<ReviewComment[]>([]);
   const [activeCommentId, setActiveCommentId] = useState<string | null>(null);
 
-  // Viewer modes
+  // The viewer is chosen from the submission (no switcher).
   const [viewerType, setViewerType] = useState<'document' | 'video' | 'image' | 'link'>('document');
+  const isDesktop = useIsDesktop();
   const [isDiffMode, setIsDiffMode] = useState<boolean>(false);
   const [diffBaseText, setDiffBaseText] = useState<string>('');
   const [isSubmittingDecision, setIsSubmittingDecision] = useState<boolean>(false);
@@ -301,25 +290,12 @@ export const ReviewStudioPage: React.FC = () => {
 
         // Fetch earlier outputs from the parent content piece
         const contentPieceId = sub.contentPieceId?._id || sub.contentPieceId?.id || sub.contentPieceId;
+        setPieceSteps([]);
         if (contentPieceId) {
           try {
             const piece = await apiFetch<any>(`/api/content-pieces/${contentPieceId}`);
-            if (piece?.workItems) {
-              // Each finished step's latest approved output (GET /api/content-pieces/:id).
-              const previousWorkItems = piece.workItems.filter(
-                (w: any) => String(w._id || w.id) !== String(workId) && w.approvedOutput
-              );
-              setEarlierOutputs(
-                previousWorkItems.map((w: any) => ({
-                  id: w._id || w.id,
-                  stageName: w.stageKey || w.title,
-                  workerName: w.ownerId?.name || 'Teammate',
-                  fileUrl: w.approvedOutput.items?.[0]?.url,
-                  textContent: w.approvedOutput.text || undefined,
-                  updatedAt: w.approvedAt,
-                }))
-              );
-            }
+            // Every step with its owner, status, dates and (finished) approved output.
+            setPieceSteps(Array.isArray(piece?.workItems) ? piece.workItems : []);
           } catch {
             // non-critical
           }
@@ -796,138 +772,165 @@ export const ReviewStudioPage: React.FC = () => {
     viewerType === 'image' ? 'designImages' :
     'document';
 
-  return (
-    <div className="flex flex-col h-screen w-full bg-ui-canvas text-ui-ink overflow-hidden font-sans select-none">
-      {/* Top Header & Queue Bar */}
-      <header className="min-h-[60px] bg-ui-card/90 backdrop-blur-md border-b border-ui-line px-3 sm:px-4 py-2 flex flex-wrap items-center justify-between gap-2 z-30 flex-shrink-0">
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => navigate(-1)}
-            className="ui-icon-btn"
-            title="Back"
-            aria-label="Back"
-          >
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-          </button>
+  // ── Page data (display only) ──────────────────────────────────────────────────────────────
+  const piece: any = activeSubmission && typeof activeSubmission.contentPieceId === 'object' ? activeSubmission.contentPieceId : null;
+  const workItem: any = activeSubmission && typeof activeSubmission.workItemId === 'object' ? activeSubmission.workItemId : null;
+  const steps = useMemo(() => workflowSteps(pieceSteps), [pieceSteps]);
+  const currentStepId = idOf(activeSubmission?.workItemId) || shootStageItemId;
+  const stepName = activeStageKey || workItem?.step || currentQueueItem?.workItemId?.step || currentQueueItem?.workItemId?.stageKey || 'Step';
+  const round = Number(activeSubmission?.versionNumber || activeSubmission?.version || 1);
+  const due = workItem?.deadline || workItem?.dueDate || null;
+  const currentIdx = steps.findIndex((st) => st.id === currentStepId);
+  const previousStep = currentIdx > 0 ? steps.slice(0, currentIdx).reverse().find((st) => !st.isSkipped) || null : null;
+  const queueDays = currentQueueItem && idOf(currentQueueItem) === idOf(activeSubmission)
+    ? Number(currentQueueItem.waitingDays) || 0
+    : activeSubmission?.submittedAt
+      ? Math.max(0, daysBetween(new Date().toISOString(), activeSubmission.submittedAt))
+      : 0;
+  const queueText = activeSubmission ? queueLine(queueDays) : null;
+  const submitter: any = (activeSubmission?.submittedById && typeof activeSubmission.submittedById === 'object' ? activeSubmission.submittedById : null)
+    || (activeSubmission?.submittedBy && typeof activeSubmission.submittedBy === 'object' ? activeSubmission.submittedBy : null)
+    || workItem?.ownerId
+    || null;
+  const ownerName = workItem?.ownerId?.name || submitter?.name || '';
+  const links = activeSubmission ? externalLinks(activeSubmission) : [];
+  const timing = activeSubmission ? timingLine({ stepName, due, submittedAt: activeSubmission.submittedAt, previous: previousStep }) : '';
+  const decides = Boolean(activeSubmission && !isShootStage && canDecide);
+  const readOnlyView = Boolean(activeSubmission && !canDecide && !ownerMode);
+  const focusComment = useCallback(() => document.getElementById('review-comment-input')?.focus(), []);
 
-          <div className="flex items-center gap-2">
-            <h1 className="font-bold text-sm text-ui-ink">Review Studio</h1>
-            {user?.role && (
-              <span className="text-xs px-2 py-0.5 rounded-full bg-white/70 text-ui-text border border-ui-line font-medium">
-                {ROLE_LABELS[user.role as UserRole] ?? user.role}
-              </span>
-            )}
-          </div>
+  const commentsNode = activeSubmission ? (
+    <ReviewComments
+      comments={comments}
+      activeCommentId={activeCommentId}
+      onSelectComment={setActiveCommentId}
+      onResolveComment={canComment ? handleResolveComment : undefined}
+      onAddGeneralComment={handleAddGeneralComment}
+      onReplyComment={canReply ? handleReplyComment : undefined}
+      ownerId={ownerId}
+      viewerIsOwner={ownerMode}
+      revisionRequestIds={ownerMode ? revisionRequestIds : undefined}
+      canComment={canComment}
+    />
+  ) : null;
 
-          {/* Queue Navigation */}
-          {queue.length > 0 && (
-            <div className="flex items-center gap-1 sm:ml-2 px-1 rounded-ui-card bg-white/70 border border-ui-line">
-              <button
-                type="button"
-                onClick={handlePrevItem}
-                className="ui-icon-btn border-transparent bg-transparent"
-                title="Previous submission (shortcut: [)"
-                aria-label="Previous submission"
-              >
-                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <span className="text-xs font-mono text-ui-text px-1">
-                {queueIndex + 1} of {queue.length}
-              </span>
-              <button
-                type="button"
-                onClick={handleNextItem}
-                className="ui-icon-btn border-transparent bg-transparent"
-                title="Next submission (shortcut: ])"
-                aria-label="Next submission"
-              >
-                <ChevronRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-          )}
+  // The work itself: the link card(s), or the existing viewer for media and documents.
+  const viewer = activeSubmission ? (
+    <div className="space-y-3">
+      {noLinkVersion && (
+        <p className="rounded-ui-card border border-ui-line bg-white px-4 py-3 text-sm font-semibold text-ui-ink" data-testid="no-link-version">
+          {NO_LINK_SUBMITTED_TEXT}
+        </p>
+      )}
+      {links.map((l) => (
+        <LinkCard key={l.url} url={l.url} label={workItem?.title || stepName} />
+      ))}
+      {viewerType === 'document' && !noLinkVersion && hasDocumentText(activeSubmission) && (
+        <div className="h-[60vh] lg:h-[520px]">
+          <DocumentViewer
+            title={workItem?.title || 'Deliverable Document'}
+            content={activeSubmission.textContent || activeSubmission.document?.htmlSnapshot || ''}
+            versionNumber={round}
+            comments={threadRoots}
+            activeCommentId={activeCommentId}
+            onSelectComment={setActiveCommentId}
+            onAddTextComment={canComment ? handleAddTextComment : undefined}
+            isDiffMode={isDiffMode}
+            diffBaseContent={diffBaseText}
+          />
         </div>
+      )}
+      {viewerType === 'video' && (
+        <div className="h-[60vh] lg:h-[520px]">
+          <VideoPlayerViewer
+            src={uploadUrls(activeSubmission)[0] || ''}
+            title={workItem?.title || 'Video Deliverable'}
+            comments={threadRoots}
+            activeCommentId={activeCommentId}
+            onSelectComment={setActiveCommentId}
+            onAddVideoComment={canComment ? handleAddVideoComment : undefined}
+          />
+        </div>
+      )}
+      {viewerType === 'image' && (
+        <div className="h-[60vh] lg:h-[520px]">
+          <ImageViewer
+            images={imageGallery}
+            comments={threadRoots}
+            activeCommentId={activeCommentId}
+            onSelectComment={setActiveCommentId}
+            onAddPointComment={canComment ? handleAddPointComment : undefined}
+          />
+        </div>
+      )}
+    </div>
+  ) : null;
 
-        {/* Current Deliverable Meta */}
-        {currentQueueItem && (
-          <div className="hidden md:flex items-center gap-4 text-xs">
-            <div className="flex items-center gap-1.5 text-ui-muted">
-              <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Waiting {currentQueueItem.waitingDays} day{currentQueueItem.waitingDays !== 1 ? 's' : ''}</span>
-            </div>
-            <div className="text-ui-muted font-medium">
-              Step:{' '}
-              <span className="text-ui-ink font-semibold">
-                {currentQueueItem.workItemId?.step || currentQueueItem.workItemId?.stageKey || 'Deliverable'}
-              </span>
-            </div>
-            <div className="text-ui-muted">
-              Owner:{' '}
-              <span className="font-semibold text-ui-ink">
-                {currentQueueItem.workItemId?.ownerId?.name || 'Creator'}
-              </span>
-            </div>
-          </div>
-        )}
-
-        {/* Viewer Switcher Tabs - only shown for general single-asset deliverables */}
-        {!isShootStage && (
-          <div className="ui-tabs" role="group" aria-label="Viewer">
-            <button
-              type="button"
-              aria-pressed={viewerType === 'document'}
-              aria-label="Document Viewer"
-              onClick={() => setViewerType('document')}
-              className={`ui-tab w-11 px-0 justify-center ${viewerType === 'document' ? 'is-active' : ''}`}
-              title="Document Viewer"
-            >
-              <FileText className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewerType === 'video'}
-              aria-label="Video Player"
-              onClick={() => setViewerType('video')}
-              className={`ui-tab w-11 px-0 justify-center ${viewerType === 'video' ? 'is-active' : ''}`}
-              title="Video Player"
-            >
-              <Video className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewerType === 'image'}
-              aria-label="Image / Carousel Viewer"
-              onClick={() => setViewerType('image')}
-              className={`ui-tab w-11 px-0 justify-center ${viewerType === 'image' ? 'is-active' : ''}`}
-              title="Image / Carousel Viewer"
-            >
-              <ImageIcon className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              aria-pressed={viewerType === 'link'}
-              aria-label="External Link Opener"
-              onClick={() => setViewerType('link')}
-              className={`ui-tab w-11 px-0 justify-center ${viewerType === 'link' ? 'is-active' : ''}`}
-              title="External Link Opener"
-            >
-              <ExternalLink className="w-4 h-4" />
-            </button>
-          </div>
-        )}
-
-        {canShare && (
-          <button
-            type="button"
-            onClick={() => setShowShareModal(true)}
-            data-testid="review-share-to-chat-btn"
-            className="ui-btn ui-btn-secondary h-11 gap-1.5"
-            title="Share approved output to chat"
-          >
-            <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Share to chat</span>
+  const submissionCard = activeSubmission ? (
+    <SubmissionCard
+      round={round}
+      versions={versionList}
+      activeVersionId={activeSubmission._id || activeSubmission.id}
+      onSelectVersion={loadSubmissionDetails}
+      submitterName={submitter?.name || 'Unknown'}
+      submitterRole={submitter?.jobRole || null}
+      submitterAvatar={submitter?.avatarUrl || null}
+      submitterId={idOf(submitter)}
+      submittedAt={activeSubmission.submittedAt}
+      due={due}
+      stageKey={activeStageKey}
+      okShotCodes={activeSubmission.okShotCodes}
+      shootDoneAt={activeSubmission.shootDoneAt}
+      notes={activeSubmission.notes}
+      showInfoLine={canDecide}
+      compare={
+        viewerType === 'document' && versionList.length > 1 && hasDocumentText(activeSubmission) ? (
+          <button type="button" aria-pressed={isDiffMode} onClick={() => setIsDiffMode(!isDiffMode)} className={`ui-btn h-11 ${isDiffMode ? 'ui-btn-primary' : 'ui-btn-secondary'}`}>
+            Compare with previous round
           </button>
+        ) : undefined
+      }
+    >
+      {viewer}
+    </SubmissionCard>
+  ) : null;
+
+  const projectCard = (collapsible: boolean) => (
+    <ProjectCard
+      planName={activeSubmission?.planName}
+      plannedByName={activeSubmission?.plannedByName}
+      postingDate={piece?.postingDate}
+      programOrEvent={piece?.programOrEvent}
+      brief={typeof piece?.brief === 'string' ? piece.brief : null}
+      collapsible={collapsible}
+    />
+  );
+  const workflowCard = (collapsible: boolean) => (
+    <WorkflowCard steps={steps} currentId={currentStepId} postingDate={piece?.postingDate} layout={isDesktop ? 'row' : 'list'} collapsible={collapsible} />
+  );
+
+  return (
+    <div className="flex flex-col h-screen w-full bg-ui-canvas text-ui-ink overflow-hidden font-sans">
+      {/* Top bar: Back · Review queue · Prev / n of N / Next · time in the queue */}
+      <header className="min-h-[56px] bg-ui-card/90 backdrop-blur-md border-b border-ui-line px-2 sm:px-4 py-1.5 flex items-center gap-2 z-30 flex-shrink-0">
+        <button type="button" onClick={() => navigate(-1)} className="ui-icon-btn" aria-label="Back">
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+        </button>
+        <span className="text-sm font-semibold text-ui-ink">{isDesktop ? 'Review queue' : 'Review'}</span>
+        {queue.length > 0 && (
+          <div className="flex items-center gap-0.5 ml-auto lg:ml-3">
+            <button type="button" onClick={handlePrevItem} className="ui-icon-btn border-transparent bg-transparent" aria-label="Previous submission">
+              <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            </button>
+            <span className="text-sm text-ui-text px-1 tabular-nums" data-testid="queue-position">
+              {queueIndex + 1} of {queue.length}
+            </span>
+            <button type="button" onClick={handleNextItem} className="ui-icon-btn border-transparent bg-transparent" aria-label="Next submission">
+              <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
         )}
+        {queueText && isDesktop && <span className="ml-auto text-sm text-ui-muted" data-testid="queue-days">{queueText}</span>}
       </header>
 
       {ownerMode && activeSubmission && (
@@ -940,7 +943,7 @@ export const ReviewStudioPage: React.FC = () => {
       )}
 
       {staleNotice && (
-        <div role="alert" className="status-tint status-waiting px-4 py-2.5 flex items-center justify-between gap-3 text-[13px] flex-shrink-0">
+        <div role="alert" className="status-tint status-waiting px-4 py-2.5 flex items-center justify-between gap-3 text-sm flex-shrink-0">
           <span>{staleNotice}</span>
           <button type="button" onClick={() => setStaleNotice(null)} className="font-semibold underline underline-offset-2 shrink-0 min-h-[44px] px-2">
             Dismiss
@@ -948,14 +951,13 @@ export const ReviewStudioPage: React.FC = () => {
         </div>
       )}
 
-      {/* Main Review Workspace Content */}
-      <div className="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+      <div className="flex-1 overflow-y-auto overflow-x-hidden">
         {loading ? (
-          <div className="flex-1 flex items-center justify-center">
+          <div className="h-full flex items-center justify-center">
             <DataLoader label="Loading" />
           </div>
         ) : !activeSubmission ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+          <div className="h-full flex flex-col items-center justify-center p-8 text-center">
             <div className="w-16 h-16 rounded-full status-tint status-approved flex items-center justify-center mb-4">
               <CheckCircle className="w-8 h-8" aria-hidden="true" />
             </div>
@@ -963,156 +965,121 @@ export const ReviewStudioPage: React.FC = () => {
             <p className="text-sm text-ui-muted max-w-sm mb-6">
               {errorMsg || 'There are no submissions waiting for review in the approval queue.'}
             </p>
-            <button
-              type="button"
-              onClick={() => navigate('/feedback')}
-              className="ui-btn ui-btn-primary h-11"
-            >
+            <button type="button" onClick={() => navigate('/feedback')} className="ui-btn ui-btn-primary h-11">
               Back to Feedback Dashboard
             </button>
           </div>
-        ) : isShootStage ? (
-          <div className="flex-1 h-full overflow-hidden">
-            <ShootReviewView
-              key={`${shootStageItemId}-${decisionResetKey}`}
-              stageItemId={shootStageItemId}
-              workItemTitle={
-                activeSubmission.workItemId?.title ||
-                currentQueueItem?.workItemId?.title ||
-                'Shoot Footage Review'
-              }
-              hideHeader={true}
-              onStaleDecision={handleStaleDecision}
-              readOnly={!canDecide}
-              canSeeThreads={canSeePins}
-              onFinishReview={async () => {
-                const subId = activeSubmission._id || activeSubmission.id;
-                const remaining = queue.filter((item) => (item.id || (item as any)._id) !== subId);
-                setQueue(remaining);
-
-                if (remaining.length > 0) {
-                  const nextIndex = queueIndex >= remaining.length ? 0 : queueIndex;
-                  setQueueIndex(nextIndex);
-                  const nextSubId = remaining[nextIndex].id || (remaining[nextIndex] as any)._id;
-                  await loadSubmissionDetails(nextSubId);
-                } else {
-                  setActiveSubmission(null);
-                }
-              }}
-              onClose={() => navigate('/feedback')}
-            />
-          </div>
         ) : (
-          <>
-            {/* Left Viewer (~70% desktop width) */}
-            <main className="flex-1 h-full overflow-hidden p-3 md:p-4 flex flex-col gap-3">
-              {noLinkVersion && (
-                <section className="p-6 rounded-xl bg-white/70 border border-ui-line space-y-2 text-center" data-testid="no-link-version">
-                  <h3 className="text-sm font-bold text-ui-ink">{NO_LINK_SUBMITTED_TEXT}</h3>
-                  {activeSubmission.notes && <p className="text-sm text-ui-text whitespace-pre-wrap">Note: {activeSubmission.notes}</p>}
-                </section>
-              )}
-              {viewerType !== 'link' && externalLinks(activeSubmission).length > 0 && (
-                <section className="p-3 rounded-xl bg-white/70 border border-ui-line space-y-2" data-testid="review-links-panel">
-                  <h3 className="text-xs font-bold text-ui-ink">Links in this version</h3>
-                  <AssetLinks items={externalLinks(activeSubmission)} testId="review-links" />
-                  <p className="text-[11px] text-ui-muted">{DRIVE_LINK_HINT} Comments on links go in the general comments.</p>
-                </section>
-              )}
-              {viewerType === 'document' && !noLinkVersion && (
-                <DocumentViewer
-                  title={activeSubmission.workItemId?.title || 'Deliverable Document'}
-                  content={activeSubmission.textContent || activeSubmission.document?.htmlSnapshot || activeSubmission.notes || ''}
-                  versionNumber={activeSubmission.versionNumber || activeSubmission.version || 1}
-                  comments={threadRoots}
-                  activeCommentId={activeCommentId}
-                  onSelectComment={setActiveCommentId}
-                  onAddTextComment={canComment ? handleAddTextComment : undefined}
-                  isDiffMode={isDiffMode}
-                  diffBaseContent={diffBaseText}
-                />
-              )}
+          <div className={`max-w-[1440px] mx-auto px-3 sm:px-4 lg:px-6 pt-4 ${decides && !isDesktop ? 'pb-36' : 'pb-8'} space-y-4`}>
+            <ReviewHeader
+              title={piece?.topic || workItem?.title || currentQueueItem?.workItemId?.title || 'Review'}
+              contentType={piece?.contentType}
+              calendar={piece?.calendar || stepCalendar}
+              stepName={stepName}
+              round={round}
+              queueText={isDesktop ? null : queueText}
+              actions={
+                canShare ? (
+                  <button type="button" onClick={() => setShowShareModal(true)} data-testid="review-share-to-chat-btn" className="ui-btn ui-btn-secondary h-11 gap-1.5">
+                    <Share2 className="w-4 h-4" aria-hidden="true" />
+                    Share to chat
+                  </button>
+                ) : undefined
+              }
+              note={
+                readOnlyView ? (
+                  <span className="text-sm text-ui-muted lg:ml-2" data-testid="reviewer-line">
+                    {reviewerLine(piece?.calendar || stepCalendar)}
+                  </span>
+                ) : null
+              }
+            />
 
-              {viewerType === 'video' && (
-                <VideoPlayerViewer
-                  src={uploadUrls(activeSubmission)[0] || ''}
-                  title={activeSubmission.workItemId?.title || 'Video Deliverable'}
-                  comments={threadRoots}
-                  activeCommentId={activeCommentId}
-                  onSelectComment={setActiveCommentId}
-                  onAddVideoComment={canComment ? handleAddVideoComment : undefined}
-                />
-              )}
-
-              {viewerType === 'image' && (
-                <ImageViewer
-                  images={imageGallery}
-                  comments={threadRoots}
-                  activeCommentId={activeCommentId}
-                  onSelectComment={setActiveCommentId}
-                  onAddPointComment={canComment ? handleAddPointComment : undefined}
-                />
-              )}
-
-              {viewerType === 'link' && (
-                <LinkOpenerViewer
-                  url={externalLinks(activeSubmission)[0]?.url || ''}
-                  links={externalLinks(activeSubmission)}
-                  title={activeSubmission.workItemId?.title || 'External Deliverable'}
-                  notes={activeSubmission.notes}
-                />
-              )}
-            </main>
-
-            {/* Right Context Panel (~30% desktop width) */}
-            <aside className="w-full md:w-96 h-80 md:h-full flex-shrink-0">
-              <ReviewStudioSidebar
-                brief={activeSubmission.contentPieceId?.brief}
-                earlierOutputs={earlierOutputs}
-                versions={versionList}
-                activeVersionId={activeSubmission._id || activeSubmission.id}
-                onSelectVersion={loadSubmissionDetails}
-                comments={comments}
-                activeCommentId={activeCommentId}
-                onSelectComment={setActiveCommentId}
-                onResolveComment={canComment ? handleResolveComment : undefined}
-                onAddGeneralComment={handleAddGeneralComment}
-                onReplyComment={canReply ? handleReplyComment : undefined}
-                ownerId={ownerId}
-                viewerIsOwner={ownerMode}
-                revisionRequestIds={ownerMode ? revisionRequestIds : undefined}
-                canComment={canComment}
-                isDiffMode={isDiffMode}
-                onToggleDiffMode={() => setIsDiffMode(!isDiffMode)}
-              />
-            </aside>
-          </>
+            {isShootStage ? (
+              <>
+                {projectCard(!isDesktop)}
+                {workflowCard(!isDesktop)}
+                <div className="glass-card overflow-hidden h-[80vh] min-h-[560px]">
+                  <ShootReviewView
+                    key={`${shootStageItemId}-${decisionResetKey}`}
+                    stageItemId={shootStageItemId}
+                    workItemTitle={workItem?.title || currentQueueItem?.workItemId?.title || 'Shoot Footage Review'}
+                    hideHeader={true}
+                    onStaleDecision={handleStaleDecision}
+                    readOnly={!canDecide}
+                    canSeeThreads={canSeePins}
+                    onFinishReview={async () => {
+                      const subId = activeSubmission._id || activeSubmission.id;
+                      const remaining = queue.filter((item) => (item.id || (item as any)._id) !== subId);
+                      setQueue(remaining);
+                      if (remaining.length > 0) {
+                        const nextIndex = queueIndex >= remaining.length ? 0 : queueIndex;
+                        setQueueIndex(nextIndex);
+                        const nextSubId = remaining[nextIndex].id || (remaining[nextIndex] as any)._id;
+                        await loadSubmissionDetails(nextSubId);
+                      } else {
+                        setActiveSubmission(null);
+                      }
+                    }}
+                    onClose={() => navigate('/feedback')}
+                  />
+                </div>
+                <TimingLine text={timing} />
+              </>
+            ) : isDesktop ? (
+              <div className={decides ? 'grid grid-cols-[minmax(0,1fr)_400px] gap-5 items-start' : 'space-y-4'}>
+                <div className="space-y-4 min-w-0">
+                  {projectCard(false)}
+                  {workflowCard(false)}
+                  {submissionCard}
+                  <TimingLine text={timing} />
+                  {!decides && <ReviewCard title="Comments" testId="review-comments-card">{commentsNode}</ReviewCard>}
+                </div>
+                {decides && (
+                  <div className="sticky top-4">
+                    <ReviewPanel
+                      key={`${activeSubmission._id || activeSubmission.id}-${decisionResetKey}`}
+                      layout="desktop"
+                      ownerName={ownerName}
+                      hasComments={comments.length > 0}
+                      commentCount={comments.length}
+                      isSubmitting={isSubmittingDecision}
+                      onApprove={handleApprove}
+                      onRequestRevision={handleRequestRevision}
+                      onOpenCommentComposer={focusComment}
+                      onPrevItem={handlePrevItem}
+                      onNextItem={handleNextItem}
+                      comments={commentsNode}
+                    />
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {submissionCard}
+                {projectCard(true)}
+                {workflowCard(true)}
+                <ReviewCard title="Comments" testId="review-comments-card">{commentsNode}</ReviewCard>
+                <TimingLine text={timing} />
+              </div>
+            )}
+          </div>
         )}
       </div>
 
       {ownerMode && activeSubmission && <OwnerReviewBar timeline={ownerTimeline.data} onChanged={reloadOwnerView} revisionComments={revisionComments} onShowComment={showComment} />}
 
-      {/* A Shoot version: its OK shot codes and shoot done time, read-only. */}
-      {activeSubmission && <ShootDetailsNote okShotCodes={activeSubmission.okShotCodes} shootDoneAt={activeSubmission.shootDoneAt} className="mx-3 md:mx-4 mb-2" />}
-
-      {/* A late version: its delay reason, read-only, above the decision bar. */}
-      {activeSubmission?.delayReason && <DelayReasonNote reason={activeSubmission.delayReason} className="mx-3 md:mx-4 mb-2" />}
-
-      {/* Persistent Docked Decision Bar (only for non-shoot stages since ShootReviewView has its own dedicated review controls) */}
-      {activeSubmission && !isShootStage && canDecide && (
-        <InPersonWarning stageKey={activeStageKey} className="mx-3 md:mx-4 mb-2" />
-      )}
-      {activeSubmission && !isShootStage && canDecide && (
-        <DecisionBar
+      {decides && !isDesktop && activeSubmission && (
+        <ReviewPanel
           key={`${activeSubmission._id || activeSubmission.id}-${decisionResetKey}`}
+          layout="phone"
+          ownerName={ownerName}
           hasComments={comments.length > 0}
           commentCount={comments.length}
           isSubmitting={isSubmittingDecision}
           onApprove={handleApprove}
           onRequestRevision={handleRequestRevision}
-          onOpenCommentComposer={() => {
-            // Can focus sidebar or trigger general comment
-          }}
+          onOpenCommentComposer={focusComment}
           onPrevItem={handlePrevItem}
           onNextItem={handleNextItem}
         />
@@ -1128,13 +1095,9 @@ export const ReviewStudioPage: React.FC = () => {
             activeSubmission.contentPieceId ||
             ''
           }
-          contentPieceTitle={
-            activeSubmission.contentPieceId?.title ||
-            activeSubmission.workItemId?.title ||
-            'Deliverable'
-          }
-          stageKey={activeSubmission.workItemId?.stageKey || activeSubmission.workItemId?.step || 'Review'}
-          title={activeSubmission.workItemId?.title || 'Deliverable'}
+          contentPieceTitle={activeSubmission.contentPieceId?.title || piece?.topic || workItem?.title || 'Deliverable'}
+          stageKey={workItem?.stageKey || workItem?.step || 'Review'}
+          title={workItem?.title || 'Deliverable'}
           thumbnailUrl={activeSubmission.thumbnailUrl || activeSubmission.fileUrl}
           onClose={() => setShowShareModal(false)}
         />
