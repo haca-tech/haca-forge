@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Area, CartesianGrid, Cell, ComposedChart, Line, Pie, PieChart, XAxis, YAxis } from 'recharts';
-import { formatShortDate, type ReportTimelineStep, type RootCause, type StuckAt } from '@mmp/shared';
+import { BRAND, formatShortDate, type ReportTimelineStep, type RootCause, type StuckAt } from '@mmp/shared';
 import { apiFetch } from '../../lib/api';
 import { statusClass } from '../../lib/statusTone';
 import { useAuth } from '../../context/AuthContext';
@@ -170,8 +170,10 @@ export const ReportPrintView: React.FC<{ personId?: string }> = ({ personId }) =
           </dl>
         </div>
         <img
-          src="/haca-logo.png"
-          alt="HACA"
+          src={BRAND.lockup}
+          alt={BRAND.logoAlt}
+          width={Math.round(40 * BRAND.lockupAspect)}
+          height={40}
           className="h-10 w-auto shrink-0"
           onLoad={() => setLogoDone(true)}
           onError={() => setLogoDone(true)}

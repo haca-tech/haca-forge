@@ -38,6 +38,7 @@ import {
   EMAIL_SEND_FAILED_MESSAGE,
   maskEmail,
   maskPhone,
+  templateContext,
 } from '../src/lib/email/index.js';
 import { FOOTER_ACCOUNT_LINE } from '../src/lib/email/layout.js';
 import { BRAND } from '@mmp/shared';
@@ -406,6 +407,23 @@ describe('Branded templates', () => {
     expect(notification.html).toContain(`Open in ${BRAND.name}`);
     for (const name of TEMPLATE_NAMES.filter((n) => n !== 'notification')) {
       expect(renderEmail(name, TEMPLATES[name].sample).html).not.toContain('/settings?tab=notifications');
+    }
+  });
+
+  it('the logo is the lockup PNG from the web origin, 32px tall; EMAIL_LOGO_URL wins when set', () => {
+    const prev = { front: env.FRONTEND_URL, logo: env.EMAIL_LOGO_URL };
+    try {
+      env.FRONTEND_URL = 'https://app.example.com/';
+      env.EMAIL_LOGO_URL = '';
+      expect(templateContext().logoUrl).toBe(`https://app.example.com${BRAND.lockup}`);
+      const { html } = renderEmail('test', TEMPLATES.test.sample);
+      expect(html).toContain(`<img src="https://app.example.com${BRAND.lockup}" alt="${BRAND.logoAlt}" height="32"`);
+      expect(html).toContain('height:32px;width:auto');
+      env.EMAIL_LOGO_URL = 'https://cdn.example.com/logo.png';
+      expect(templateContext().logoUrl).toBe('https://cdn.example.com/logo.png');
+    } finally {
+      env.FRONTEND_URL = prev.front;
+      env.EMAIL_LOGO_URL = prev.logo;
     }
   });
 

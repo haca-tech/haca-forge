@@ -114,7 +114,7 @@ export const SetPasswordPage: React.FC = () => {
     <div className="min-h-screen flex flex-col justify-center items-center px-4 py-12 relative overflow-hidden bg-ui-canvas">
       <div className="w-full max-w-[440px] z-10">
         <div className="text-center mb-8 flex flex-col items-center">
-          <BrandLogo size="md" variant="compact" className="mb-4" />
+          <BrandLogo size="md" variant="full" className="mb-4" />
           <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">
             Set Account Password
           </h1>

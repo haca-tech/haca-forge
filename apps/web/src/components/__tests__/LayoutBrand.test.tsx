@@ -23,16 +23,21 @@ const renderAt = (path: string) =>
   );
 
 describe('Layout brand', () => {
-  it('the header shows BrandLogo (compact from 640px, the mark below) and no old product name', () => {
+  it('the header shows BrandLogo (the lockup from 640px, the mark below) and no old product name', () => {
     renderAt('/dashboard');
     const brand = screen.getByTestId('header-brand');
     expect(brand).toHaveAttribute('href', '/');
     expect(brand).toHaveAttribute('title', BRAND.fullName);
-    const compact = within(brand).getByTestId('brand-logo-compact');
-    expect(compact).toHaveAttribute('src', BRAND.logoCompact);
-    expect(compact).toHaveAttribute('alt', BRAND.logoAlt);
-    expect(compact).toHaveClass('hidden', 'sm:block');
-    expect(within(brand).getByTestId('brand-logo-mark')).toHaveClass('sm:hidden');
+    const full = within(brand).getByTestId('brand-logo-full');
+    expect(full).toHaveAttribute('src', BRAND.lockup);
+    expect(full).toHaveAttribute('alt', BRAND.logoAlt);
+    expect(full).toHaveClass('hidden', 'sm:block');
+    // Width and height reserved, so nothing shifts when the file loads.
+    expect(full).toHaveAttribute('width', String(Math.round(24 * BRAND.lockupAspect)));
+    expect(full).toHaveAttribute('height', '24');
+    const mark = within(brand).getByTestId('brand-logo-mark');
+    expect(mark).toHaveClass('sm:hidden');
+    expect(mark.querySelector('img')).toHaveAttribute('src', BRAND.mark);
     // 44px touch target kept.
     expect(brand).toHaveClass('min-h-[44px]', 'min-w-[44px]');
     const header = document.querySelector('header')!;

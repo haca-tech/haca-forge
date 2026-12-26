@@ -34,10 +34,10 @@ export function setRetryDelay(ms) {
   retryDelayMs = ms;
 }
 
-/** EMAIL_LOGO_URL when set, otherwise the web app's own logo (an absolute URL, so email apps can load it). */
+/** EMAIL_LOGO_URL when set, otherwise the web app's lockup PNG (an absolute URL, so email apps can load it). */
 export function templateContext() {
   const appUrl = String(env.FRONTEND_URL || '').replace(/\/+$/, '');
-  return { appUrl: env.FRONTEND_URL, logoUrl: env.EMAIL_LOGO_URL || (appUrl ? `${appUrl}${BRAND.logo}` : '') };
+  return { appUrl: env.FRONTEND_URL, logoUrl: env.EMAIL_LOGO_URL || (appUrl ? `${appUrl}${BRAND.lockup}` : '') };
 }
 
 export function renderEmail(name, data) {
