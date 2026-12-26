@@ -5577,3 +5577,35 @@ The brief said `CONTEXT.md` and `WORKSPACES.md` list BullMQ/Redis; they do not. 
 - **Gate:** typecheck 0 errors, web build clean (only the large-chunk warning that was already there). Baseline (develop `71673c8`): API 155 files / 2381 tests, web 107 / 977. Now: API 155 / 2382, web 108 / 991. No skips, no failures.
 - **VERIFY after deploy:** the tab icon at 16/32 in Chrome, Edge, Firefox and Safari; Chrome Install and Android Add to Home Screen show the tile H and the adaptive icon is not clipped; iOS Add to Home Screen uses the 180px icon; Lighthouse (PWA / best practices) shows no icon warnings; an email received in Gmail shows the lockup.
 - **Branch:** `brand-icons`, merged into `develop` (not pushed).
+
+## Phase D — Docs refresh (2026-12-26)
+
+- **Scope:** docs only, on branch `docs-refresh` from `develop` (`af15b29`). No code, config or data changed.
+- **Rewritten from the code:** `docs/CONTEXT.md`, `docs/ROLES_AND_FEATURES.md`, `docs/UI.md` (corrected in place) and `docs/WORKSPACES.md`. `README.md` was fixed too.
+- **New:** `docs/PROJECT_INSTRUCTIONS.md`, a short current version of the project instructions to paste into the Claude project settings.
+- **What changed in the docs, matching the code:**
+  - **Roles:** 8 roles. Each has its key, display title, menu (5 / 10 / 9 / 9 / 12 / 5 items), permissions from `SYSTEM_ROLES` (39 keys), read-only status and contact redaction.
+  - **Workload:** step counts with Available / Busy / Over and a default limit of 4. The percentage bands are removed from the docs.
+  - **Profile tabs:** Overview, Work, Report (not Performance), Ratings, Activity, and Changes Log for Admin, Creative Manager and Marketing Growth Manager.
+  - **Settings:** 3 tabs (Security, Notifications, Preferences).
+  - **Phone code (OTP):** built but switched off (`PHONE_VERIFICATION_REQUIRED = false`).
+  - **Caption and hashtags:** not built, and deferred. The proposed design is in the redesign summary §12.
+  - **Workspaces:** locked (`WORKSPACES_LOCKED = true`). Submitting with links and the open review flow are now described.
+  - **Deliverable types:** the current 15 (`CANONICAL_DELIVERABLE_TYPES`), with the older names listed as legacy.
+  - **Owner suggestion rule:** step counts, nobody excluded for load.
+  - **Stack:** no Redis or BullMQ, with `node-cron` in the API. `README.md` lost the Docker / Redis setup and the non-existent `npm run lint`, and gained `/api/health` and `/api/ready`.
+  - **Brand:** Tile H, the file list, and the installed app name "Team-Space".
+- **Planned redesign changes** are not described as built; the docs link to `/ui-redesign`.
+- **VERIFY:**
+  - Which decision items the Viewer's dashboard list holds.
+  - Contact-free profile exports.
+  - Whether Shoot uploads resume.
+  - The unlock date for the workspaces.
+- **Code notes found, not fixed (docs only):**
+  - The `SYSTEM_ROLES` comment says "7 fixed system roles" (there are 8).
+  - The chat DM error messages say "Executives" where they mean read-only roles. This joins redesign item 14 in phase F.
+- **Gate (docs only, so the code is unchanged):**
+  - Typecheck: 0 errors.
+  - Web build: clean, with only the existing large-chunk warning.
+  - Tests: API 155 files / 2382 tests and web 109 files / 998 tests, all passed, no skips.
+- **Branch:** `docs-refresh`, merged into `develop` with `--no-ff` (not pushed).

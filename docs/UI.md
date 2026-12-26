@@ -1,8 +1,9 @@
 # HACA Team-Space — UI & Design System Reference
 
 **Authority:** Single source of truth for visual design, shared controls, layout shell, role screens and workspaces.
-**Scope:** All 5 roles (`admin`, `creative_lead`, `sm_manager`, `creative_head`, `executive`).
-**Current as of:** 5 November 2026 (after retheme phases UI-1 to UI-4C).
+**Scope:** All 8 roles (`admin`, `creative_head` Marketing Head, `production_head`, `creative_lead` Creative Manager, `growth_lead` Marketing Growth Manager, `sm_manager`, `executive`, `viewer`). Who sees what: [ROLES_AND_FEATURES.md](ROLES_AND_FEATURES.md).
+**Current as of:** 26 December 2026 (docs refresh, Phase D). Describes the app as built today.
+**Redesign:** the proposed Flat SaaS redesign (new tokens, labelled sidebar, at most 8 menu items, tabs for Team, Work and Admin) is **not built**. It lives in [`/ui-redesign`](../ui-redesign/README.md); nothing in this file describes it.
 **Code is the reference:** tokens live in `apps/web/src/index.css` (`:root`) and `apps/web/tailwind.config.js`; status, role and band mapping lives in `apps/web/src/lib/statusTone.ts`. If this document and the code disagree, the code wins and this file should be corrected.
 
 ---
@@ -42,7 +43,7 @@ Shape and depth:
 | `--ui-shadow-card` | `0 10px 24px -18px rgba(45,58,82,0.3)` | `shadow-ui-card` |
 | `--ui-shadow-modal` | `0 32px 64px -24px rgba(45,58,82,0.38), inset 0 1px 0 rgba(255,255,255,0.8)` | `shadow-ui-modal` |
 
-Typography: body uses Plus Jakarta Sans (`font-sans`, loaded in `index.html`); the header and sidebar keep the system UI font (`.shell-scope`). Page titles `28–32px font-extrabold tracking-[-0.02em] text-ui-ink`; section titles `14–16px font-semibold/bold`; labels `13px font-medium text-ui-muted`, sentence case. No uppercase micro-labels and no `font-black`. Minimum text size 11px. Malayalam fonts: `.font-manjari`, `.font-gayathri`.
+Typography: body uses Plus Jakarta Sans (`font-sans`, loaded in `index.html`); the header and sidebar keep the system UI font (`.shell-scope`). Page titles `28–32px font-extrabold tracking-[-0.02em] text-ui-ink`; section titles `14–16px font-semibold/bold`; labels `13px font-medium text-ui-muted`, sentence case. No uppercase micro-labels and no `font-black`. Minimum text size: 11px on desktop (about 570 uses of `text-[9px]`–`text-[11px]` remain in the code); below 1024px they are raised to 12px (§7.3). Malayalam fonts: `.font-manjari`, `.font-gayathri`.
 
 ---
 
@@ -100,8 +101,8 @@ Status colours come from shared **web** classes in `index.css` and the helper in
 Render as `.status-chip` (pill), `.status-tint` (larger block) or `.status-dot`. All pass WCAG AA (5.7:1–19.7:1).
 
 ### 3.3 Roles, bands and calendars
-- **Roles:** `.role-badge` + `roleClass(role)` → `.role-admin`, `.role-creative-head`, `.role-sm-manager`, `.role-creative_head`, `.role-team-member` (desaturated, AA).
-- **Workload bands:** `bandClass(band)` / `bandForPct(pct)` → `.band-healthy` (<65%, blue), `.band-high` (65–85%, neutral ink), `.band-overloaded` (>85%, coral); use `.band-chip`, `.band-tint`, `.band-bar`. The band label is always shown. Workload % is real and unclamped.
+- **Roles:** `.role-badge` + `roleClass(role)` → `.role-<key with dashes>`, one class per role: `.role-admin`, `.role-creative-head`, `.role-production-head`, `.role-creative-lead`, `.role-growth-lead`, `.role-sm-manager`, `.role-executive`, `.role-viewer` (desaturated, AA; an unknown role falls back to `.role-executive`). The badge text is the display title from `ROLE_LABELS`, never the key.
+- **Workload bands (step counts, no percentages):** `bandClass(band)` maps the shared bands to the classes: **Available** → `.band-healthy` (blue), **Busy** → `.band-high` (neutral ink), **Over** → `.band-overloaded` (coral). Use `.band-chip`, `.band-tint`, `.band-bar`, or `<BandChip>` (`src/lib/workload.tsx`), which always prints the band name. Figures read "3 in progress · 2 due this week" (`countsText`); counts are real and never capped. Bands: Available = 2 or fewer due this week, Busy = up to the person's limit (default 4), Over = above it (`workloadBand` in `@mmp/shared`).
 - **Calendars:** `.cal-dot` + `.cal-sm` (ink), `.cal-sales` (blue), `.cal-ads` (coral), `.cal-academics_management` (muted), `.cal-other` (hollow ring). The calendar name is always shown beside the dot.
 
 ---
@@ -125,11 +126,14 @@ The shell is frozen at its pre-retheme look: retheme phases did not change it.
 - **No app footer.** (The Writing Studio has its own status bar inside the studio.)
 - Full-screen tools (Writing Studio, Review Studio, production workspaces) render without the app shell and provide their own back control.
 
-Navigation per role (sidebar and mobile menu):
-- `executive`: My Work, Creative Calendar, Notifications.
-- `sm_manager`: Dashboard, My Work, Creative Calendar, Work, Team Workload, Issues and Blockers, Reports, Team Directory.
-- `creative_lead`, `creative_head`: Dashboard, Creative Calendar, Work, Feedback and Revisions, Team Workload, Issues and Blockers, Reports and Automation, Team Directory.
-- `admin`: the same as above plus **Access Requests**.
+Navigation per role (sidebar and mobile menu, `Layout.tsx`):
+- `executive` (5): My Work, Creative Calendar, Published, Review Hub, Notifications.
+- `sm_manager` (10): Dashboard, My Work, Creative Calendar, Published, Work, Review Hub, Team Workload, Issues and Blockers, Reports, Team Directory.
+- `creative_lead`, `growth_lead`, `creative_head`, `production_head` (9): Dashboard, Creative Calendar, Published, Work, Review Hub, Team Workload, Issues and Blockers, Reports, Team Directory.
+- `admin` (12): the same 9 plus **Access Requests** (count badge), **Live Status** and **Access & Approvals**.
+- `viewer` (5): Dashboard, Creative Calendar, Published, Work, Reports.
+
+Review Hub shows with `feedback.view_all` or `review.read_all`; Team Workload, Issues and Blockers and Team Directory with `people.view`. Settings is the gear for every role; its page has 3 tabs (Security, Notifications, Preferences).
 
 There is no separate Admin Users screen and no "Users" navigation item. `/admin/users` redirects to `/team`.
 
@@ -167,11 +171,13 @@ The mark is **Tile H**: seven white rounded tiles forming an H on a black rounde
 ### 6.2 Work Detail (`/work/:id`)
 Light page. One primary action at a time in the action bar. Request Rework and Approve open dialogs. Approval requires a 1–5 star rating; revision requests use the 7 canonical root causes from `@mmp/shared` (`CANONICAL_REVISION_ROOT_CAUSES`). The rating card is a light card with an ink heading.
 
-### 6.3 Feedback (`/feedback`) and plan approval
-Tabs for plans and stages. Thread cards are buttons. The Classify Root Cause dialog offers only the 7 canonical causes; legacy values on saved flags are shown as stored and are never rewritten.
+### 6.3 Review Hub (`/feedback`) and plan approval
+`/feedback` is the Review Hub (`pages/feedback/ReviewHubPage.tsx`, on `GET /api/review-hub/v2`). Its tabs come from the API in two groups, "to do" and "follow" (things waiting on someone else), each with a count; the menu badge is the `/v2/counts` total. Plan approvals open the plan grid in review mode. `/feedback/legacy` redirects to `/feedback`. The Classify Root Cause dialog offers only the 7 canonical causes; legacy values on saved flags are shown as stored and are never rewritten.
 
 ### 6.4 Review Studio (`/feedback/review-studio`, `/work/:id/review`)
 Light shell (header, sidebar, decision bar) around a dark neutral media stage. The decision bar requires a 1–5 star rating before Approve; Request Revision uses the 7 canonical causes. Sidebar tabs: Comments, Brief, Outputs, Versions. Comments and pins stay private between the step owner and leadership. Shoot submissions open `ShootReviewView` inside the studio.
+
+> **6.5 and 6.6 describe built code that is locked.** `WORKSPACES_LOCKED = true` in `@mmp/shared`: every workspace route shows "This workspace is locked for now" with **Submit with a link**, and steps are submitted with links from My Work and Work Detail. Review Studio (6.4) stays open. See [WORKSPACES.md](WORKSPACES.md).
 
 ### 6.5 Writing Studio (`/work/:id/writing-studio`)
 Word-style TipTap editor on a white A4 page. Light header, ribbon (tabs: Home, Insert, Script, Review, View, File), docked sidebar (Brief, Script Tools, Comments) and status bar. Below `md` the sidebar stacks under the page. Print stylesheet hides the studio chrome and prints only the A4 page. The Teleprompter keeps its own dark full-screen styling. Document links keep the editor's link class (it is stored in document HTML).
@@ -181,7 +187,7 @@ Light chrome, dark media stage. All four share the media player (`VideoPlayer.ts
 - **Design:** copy-ready approved text with copy buttons, slide upload and ordering, dimension/size guides, upload states, designer notes.
 - **Shoot:** shot list, resumable/phone-friendly uploads (choose files, record clip), clip cards with take, shot link, duration, size and 9:16 check; each clip opens a dialog with the player and its discussion thread (keyboard: the "Open {clip}" button on the thumbnail). Clip review uses **Approve Clip** and **Reshoot Needed**.
 - **Edit:** tabs for Master Cut & Live Chat, Upload Cut, Raw Footage, Approved Script, Version History; pre-flight checks (9:16, ≤90s), revision checklist (each item a 44px checkbox button), cut upload states.
-- **Post:** download approved master, copy caption, copy hashtags, pre-publish checklist, live URL and published date/time.
+- **Post:** the approved master to download, an upload area, a pre-publish checklist (for example tagged handles, link sticker, cover frame), optional posting notes, and the live URL. **No caption or hashtag field and no copy action:** caption and hashtags are not built (deferred; proposed design in the [redesign summary](../ui-redesign/recommendations/redesign-summary.md) §12).
 - **ShootReviewView** (Shoot review in the workspace and inside Review Studio): clip gallery, per-clip discussion, Approve Clip / Reshoot Needed, Send Back, and Approve Step with a mandatory 1–5 star rating. Its three dialogs use `useDialogFocus`.
 
 Media controls (workspace player and Review Studio):
@@ -251,3 +257,6 @@ Add `--shots=390,1440` to save screenshots, `--only=/my-work,@work` to check a f
 - There is no app footer.
 - `PipelineStepper` is on Work Detail, not on My Work cards.
 - There is no separate Admin Users screen; admin user actions are on `/team` and `/team/:id`.
+- Workload bands are step counts (Available / Busy / Over); the old percentage bands (<65 %, 65–85 %, >85 %) are gone from the screens.
+- The role classes cover all 8 roles; `.role-team-member` no longer exists.
+- The Post workspace has no caption or hashtag copy (not built).
