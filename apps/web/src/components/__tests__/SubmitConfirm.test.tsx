@@ -392,7 +392,9 @@ describe('Every submit entry point confirms before calling the API', () => {
   it('Review Studio shows the lead the OK shot codes and the shoot done time', async () => {
     signIn('creative_lead', 'lead-1');
     studio({ status: 'submitted', okShotCodes: CODES, shootDoneAt: DONE_AT }, 'review');
-    const note = await screen.findByTestId('shoot-details-note');
+    const note = await screen.findByTestId('review-step-fields');
+    expect(note).toHaveTextContent('OK shot codes');
+    expect(note).toHaveTextContent('Shoot done at');
     expect(note).toHaveTextContent('A001_C004 A001_C007');
     expect(note).toHaveTextContent(formatShortDateTime(DONE_AT));
   });

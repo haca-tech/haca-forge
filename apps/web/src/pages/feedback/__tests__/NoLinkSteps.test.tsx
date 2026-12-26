@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { StepSubmitDialog } from '../../../components/StepSubmitDialog';
 import { WorkDetailPage } from '../../work/WorkDetailPage';
 import { ReviewStudioPage } from '../review-studio/ReviewStudioPage';
+import { REVIEW_INFO_LINES } from '../review-studio/reviewModel';
 import * as authContext from '../../../context/AuthContext';
 import * as apiModule from '../../../lib/api';
 
@@ -141,10 +142,12 @@ describe('Review Studio', () => {
   };
 
   for (const stageKey of ['Shoot', 'Edit', 'Design']) {
-    it(`${stageKey} with no link: warning above Approve / Request changes, and the no-link text instead of a blank viewer`, async () => {
+    it(`${stageKey} with no link: one quiet info line for the reviewer, and the no-link text instead of a blank viewer`, async () => {
       signIn('creative_lead', 'lead-1');
       open(version(stageKey));
-      expect(await screen.findByTestId('in-person-warning')).toHaveTextContent(WARNINGS[stageKey]);
+      expect(await screen.findByTestId('review-info-line')).toHaveTextContent(REVIEW_INFO_LINES[stageKey]);
+      expect(screen.queryByTestId('in-person-warning')).not.toBeInTheDocument();
+      expect(screen.getByTestId('review-step-fields')).toHaveTextContent('Footage on the studio drive');
       expect(screen.getByTestId('no-link-version')).toHaveTextContent('Submitted without a link — verify in person');
       expect(screen.getByRole('button', { name: /approve/i })).toBeInTheDocument();
     });
@@ -154,7 +157,7 @@ describe('Review Studio', () => {
     signIn('creative_lead', 'lead-1');
     open(version('Script', { files: [{ url: 'https://drive.google.com/file/d/script' }], fileUrl: 'https://drive.google.com/file/d/script', linkUrl: 'https://drive.google.com/file/d/script' }));
     expect((await screen.findAllByText(/drive\.google\.com\/file\/d\/script/)).length).toBeGreaterThan(0);
-    expect(screen.queryByTestId('in-person-warning')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('review-info-line')).not.toBeInTheDocument();
     expect(screen.queryByTestId('no-link-version')).not.toBeInTheDocument();
   });
 });

@@ -5668,3 +5668,39 @@ Remove-Item Env:MONGODB_URI
 - `--db-name` must equal the URI's database.
 - The scripts refuse a remote database without `--allow-remote`, and they write nothing without `--confirm`.
 - Build indexes on Atlas outside busy hours.
+
+## Phase RS — Review Studio rework (2026-12-27)
+
+- **Scope:** `/feedback/review-studio/:id` becomes one screen: project, workflow, submission, then one decision, on desktop and phone. No new dependencies; no change to business logic, permissions or other pages.
+- **Desktop:** the top bar has Back, "Review queue", Prev / "1 of 5" / Next and "In the queue for N days". The header is the title (28 px) with chips for type, calendar, "Reviewing: <step>" (amber) and "Round N". The left column holds:
+  - **Project:** Plan, Publish date, Planned by, and Program / event only when set; then the brief's first line with "Show full brief".
+  - **Workflow:** one card per step with a header and Owner / Status / Due rows, joined by connectors on a dotted background. Done steps show "Approved <date>" and "View approved <output>"; the step under review is amber with "Waiting for your review"; later steps show "Starts after <previous>"; Post shows "Publish <date>".
+  - **Submission:** "Round N · only version" or the "Earlier versions" dropdown; "Submitted by <name> · <job role>" with the avatar and "<date, time> · N days after the due date | on time"; a link card with Open (new tab, `noopener noreferrer`) and Copy link, or the media viewer; the step fields; one quiet blue info line for Shoot, Edit and Design.
+  - **Timing:** one quiet line.
+- **Right column:** "Your review", 400 px and sticky, sized to the screen so Approve is always visible. It holds the rating (1–5, with a label, required to approve), tags, "Feedback for <owner>", Comments (the filter only when there are comments), and Request revision, Approve and "?" (keyboard shortcuts). Roles that can't decide get no panel, only a line saying who reviews the step.
+- **Phone (390):** Back · "Review" · Prev / Next (44 px). Order: Submission, Project (collapsible), Workflow (collapsible, vertical), Comments, timing. A sticky bottom bar: Approve opens a sheet; Request revision opens the root-cause sheet. Checked: no sideways scroll, inputs 16 px, text 14 px or more except the avatar initials (12 px, shared `Avatar` component, unchanged).
+- **Removed:** the shortcut bar, the unlabelled icon buttons, the 2×2 tabs, the dark link panel, the role chip, the duplicate comment counter, the Late-by banner and the "Make sure…" banners.
+- **Kept:** mandatory rating; the 7 root causes; the revision rule (root cause + a written note or at least one pinned comment); the self-approval block; RBAC and the 404/403 rules; redaction; per-clip Shoot review; the FIFO queue with auto-advance; share to chat; display-only timing.
+- **API:** `GET /api/submissions/:id` adds read-only `planName` and `plannedByName` (names only, no contact fields), with the same access rules, in both the full and the redacted response.
+- **Tag bug (found here, also on production):**
+  - **Symptom:** approving with a quality tag selected failed with a 400 (ZodError "Invalid enum value… received 'On Brand'").
+  - **Cause:** the approve panel kept its own tag list (Sharp Hook, Clean Audio, On Brand, Punchy Edit, Great Pacing, Stunning Visuals). The API validates against `RATING_TAGS` in `@mmp/shared` (Great hook, Clear message, Needs polish, Off brief).
+  - **On production** (`47168ce`): the same local list is in `DecisionBar.tsx:6-13`. There the tags only appear in the panel that A opens before a rating is chosen, so it was rarely hit.
+  - **Fix:** the panel renders `RATING_TAGS` from `@mmp/shared`, the same constant the API schema and model use; the local copy is deleted, so there is one list. Every other tag picker (Work Detail, ratings, Shoot review) already used `RATING_TAGS`.
+  - **Hotfix:** branch `hotfix-review-tags` from `47168ce`, with only the tag fix and its test (`6f45dd3`), merged with `--no-ff` into `main` (`c2cba49`) and `develop` (`05168d9`). Hotfix gate: typecheck 0 errors, web build clean, API 155 files / 2382 tests, web 109 / 999. The test fails with the old list.
+- **Element count:** all controls reachable on the screen at 1440, clicking through the old Brief / Outputs / Versions tabs, measured the same way in a browser on develop and on this branch with the same mock data:
+
+  | Scenario | Before | After |
+  |---|---|---|
+  | Shoot (link) | 30 | 24 |
+  | Edit (media) | 40 | 35 |
+  | Design (media) | 35 | 29 |
+  | Read-only role | 21 | 8 |
+
+- **Acceptance at 1440×900, no scrolling:** title, type, calendar, step, the whole workflow, submitter and time, and the link (Open) are all visible in every scenario, including the read-only view.
+- **Files:**
+  - **API:** `apps/api/src/modules/submissions/service.js`; new `apps/api/test/review_studio_plan_names.test.js` (4: the response shape with names only; the read-only role and owner on the redacted path; a missing plan gives nulls; a role without access gets 403/404 and no names, anonymous 401).
+  - **Web:** `ReviewStudioPage.tsx` reworked; new `ReviewSections.tsx`, `ReviewPanel.tsx`, `ReviewComments.tsx` and `reviewModel.ts`; removed `DecisionBar.tsx`, `ReviewStudioSidebar.tsx` and `LinkOpenerViewer.tsx`.
+  - **Tests:** new `ReviewStudioLayout.test.tsx` (10: header and chips, project and brief, workflow states and the output dialog, submission and link card, single round, the panel and keyboard, the revision rule, the read-only line, the owner's own step, the phone layout and sheets). Updated `ReviewStudio.test.tsx` (including the tag test), `H1Labels`, `RootCauseChoices`, `NoLinkSteps`, `SubmitConfirm` and `Phase5cHandoff`.
+- **Gate:** typecheck 0 errors; web build clean (only the existing large-chunk warning). Baseline (develop `07d7172`): API 155 files / 2382 tests, web 110 / 1002. Now: API 156 / 2386, web 111 / 1014. No skips. One full run on a loaded machine timed out in unrelated suites; they passed when rerun, and the final web run passed in full.
+- **Branch:** `review-studio`, merged into `develop` with `--no-ff` (not pushed).

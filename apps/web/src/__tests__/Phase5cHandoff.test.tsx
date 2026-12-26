@@ -99,10 +99,10 @@ describe('Review Studio with Drive links', () => {
       return [];
     });
     render(<MemoryRouter initialEntries={['/feedback/review-studio']}><ReviewStudioPage /></MemoryRouter>);
-    await waitFor(() => expect(document.body.textContent).toContain(`Step: ${sub.workItemId.stageKey}`));
+    await waitFor(() => expect(document.body.textContent).toContain(`Reviewing: ${sub.workItemId.stageKey}`));
   };
 
-  it('document text plus a Drive link: the document stays in view and the link is listed beside it', async () => {
+  it('document text plus a Drive link: the document stays in view and the link has its own card', async () => {
     await open({
       id: 'sd', _id: 'sd', version: 1, kind: 'document', status: 'submitted',
       document: { htmlSnapshot: '<p>SCRIPT BODY TEXT</p>' },
@@ -110,18 +110,21 @@ describe('Review Studio with Drive links', () => {
       workItemId: { _id: 'w1', title: 'Script step', stageKey: 'Script', ownerId: owner },
     });
     expect(screen.getAllByText(/SCRIPT BODY TEXT/).length).toBeGreaterThan(0);
-    const panel = screen.getByTestId('review-links-panel');
-    expect(within(panel).getByRole('link', { name: /open in drive/i })).toHaveAttribute('href', DOCS);
-    expect(screen.queryByRole('link', { name: /open in new tab/i })).not.toBeInTheDocument();
+    const card = screen.getByTestId('review-link-card');
+    expect(within(card).getByRole('link', { name: /^open$/i })).toHaveAttribute('href', DOCS);
+    expect(screen.getAllByTestId('review-link-card')).toHaveLength(1);
   });
 
-  it('a Drive link alone opens in the link viewer, with general comments and no pins', async () => {
+  it('a Drive link alone shows the link card, with general comments and no pins', async () => {
     await open({
       id: 'sl', _id: 'sl', version: 1, kind: 'video', status: 'submitted',
       files: [{ url: DRIVE }],
       workItemId: { _id: 'w2', title: 'Edit step', stageKey: 'Edit', ownerId: owner },
     });
-    expect(screen.getByRole('link', { name: /open in new tab/i })).toHaveAttribute('href', DRIVE);
+    const openLink = screen.getByRole('link', { name: /^open$/i });
+    expect(openLink).toHaveAttribute('href', DRIVE);
+    expect(openLink).toHaveAttribute('target', '_blank');
+    expect(openLink.getAttribute('rel')).toMatch(/noopener/);
     expect(screen.getByRole('button', { name: /post comment/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /comment @/i })).not.toBeInTheDocument();
     expect(document.querySelector('video')).toBeNull();
@@ -135,6 +138,6 @@ describe('Review Studio with Drive links', () => {
     });
     expect(screen.getByAltText('Slide 1')).toHaveAttribute('src', '/uploads/slide-1.png');
     expect(screen.queryByAltText('Slide 2')).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('review-links-panel')).getByRole('link', { name: /open in drive/i })).toHaveAttribute('href', DRIVE);
+    expect(within(screen.getByTestId('review-link-card')).getByRole('link', { name: /^open$/i })).toHaveAttribute('href', DRIVE);
   });
 });
