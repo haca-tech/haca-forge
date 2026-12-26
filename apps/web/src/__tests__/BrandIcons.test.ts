@@ -26,7 +26,7 @@ const EXPECTED_LINKS = [
   '<link rel="icon" href="/favicon-32.png?v=2" sizes="32x32" type="image/png">',
   '<link rel="icon" href="/favicon-16.png?v=2" sizes="16x16" type="image/png">',
   '<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">',
-  '<link rel="manifest" href="/site.webmanifest?v=2">',
+  '<link rel="manifest" href="/site.webmanifest?v=3">',
 ];
 
 describe('index.html icon links', () => {
@@ -37,12 +37,18 @@ describe('index.html icon links', () => {
     expect(iconLinks).toEqual(EXPECTED_LINKS);
   });
 
-  it('every link points at a file in public/ and carries ?v=2', () => {
+  it('every link points at a file in public/ and carries ?v= (icons v2, the manifest v3)', () => {
     for (const link of iconLinks) {
       const href = link.match(/href="([^"]+)"/)![1];
-      expect(href).toMatch(/\?v=2$/);
+      expect(href).toMatch(/rel="manifest"/.test(link) ? /\?v=3$/ : /\?v=2$/);
       expect(existsSync(publicFile(href)), href).toBe(true);
     }
+  });
+
+  it('the installed app is named Team-Space on Windows and iOS', () => {
+    expect(BRAND.appName).toBe('Team-Space');
+    expect(html).toContain('<meta name="application-name" content="Team-Space" />');
+    expect(html).toContain('<meta name="apple-mobile-web-app-title" content="Team-Space" />');
   });
 
   it('keeps the title, description, viewport and PWA meta', () => {
@@ -60,7 +66,10 @@ describe('site.webmanifest', () => {
   const icons: { src: string; sizes: string; type: string; purpose: string }[] = manifest.icons;
 
   it('is valid JSON with the app name, start URL and standalone display', () => {
-    expect(manifest.name).toBe(BRAND.fullName);
+    // The installed app's name: Chrome / Edge read "name", Android's home screen "short_name".
+    expect(manifest.name).toBe('Team-Space');
+    expect(manifest.short_name).toBe('Team-Space');
+    expect(manifest.name).toBe(BRAND.appName);
     expect(manifest.start_url).toBe('/');
     expect(manifest.display).toBe('standalone');
   });

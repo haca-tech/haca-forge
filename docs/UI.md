@@ -150,7 +150,8 @@ The mark is **Tile H**: seven white rounded tiles forming an H on a black rounde
 
 - **`<BrandLogo>`** (`components/brand/BrandLogo.tsx`): `variant` `full` (lockup) or `mark`; `size` xs 20 / sm 24 / md 32 / lg 48 px tall; `invert` swaps to the `-white` / `mark-inverted` file (no CSS filter). It sets `width` and `height`, so the box is reserved before the file loads.
 - **Header:** the mark below 640px, the lockup at `xs` (20px tall, 188px wide) from 640px, inside the 44px home link. The mobile menu keeps `sm` (24px).
-- **Cache busting:** the icon and manifest links in `index.html` and the icon `src`s in `site.webmanifest` end in `?v=2`. Raise it when the icon files change.
+- **Cache busting:** the icon links in `index.html` and the icon `src`s in `site.webmanifest` end in `?v=2`; raise it when the icon files change. The manifest link is `?v=3` (raised for the app name); raise it when the manifest changes.
+- **Installed app name:** `BRAND.appName` = "Team-Space": manifest `name` and `short_name`, `application-name`, `apple-mobile-web-app-title`, and the installed window title (`usePageTitle`: "<Page> · Team-Space" when `display-mode: standalone` or iOS `navigator.standalone`; "<Page> · HACA Team-Space" in a browser tab). Page `<title>`, emails, sign-in and exports keep `BRAND.name` / `fullName`.
 - **Tests:** `__tests__/BrandIcons.test.ts` checks the exact `<head>` links, the manifest (sizes read from the PNG headers), the ICO frames and that the removed files stay gone; `BrandLogo.test.tsx` checks the files per variant.
 
 ---

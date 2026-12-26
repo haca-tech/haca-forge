@@ -5,6 +5,8 @@ export const BRAND = {
   name: 'HACA Team-Space',
   fullName: 'HACA Team-Space | Marketing OS',
   tagline: 'Marketing OS',
+  /** The installed app's name (manifest name and short_name, iOS home screen, installed window title). */
+  appName: 'Team-Space',
   /** The Tile H on its own (black square, white tiles). Same file as /favicon.svg. */
   mark: '/brand/mark.svg',
   /** The Tile H for dark surfaces (white square, black tiles). */
