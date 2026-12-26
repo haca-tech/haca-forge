@@ -2,7 +2,7 @@ import '@testing-library/jest-dom';
 import fs from 'fs';
 import path from 'path';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Layout } from '../Layout';
@@ -70,6 +70,22 @@ describe('Mobile navigation drawer', () => {
     fireEvent.click(link);
     expect(drawer()).toBeNull();
     expect(document.body.style.overflow).toBe('');
+  });
+
+  it('slides in, then slides out before it leaves the page (inert while it does)', async () => {
+    renderShell();
+    openDrawer();
+    expect(drawer()).toHaveClass('mobile-drawer');
+    expect(drawer()).toHaveAttribute('data-state', 'open');
+    fireEvent.click(screen.getByRole('button', { name: 'Close navigation menu' }));
+    // Gone as a dialog at once; the sliding-out copy takes no focus, clicks or screen-reader time.
+    expect(drawer()).toBeNull();
+    const closing = screen.getByTestId('mobile-nav-drawer-closing');
+    expect(closing).toHaveAttribute('data-state', 'closed');
+    expect(closing).toHaveAttribute('aria-hidden', 'true');
+    expect(closing).toHaveAttribute('inert');
+    expect(closing).not.toHaveAttribute('role');
+    await waitFor(() => expect(screen.queryByTestId('mobile-nav-drawer-closing')).toBeNull());
   });
 
   it('header buttons are 44px touch targets', () => {
