@@ -1,0 +1,112 @@
+/* Team-Space redesign tokens. Imported by every mockup.
+   Direction is chosen on <html data-direction="glass|flat">. See color-palette.md, typography.md, component-guidelines.md. */
+
+:root {
+  /* Neutrals */
+  --ink: #111318;
+  --text: #1f2430;
+  --text-2: #4b5563;
+  --muted: #5b6472;
+  --border: #e4e7ec;
+  --border-input: #8a93a3;
+  --surface: #ffffff;
+  --surface-2: #f9fafb;
+
+  /* Accent and system */
+  --accent: #2f5bea;
+  --accent-soft: #eaf0fe;
+  --danger: #b42318;
+  --danger-soft: #fdecea;
+  --warning: #8a5a00;
+  --warning-soft: #fff4db;
+  --success: #1e6b45;
+  --success-soft: #e6f4ec;
+
+  /* Brand tints (dots and tints only, never text) */
+  --blue: #7fa3dc;
+  --coral: #d86a68;
+
+  /* Step status tones (kept from apps/web/src/index.css) */
+  --st-locked-bg: transparent;      --st-locked-fg: #586170;
+  --st-notstarted-bg: #eef0f3;      --st-notstarted-fg: #3a4150;
+  --st-progress-bg: #dce6f6;        --st-progress-fg: #23457c;
+  --st-waiting-bg: #f3e7cf;         --st-waiting-fg: #684811;
+  --st-changes-bg: #f8dfdd;         --st-changes-fg: #8b2d2a;
+  --st-approved-bg: #dbeee2;        --st-approved-fg: #1e5a3c;
+  --st-blocked-bg: #d86a68;         --st-blocked-fg: #0b0b0d;
+  --st-posted-bg: #ffffff;          --st-posted-fg: #0b0b0d;
+
+  /* Role badges (kept from apps/web/src/index.css) */
+  --role-admin-bg: #e6e2f2;            --role-admin-fg: #46376f;
+  --role-creative-head-bg: #e1e5ec;    --role-creative-head-fg: #2b3240;
+  --role-production-head-bg: #e3e7ee;  --role-production-head-fg: #33405a;
+  --role-creative-lead-bg: #f2e3d6;    --role-creative-lead-fg: #76401c;
+  --role-growth-lead-bg: #f3e6cf;      --role-growth-lead-fg: #6a4710;
+  --role-sm-manager-bg: #dce6f6;       --role-sm-manager-fg: #23457c;
+  --role-executive-bg: #dbeee2;        --role-executive-fg: #1e5a3c;
+  --role-viewer-bg: #e8e8e4;           --role-viewer-fg: #45453d;
+
+  /* Calendars */
+  --cal-sm: #111318;
+  --cal-sales: #7fa3dc;
+  --cal-ads: #d86a68;
+  --cal-am: #5b6472;
+
+  /* Type */
+  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-ml: 'Manjari', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font-ml-head: 'Gayathri', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --fs-12: 12px; --lh-12: 16px;
+  --fs-14: 14px; --lh-14: 20px;
+  --fs-16: 16px; --lh-16: 24px;
+  --fs-20: 20px; --lh-20: 28px;
+  --fs-24: 24px; --lh-24: 32px;
+  --fs-32: 32px; --lh-32: 40px;
+
+  /* Spacing (4-pt) */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 20px;
+  --s-6: 24px; --s-8: 32px; --s-10: 40px; --s-12: 48px;
+
+  /* Radii (three) */
+  --r-sm: 8px; --r-md: 12px; --r-lg: 20px;
+
+  /* Shadows (two) */
+  --shadow-1: 0 1px 2px rgba(17, 19, 24, .06), 0 1px 1px rgba(17, 19, 24, .04);
+  --shadow-2: 0 12px 32px rgba(17, 19, 24, .16);
+
+  /* Sizes */
+  --control-h: 40px;
+  --touch: 44px;
+  --sidebar-w: 240px;
+  --bottombar-h: 64px;
+}
+
+/* Direction 2: Flat SaaS (default) */
+:root, [data-direction="flat"] {
+  --canvas: #f6f7f9;
+  --panel-bg: transparent;
+  --panel-blur: none;
+  --panel-border: transparent;
+  --card-border: 1px solid var(--border);
+  --card-shadow: none;
+  --nav-bg: #ffffff;
+  --nav-border: 1px solid var(--border);
+  --nav-active-bg: var(--surface-2);
+}
+
+/* Direction 1: Refined glass */
+[data-direction="glass"] {
+  --canvas: #dde2eb;
+  --panel-bg: rgba(255, 255, 255, .72);
+  --panel-blur: blur(16px) saturate(1.2);
+  --panel-border: rgba(255, 255, 255, .9);
+  --card-border: 1px solid rgba(255, 255, 255, .9);
+  --card-shadow: var(--shadow-1);
+  --nav-bg: rgba(255, 255, 255, .72);
+  --nav-border: 1px solid rgba(255, 255, 255, .9);
+  --nav-active-bg: #ffffff;
+}
+
+@media (max-width: 640px) {
+  :root { --control-h: 44px; }
+}

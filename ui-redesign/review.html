@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team-Space redesign · review gallery</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="design-system/tokens.css">
+<style>
+  body { margin: 0; font-family: var(--font); color: var(--text); background: var(--canvas); font-size: 14px; line-height: 20px; }
+  header { padding: 32px; background: #fff; border-bottom: 1px solid var(--border); }
+  header img { height: 20px; }
+  h1 { font-size: 32px; line-height: 40px; margin: 16px 0 4px; color: var(--ink); }
+  header p { margin: 4px 0; color: var(--text-2); max-width: 90ch; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  nav.toc a { height: 32px; display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid var(--border-input); border-radius: 8px; color: var(--ink); text-decoration: none; background: #fff; }
+  section { padding: 32px; border-bottom: 1px solid var(--border); }
+  h2 { font-size: 24px; line-height: 32px; margin: 0; color: var(--ink); }
+  h2 code { font-size: 14px; color: var(--muted); font-weight: 500; }
+  h3 { font-size: 16px; margin: 24px 0 12px; color: var(--text-2); font-weight: 600; }
+  .seen { color: var(--text-2); max-width: 110ch; margin: 8px 0 0; }
+  .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .row3.phone { grid-template-columns: repeat(3, minmax(0, 390px)); }
+  figure { margin: 0; background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  figure.old { opacity: .97; }
+  figcaption { padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; line-height: 16px; }
+  figcaption a { color: var(--accent); margin-left: auto; }
+  .tag { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; font-weight: 600; }
+  .tag.old { background: var(--st-changes-bg); color: var(--st-changes-fg); }
+  .tag.new { background: var(--st-approved-bg); color: var(--st-approved-fg); }
+  .frame { max-height: 900px; overflow: auto; }
+  .phone .frame { max-height: 1200px; }
+  .frame img { display: block; width: 100%; height: auto; }
+</style>
+</head>
+<body>
+<header>
+  <img src="../apps/web/public/brand/haca-teamspace-lockup.png" alt="HACA Team-Space">
+  <h1>Redesign review · Phase A</h1>
+  <p>Each screen is shown three times: <b>Old</b> (the UI/UX audit capture of the current app) and the two <b>New</b> directions. Old desktop captures are full-page; new desktop captures are the 1440 × 900 viewport.</p>
+  <p>Design system: <a href="design-system/roles.md">roles</a> · <a href="design-system/color-palette.md">colour</a> · <a href="design-system/typography.md">type</a> · <a href="design-system/component-guidelines.md">components</a> · <a href="design-system/tokens.css">tokens.css</a></p>
+  <nav class="toc"><a href="#creative_lead-dashboard">creative_lead-dashboard</a><a href="#sm_manager-dashboard">sm_manager-dashboard</a><a href="#admin-dashboard">admin-dashboard</a><a href="#creative_head-dashboard">creative_head-dashboard</a><a href="#executive-my-work">executive-my-work</a></nav>
+</header>
+<section id="creative_lead-dashboard">
+  <h2>Dashboard · <code>creative_lead-dashboard</code></h2>
+  <p class="seen">Seen by: Creative Manager (creative_lead) and Marketing Growth Manager (growth_lead). Same permissions, same screen.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: Creative Manager (Rahul Varma)</span></figcaption><div class="frame"><img src="old/creative_lead_dashboard_1440.png" alt="Old: Creative Manager (Rahul Varma)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/creative_lead-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-dashboard--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/creative_lead-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-dashboard--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: Creative Manager (Rahul Varma)</span></figcaption><div class="frame"><img src="old/creative_lead_dashboard_390.png" alt="Old: Creative Manager (Rahul Varma)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/creative_lead-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-dashboard--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/creative_lead-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-dashboard--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-dashboard">
+  <h2>Dashboard · <code>sm_manager-dashboard</code></h2>
+  <p class="seen">Seen by: SM Manager. Only role with New plan (calendar.plan and not admin). Attention = operations + its own requests sent back.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: SM Manager (Sara Menon)</span></figcaption><div class="frame"><img src="old/sm_manager_dashboard_1440.png" alt="Old: SM Manager (Sara Menon)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/sm_manager-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-dashboard--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/sm_manager-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-dashboard--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: SM Manager (Sara Menon)</span></figcaption><div class="frame"><img src="old/sm_manager_dashboard_390.png" alt="Old: SM Manager (Sara Menon)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/sm_manager-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-dashboard--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/sm_manager-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-dashboard--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="admin-dashboard">
+  <h2>Dashboard · <code>admin-dashboard</code></h2>
+  <p class="seen">Seen by: Admin. Attention covers every kind, including access requests.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: Admin (Arun Nair)</span></figcaption><div class="frame"><img src="old/admin_dashboard_1440.png" alt="Old: Admin (Arun Nair)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/admin-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-dashboard--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/admin-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-dashboard--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: Admin (Arun Nair)</span></figcaption><div class="frame"><img src="old/admin_dashboard_390.png" alt="Old: Admin (Arun Nair)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/admin-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-dashboard--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/admin-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-dashboard--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_head-dashboard">
+  <h2>Dashboard · <code>creative_head-dashboard</code></h2>
+  <p class="seen">Seen by: Marketing Head (creative_head), Production Head (production_head) and Viewer. Read-only: no action buttons; rows open for reading. Viewer differs: menu is Dashboard, Calendar, Published, Work, Reports; no "step limit" link (no people.view); contact details redacted.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: Viewer (Joseph Mathew). The audit has no Marketing Head capture; it is the same page.</span></figcaption><div class="frame"><img src="old/viewer_dashboard_1440.png" alt="Old: Viewer (Joseph Mathew). The audit has no Marketing Head capture; it is the same page." loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/creative_head-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_head-dashboard--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/creative_head-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_head-dashboard--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: Viewer (Joseph Mathew). The audit has no Marketing Head capture; it is the same page.</span></figcaption><div class="frame"><img src="old/viewer_dashboard_390.png" alt="Old: Viewer (Joseph Mathew). The audit has no Marketing Head capture; it is the same page." loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/creative_head-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_head-dashboard--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/creative_head-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_head-dashboard--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-my-work">
+  <h2>My Work · <code>executive-my-work</code></h2>
+  <p class="seen">Seen by: Executive (worker: Writer, Cinematographer, Graphic Designer, Video Editor, All Rounder). Own work only: no team data, no other people's contacts. Elapsed time is their own, since Start; no countdowns.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: Executive, Writer (Anjali Krishnan)</span></figcaption><div class="frame"><img src="old/writer1_my-work_1440.png" alt="Old: Executive, Writer (Anjali Krishnan)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/executive-my-work--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-my-work--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/executive-my-work--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-my-work--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: Executive, Writer (Anjali Krishnan)</span></figcaption><div class="frame"><img src="old/writer1_my-work_390.png" alt="Old: Executive, Writer (Anjali Krishnan)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/executive-my-work--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-my-work--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/executive-my-work--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-my-work--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+</body>
+</html>
