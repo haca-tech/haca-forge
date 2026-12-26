@@ -29,6 +29,7 @@ import { NotificationToastContainer } from './NotificationToast';
 import { UserMenuDropdown } from './UserMenuDropdown';
 import { Avatar } from './Avatar';
 import { BrandLogo } from './brand/BrandLogo';
+import { AmbientBackground } from './ambient/AmbientBackground';
 import { usePageTitle } from '../hooks/usePageTitle';
 import { BRAND } from '@mmp/shared';
 import { useAccess } from '../lib/access';
@@ -37,6 +38,9 @@ import { useReviewHubBadge } from '../lib/reviewHubCounts';
 import { useHeaderChat } from '../lib/chatChannels';
 import { useWorkChangedSync } from '../lib/workQueries';
 import { ROLE_LABELS } from '@mmp/shared';
+
+/** How long the mobile drawer's slide-out runs (.mobile-drawer in index.css). */
+const MOBILE_DRAWER_EXIT_MS = 220;
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -135,6 +139,18 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
   useEffect(() => {
     setShowMobileMenu(false);
   }, [location.pathname]);
+
+  // The drawer stays mounted for its slide-out after it closes (MOBILE_DRAWER_EXIT_MS, matching
+  // .mobile-drawer in index.css). While closing it is no longer a dialog: inert, no role, no clicks.
+  const [mobileMenuMounted, setMobileMenuMounted] = useState(false);
+  useEffect(() => {
+    if (showMobileMenu) {
+      setMobileMenuMounted(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setMobileMenuMounted(false), MOBILE_DRAWER_EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [showMobileMenu]);
 
   // While the menu drawer is open the page behind it does not scroll.
   useEffect(() => {
@@ -615,6 +631,8 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
 
   return (
     <div className="shell-min-h flex flex-col text-slate-800" data-testid="app-shell">
+      {/* Animated ribbon background on the two home screens only (decorative, behind the content). */}
+      {(location.pathname === '/dashboard' || location.pathname.startsWith('/my-work')) && <AmbientBackground />}
       {/* 1. Top Navigation Bar (64px) */}
       <header
         className={`shell-scope sticky top-0 z-40 transition-transform duration-300 ease-out ${
@@ -762,14 +780,20 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
       </header>
 
         {/* Mobile Navigation Drawer Dropdown */}
-        {showMobileMenu && (
-          <div className="lg:hidden fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label="Navigation menu" data-testid="mobile-nav-drawer">
+        {(showMobileMenu || mobileMenuMounted) && (
+          <div
+            className="mobile-drawer lg:hidden fixed inset-0 z-50"
+            data-state={showMobileMenu ? 'open' : 'closed'}
+            {...(showMobileMenu
+              ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Navigation menu', 'data-testid': 'mobile-nav-drawer' }
+              : { 'aria-hidden': true, inert: '', 'data-testid': 'mobile-nav-drawer-closing' })}
+          >
             <div
-              className="absolute inset-0 ui-scrim animate-in fade-in duration-150"
-              data-testid="mobile-nav-backdrop"
+              className="mobile-drawer-scrim absolute inset-0 ui-scrim"
+              data-testid={showMobileMenu ? 'mobile-nav-backdrop' : undefined}
               onClick={() => setShowMobileMenu(false)}
             />
-            <div className="absolute inset-y-0 left-0 w-[min(20rem,85vw)] bg-white shadow-xl overflow-y-auto overscroll-contain space-y-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))] animate-in slide-in-from-left duration-200">
+            <div className="mobile-drawer-panel absolute inset-y-0 left-0 w-[min(20rem,85vw)] bg-white shadow-xl overflow-y-auto overscroll-contain space-y-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))]">
             <div className="flex items-center justify-between">
               <BrandLogo size="sm" variant="full" />
               <button
