@@ -140,7 +140,7 @@ Full table with contrast ratios: [color-palette.md](../design-system/color-palet
 | ListRow and table pattern | Create | Card lists across pages | Desktop table, phone card, quiet row actions |
 | Pager ("Load more") | Create | Numbered paging in Review Hub, Notifications, Reports, Published | 25 + Load more, total shown, focus on the first new row |
 | EmptyState, ErrorState, Skeleton | Create | `components/DataLoader.tsx`, `MatrixLoader.tsx`, per-page error boxes | The Batch 4 states |
-| NoAccess | Modify | `components/RoleBoundary.tsx`, `pages/UnauthorizedPage.tsx` | Plain page with next-step links (section 11, item 19) |
+| NoAccess | Modify | `components/RoleBoundary.tsx`, `pages/UnauthorizedPage.tsx` | "You don't have access to this page. If you think you should, ask an admin." and Go to Home; no error codes (section 11, item 19) |
 | DangerZone | Create | `pages/team/AdminAccountActions.tsx`, `WorkerProfilePage.tsx:746-800` | Separate area for account controls and access removal |
 | DecisionBar | Modify | `pages/feedback/…/DecisionBar.tsx` | Sticky; fixed on phones; modals with the error states drawn |
 | AuthShell | Modify | `components/auth/AuthShell.tsx`; `pages/LoginPage.tsx`, `SetPasswordPage.tsx` | Light glass for every auth page, Set password included |
@@ -184,11 +184,11 @@ Sizes: **S** up to 2 days, **M** up to a week, **L** more than a week, for one d
 
 | Phase | Audit | Contents | Size | Done when |
 |---|---|---|---|---|
-| **F. Bug and gap fixes** | — | The decided items and the bugs in section 11:<br>• Blocked: reject on create; one transaction with its record (2)<br>• Changes Log API limited to 3 roles (8)<br>• Bio limit 500 (7)<br>• Remove the unused % workload constants (6)<br>• Chat role titles and read-only gating (13, 14)<br>• Notifications error state (15)<br>• Settings password label (16)<br>• Executive Calendar tabs the server refuses (1; the exact fix is still to be agreed)<br>• Stale "load" sort comment (9)<br>Each with a test. | M | Each item has a passing test; the dashboard and Issues counts agree on the demo data |
+| **F. Bug and gap fixes** | — | The decided items and the bugs in section 11:<br>• Blocked: reject on create; one transaction with its record (2)<br>• Changes Log API limited to 3 roles (8)<br>• Bio limit 500 (7)<br>• Remove the unused % workload constants (6)<br>• Chat role titles and read-only gating (13, 14)<br>• Notifications error state (15)<br>• Settings password label (16)<br>• Calendar Plans and Tracker tabs hidden for any role without the matching permission; Executives keep the Month view (1)<br>• Stale "load" sort comment (9)<br>Each with a test. | M | Each item has a passing test; the dashboard and Issues counts agree on the demo data |
 | **UX-0 Quick fixes** | §14 UX-0 | Single active nav item, chip wraps, one date formatter, ink chat button, skeleton heights | S | As in §14 |
 | **UX-1 Long lists** | §14 UX-1 | The paging pattern (25 + Load more) on every list; agenda and Tracker from today; Review Hub 20 → 25 (5, 17) | M | Phone Calendar under 6,000 px; Tracker under 5,000 px; first item today or later |
 | **UX-2 Tokens and type** | §14 UX-2 | `tokens.css` into Tailwind and `index.css`; flat `glass-*`; one family; 12 px minimum; input outlines 3:1 | M–L | No text under 12 px; no blur outside auth; status chips AA |
-| **UX-3 Components** | §14 UX-3 | PageHeader, StatTile, ListRow, Pager, Empty / Error / Skeleton, button variants, underline tabs, DangerZone, Switch, NoAccess | L | Every shell page uses them; one primary per section |
+| **UX-3 Components** | §14 UX-3 | PageHeader, StatTile, ListRow, Pager, Empty / Error / Skeleton, button variants, underline tabs, DangerZone, Switch, NoAccess (the decided text, item 19) | L | Every shell page uses them; one primary per section |
 | **UX-3b Navigation** | §7 | Labelled sidebar and menus (≤ 8); Team, Work and Admin tabs with redirects for every old URL | M | Every old route lands on the right tab (route tests) |
 | **UX-4 Dashboard and My Work** | §14 UX-4 | The Phase A designs | M–L | As in §14 |
 | **UX-5 Page passes** | §14 UX-5 | Review Hub, Team, profile (danger area, Report, baseline), Reports, Published, Notifications, Settings, Chat, Admin tabs and Live status as text, the auth shell | L | Per-page items in §12 and section 3 checked off |
@@ -201,10 +201,11 @@ Sizes: **S** up to 2 days, **M** up to a week, **L** more than a week, for one d
 |---|---|
 | 1, 2, 6, 7, 8, 9, 13, 14, 15, 16 | F |
 | 5, 17 | UX-1 |
+| 19 | UX-3 (NoAccess) |
 | 11, 18, 20 | UX-5 |
 | 12 | D |
 | 4 and 10 | No change |
-| 3 and 19 | Waiting on a decision |
+| 3 | Deferred feature, after the redesign (section 12) |
 
 **Suggested order:**
 1. **F and UX-0 first.** They are small, independent and remove visible defects and data mistrust.
@@ -213,10 +214,12 @@ Sizes: **S** up to 2 days, **M** up to a week, **L** more than a week, for one d
 4. **Then UX-4, UX-5 and UX-6.**
 5. **D last.**
 
-**Decisions still open before building:**
-- Caption and hashtags: where they live and how they are checked (section 11, item 3).
-- The no-access wording (item 19).
-- Approve-shoot gating in the UI: the server already enforces it (item 4).
+**Decided after the review:**
+- Item 1: the Calendar tabs follow the permissions; it is fixed in phase F.
+- Item 3: caption and hashtags are deferred (section 12).
+- Item 19: one no-access text.
+
+Still worth checking while building: the server already enforces approve-shoot gating; the UI should match it (item 4).
 
 ## 11. Bugs and gaps found during the redesign
 
@@ -224,9 +227,9 @@ This list was found while drawing the mockups. It is a report only: no code was 
 
 | # | Found in | Item | Status |
 |---|---|---|---|
-| 1 | Batch 1 | Executive sees Calendar Plans and Tracker tabs that the server refuses | Bug |
+| 1 | Batch 1 | Executive sees Calendar Plans and Tracker tabs that the server refuses | Bug, decided: hide by permission |
 | 2 | Batch 1 | Steps Blocked without a Blocker record (one API path, one failure path) | Bug, decided |
-| 3 | Batch 2 | Caption and hashtag field and counters | Gap, decision pending |
+| 3 | Batch 2 | Caption and hashtag field and counters | Deferred feature (section 12) |
 | 4 | Batch 2 | "Approve shoot" before every clip is approved | Checked: not possible; no bug |
 | 5 | Batch 1 | Review Hub page size 20 → 25 | Change |
 | 6 | Batch 3 | Workload bands: percentages in the brief, step counts in the code | Decided: keep step counts |
@@ -242,7 +245,7 @@ This list was found while drawing the mockups. It is a report only: no code was 
 | 16 | Batch 4 | Settings password checklist says "one letter"; the rule is one uppercase letter | Bug |
 | 17 | Batch 4 | Paging differs per list (20, 50, numbered pages) | Change |
 | 18 | Batch 4 | Live Status and chat presence use coloured dots | Change |
-| 19 | Batch 4 | No-access pages say "Page Not Found" | Decision pending |
+| 19 | Batch 4 | No-access pages say "Page Not Found" | Decided: one plain message |
 | 20 | Batch 4 | Set password does not use the sign-in shell | Change |
 
 ### 1. Executive sees Calendar tabs the server refuses (bug)
@@ -251,6 +254,10 @@ This list was found while drawing the mockups. It is a report only: no code was 
 - The Month tab works and shows only their own items (`apps/api/src/modules/workItems/service.js:936-941`).
 - The Plans tab gets 403 (`apps/api/src/modules/calendar/plan.service.js:259-264`). The Tracker tab gets 403 (`apps/api/src/modules/calendar/contentPiece.routes.js:10-14`, shown at `apps/web/src/pages/calendar/TrackerTab.tsx:107`).
 - **Fix:** hide the Plans and Tracker tabs by permission (`calendar.view`), the same rule the server uses. The redesign shows the Executive the Month view only.
+
+**Decided (phase F):**
+- Hide the Plans and Tracker tabs for any role without the matching permission.
+- Executives keep the Month view.
 
 ### 2. Steps Blocked or Paused without a Blocker record (checked)
 
@@ -274,13 +281,13 @@ The 9 vs 0 seen in the demo came from seed data that set steps to Blocked direct
 
 **Decided (bug fix, after the redesign):** reject `status: "Blocked"` on work-item create (blocking only through the status change or Report blocker), and write the status change and the Blocker record in one transaction.
 
-### 3. Caption and hashtag field and counters (gap, decision pending)
+### 3. Caption and hashtag field and counters (deferred feature)
 
 - The brief and the docs describe a caption with hashtags and counters, and a copy action for posting. The code has neither.
 - The Writing Studio has no caption field or counter.
 - The Post workspace has no caption field and no copy action (`apps/web/src/pages/work/workspaces/PostWorkspace.tsx`). The only mention is that captions are written on the Post step (`apps/web/src/pages/work/workspaces/MediaWorkspacePage.tsx:242`).
 - The Batch 2 mockups do not draw them; they are marked VERIFY.
-- **Decision pending:** where the caption lives (Script or Post), its limits, and whether it is reviewed.
+- **Decided:** a separate feature, deferred until after the redesign. The proposed design is in section 12.
 
 ### 4. "Approve shoot" before every clip is approved (checked: not possible)
 
@@ -396,13 +403,35 @@ All of them move to 25 + Load more with the total shown.
 - The redesign shows "Active now", "Away", "Last seen …" and "Has not signed in yet" as text, with counts.
 - Chat has no presence today. The redesign adds none.
 
-### 19. No-access pages (decision pending)
+### 19. No-access pages (decided)
 
 - A role without access gets "Page Not Found / The requested page is not accessible or does not exist." (`apps/web/src/components/RoleBoundary.tsx`). The team API answers 404 on purpose, to hide that the page exists (`apps/api/src/modules/team/routes.js:10-19`).
 - The redesign proposes a plain "not part of your role" page with links to what the person can use.
-- **Decision pending:** keep hiding existence (then the not-found wording stays, in the same layout), or say it plainly.
+- **Decided:**
+  - Every page a role cannot open shows "You don't have access to this page. If you think you should, ask an admin." and a **Go to Home** button.
+  - No error codes or paths are shown.
+  - The mockup `state-noaccess-team` shows it.
 
 ### 20. Set password does not use the sign-in shell (change)
 
 - `apps/web/src/pages/SetPasswordPage.tsx` draws its own card. Sign-in uses `apps/web/src/components/auth/AuthShell.tsx`.
 - The redesign puts Set password, Reset and Expired link in the same light-glass shell. The copy becomes plainer ("Set your password", "Save password and continue").
+
+## 12. Deferred features
+
+These are designed but not part of the redesign. They are built after it, as separate features.
+
+### Caption and hashtags (item 3)
+
+The proposed design:
+
+| Where | What |
+|---|---|
+| Content / Script step | The caption and hashtags are written here, next to the script. They are reviewed and approved with it, in the same Review Studio decision. |
+| Post step | The approved caption is shown read-only, with a **Copy** button for posting. The person posting does not edit it there. |
+| Counters | Live character counters against the platform limits: Instagram 2,200 and LinkedIn 3,000. They are shown on the Script step and repeated read-only on Post. |
+
+To be worked out when the feature is built:
+- Storage and API.
+- Whether hashtags count towards the limit separately.
+- What happens to an approved caption when the script is reopened.

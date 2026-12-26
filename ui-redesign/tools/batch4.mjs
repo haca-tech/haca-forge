@@ -323,10 +323,9 @@ const stateEmpty = () => `        <div class="page-head"><div><h1>Notifications<
         </div></section>`;
 const stateNoAccess = () => `        <section class="card"><div class="state">
           <span class="ico">${ic('lock')}</span>
-          <h2>Team isn't part of your role</h2>
-          <p>The Team pages are for managers and the Admin. You can see your own work, profile and ratings in My Work and My profile.</p>
-          <div class="acts"><a class="btn btn-primary" href="#">Go to My Work</a><a class="btn btn-secondary" href="#">Open my profile</a></div>
-          <code>/team</code>
+          <h2>You don't have access to this page.</h2>
+          <p>If you think you should, ask an admin.</p>
+          <div class="acts"><a class="btn btn-primary" href="#">Go to Home</a></div>
         </div></section>`;
 
 const ADMIN_ROUTE = 'Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.';
@@ -367,5 +366,5 @@ export const BATCH4 = [
   { file: 'state-empty-notifications', role: 'executive', active: 'notifications', title: 'Notifications', ...ME, body: stateEmpty, old: null,
     note: 'State · empty: says what will appear here and offers the next useful place. The code\'s text is "No notifications found / You\'re all caught up on your marketing operations."' },
   { file: 'state-noaccess-team', role: 'executive', active: '', title: 'Team', ...ME, body: stateNoAccess, old: null,
-    note: 'State · no access: an Executive opening /team. Today the route shows "Page Not Found / The requested page is not accessible or does not exist." (RoleBoundary.tsx) and the API answers 404 on purpose (team/routes.js:10-19). Redesign: say plainly that the page is not part of the role and link to what is. VERIFY with the owner whether hiding the page\'s existence (404) is a requirement; if so keep the not-found wording with the same layout.' },
+    note: 'State · no access: an Executive opening /team. DECIDED (item 19): one plain message for every page a role cannot open: "You don\'t have access to this page. If you think you should, ask an admin." and a Go to Home button. No error codes or paths shown. Today the route shows "Page Not Found" (RoleBoundary.tsx); the team API may keep answering 404 (team/routes.js:10-19).' },
 ];

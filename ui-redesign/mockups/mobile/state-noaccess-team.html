@@ -43,10 +43,9 @@
       <main class="content">
         <section class="card"><div class="state">
           <span class="ico"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></span>
-          <h2>Team isn't part of your role</h2>
-          <p>The Team pages are for managers and the Admin. You can see your own work, profile and ratings in My Work and My profile.</p>
-          <div class="acts"><a class="btn btn-primary" href="#">Go to My Work</a><a class="btn btn-secondary" href="#">Open my profile</a></div>
-          <code>/team</code>
+          <h2>You don't have access to this page.</h2>
+          <p>If you think you should, ask an admin.</p>
+          <div class="acts"><a class="btn btn-primary" href="#">Go to Home</a></div>
         </div></section>
 
       </main>
@@ -60,6 +59,6 @@
     <a href="#"><svg class="svg " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg><span>More</span></a>
   </nav>
   
-  <!-- State · no access: an Executive opening /team. Today the route shows "Page Not Found / The requested page is not accessible or does not exist." (RoleBoundary.tsx) and the API answers 404 on purpose (team/routes.js:10-19). Redesign: say plainly that the page is not part of the role and link to what is. VERIFY with the owner whether hiding the page's existence (404) is a requirement; if so keep the not-found wording with the same layout. -->
+  <!-- State · no access: an Executive opening /team. DECIDED (item 19): one plain message for every page a role cannot open: "You don't have access to this page. If you think you should, ask an admin." and a Go to Home button. No error codes or paths shown. Today the route shows "Page Not Found" (RoleBoundary.tsx); the team API may keep answering 404 (team/routes.js:10-19). -->
 </body>
 </html>

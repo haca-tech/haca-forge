@@ -463,7 +463,7 @@
     "file": "state-noaccess-team",
     "role": "executive",
     "title": "Team",
-    "note": "State · no access: an Executive opening /team. Today the route shows \"Page Not Found / The requested page is not accessible or does not exist.\" (RoleBoundary.tsx) and the API answers 404 on purpose (team/routes.js:10-19). Redesign: say plainly that the page is not part of the role and link to what is. VERIFY with the owner whether hiding the page's existence (404) is a requirement; if so keep the not-found wording with the same layout.",
+    "note": "State · no access: an Executive opening /team. DECIDED (item 19): one plain message for every page a role cannot open: \"You don't have access to this page. If you think you should, ask an admin.\" and a Go to Home button. No error codes or paths shown. Today the route shows \"Page Not Found\" (RoleBoundary.tsx); the team API may keep answering 404 (team/routes.js:10-19).",
     "routeNote": "",
     "old": null
   }
