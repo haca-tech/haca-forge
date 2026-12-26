@@ -31,6 +31,19 @@ const sections = screens.map((s) => {
   </div>
 </section>`;
 }).join('\n');
+const pagesFile = path.join(ROOT, 'tools', 'pages.json');
+const pages = fs.existsSync(pagesFile) ? JSON.parse(fs.readFileSync(pagesFile, 'utf8')) : [];
+const batches = [...new Set(pages.map((p) => p.batch))];
+const phaseB = batches.map((b) => `<section class="batch"><h2 class="bh">Phase B · ${b}</h2><p class="seen">Flat SaaS. Desktop 1440 × 900 viewport; phone 390 × 844, full page.</p></section>
+${pages.filter((p) => p.batch === b).map((p) => `<section id="${p.file}">
+  <h2>${p.title} · <code>${p.file}</code></h2>
+  <p class="seen">${p.note}</p>${p.routeNote ? `<p class="seen route"><b>Routes:</b> ${p.routeNote}</p>` : ''}
+  <div class="row3 b">
+    ${p.old ? fig(`old/${p.old}_1440.png`, 'Old (audit capture)', 'old') : '<figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>'}
+    ${fig(`mockups/desktop/${p.file}.png`, 'New · desktop', 'new', `mockups/desktop/${p.file}.html`)}
+    ${fig(`mockups/mobile/${p.file}-full.png`, 'New · phone', 'new', `mockups/mobile/${p.file}.html`)}
+  </div>
+</section>`).join('\n')}`).join('\n');
 const html = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -64,17 +77,24 @@ const html = `<!DOCTYPE html>
   .frame { max-height: 900px; overflow: auto; }
   .phone .frame { max-height: 1200px; }
   .frame img { display: block; width: 100%; height: auto; }
+  .row3.b { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 390px); }
+  .bh { font-size: 32px; line-height: 40px; }
+  .batch { background: #fff; }
+  .route { background: #fffbe6; border: 1px dashed #b49a2c; border-radius: 8px; padding: 8px 12px; }
+  .route code { font-size: 12px; }
 </style>
 </head>
 <body>
 <header>
   <img src="../apps/web/public/brand/haca-teamspace-lockup.png" alt="HACA Team-Space">
-  <h1>Redesign review · Phase A</h1>
+  <h1>Redesign review</h1>
+  <p><b>Phase A</b> (approved: Flat SaaS) is first; <b>Phase B</b> batches follow below.</p>
   <p>Each screen is shown three times: <b>Old</b> (the UI/UX audit capture of the current app) and the two <b>New</b> directions. Old desktop captures are full-page; new desktop captures are the 1440 × 900 viewport.</p>
   <p>Design system: <a href="design-system/roles.md">roles</a> · <a href="design-system/color-palette.md">colour</a> · <a href="design-system/typography.md">type</a> · <a href="design-system/component-guidelines.md">components</a> · <a href="design-system/tokens.css">tokens.css</a></p>
-  <nav class="toc">${screens.map((s) => `<a href="#${s.file}">${s.file}</a>`).join('')}</nav>
+  <nav class="toc">${screens.map((s) => `<a href="#${s.file}">A · ${s.file}</a>`).join('')}${pages.map((p) => `<a href="#${p.file}">B · ${p.file}</a>`).join('')}</nav>
 </header>
 ${sections}
+${phaseB}
 </body>
 </html>
 `;

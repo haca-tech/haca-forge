@@ -1,0 +1,20 @@
+// Phase B builder: writes each batch's pages (Flat SaaS) to mockups/desktop and mockups/mobile,
+// and the page list used by review.mjs. Usage: node ui-redesign/tools/phaseb.mjs
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { MENUS, page } from './lib.mjs';
+import { BATCH1, PEOPLE } from './batch1.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const BATCHES = [['Batch 1 · Calendar, plans and work', BATCH1]];
+const list = [];
+for (const [batch, pages] of BATCHES) {
+  for (const p of pages) {
+    const html = page({ dir: 'flat', title: p.title, body: p.body(), note: p.note, menu: MENUS[p.role], active: p.active, person: PEOPLE[p.role], counts: p.counts, bell: p.bell, overlay: p.overlay || '', routeNote: p.routeNote || '', back: p.back || '', phoneChrome: p.phoneChrome !== false });
+    for (const vp of ['desktop', 'mobile']) fs.writeFileSync(path.join(ROOT, 'mockups', vp, `${p.file}.html`), html);
+    list.push({ batch, file: p.file, role: p.role, title: p.title, note: p.note, routeNote: p.routeNote || '', old: p.old || null });
+  }
+}
+fs.writeFileSync(path.join(ROOT, 'tools', 'pages.json'), JSON.stringify(list, null, 2));
+console.log(list.length, 'pages');

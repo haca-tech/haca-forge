@@ -1,0 +1,83 @@
+[
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-calendar-month",
+    "role": "sm_manager",
+    "title": "Calendar",
+    "note": "Seen by every role with the Calendar (all 8). Add individual work: roles with calendar.plan (SM Manager) and Admin; hidden for read-only roles. Phone: an agenda that starts today and loads 7 days at a time, replacing the 160,648 px month list.",
+    "routeNote": "",
+    "old": "admin_calendar"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-calendar-plans",
+    "role": "sm_manager",
+    "title": "Calendar",
+    "note": "Plans and approval tab (/calendar?tab=plans). New plan and Add individual work: SM Manager (and Admin). Approvers see the same list and open a plan to review it. Read-only roles: list only, no buttons. No old capture of this tab in the audit.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "creative_lead-calendar-tracker",
+    "role": "creative_lead",
+    "title": "Calendar",
+    "note": "Content flow tracker tab. Paged at 25 rows, default \"Not yet published\", soonest first; the old tab rendered all 440 posts (110,277 px). Work time per step moves into the work detail and is not compared across people.",
+    "routeNote": "",
+    "old": "admin_calendar_tab_tracker"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-plan-grid",
+    "role": "sm_manager",
+    "title": "Plan grid",
+    "note": "Plan grid, edit mode, for the planner (SM Manager; Admin too). Sticky header row and first columns; problems shown in the cell and counted in the status bar. Phone: row cards with Edit row; Excel import stays on desktop.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "creative_lead-plan-grid-review",
+    "role": "creative_lead",
+    "title": "Plan review",
+    "note": "Review mode for approvers (Creative Manager, Marketing Growth Manager, Admin): approve rows, request changes with a reason, bulk decide, approve whole plan. Read-only roles see the rows without the buttons or checkboxes.",
+    "routeNote": "",
+    "old": "admin_calendar_plan-grid"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-plan-row-form",
+    "role": "sm_manager",
+    "title": "Plan grid",
+    "note": "Plan row form as a modal (desktop) and a bottom sheet (phone). Fields from PlansTab / PlanGridRowPanel: posting date, type, topic, brief, workflow with owner and deadline per step, content link, remarks. Error shown on the field and summarised at the top.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "creative_lead-work-items",
+    "role": "creative_lead",
+    "title": "Work",
+    "note": "All work tab. Default: open steps, deadline soonest first, 25 per page (old default: all 1,422 rows, oldest first). Seen by every role except Executive; read-only roles see the same list.",
+    "routeNote": "",
+    "old": "admin_work"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "creative_lead-work-detail",
+    "role": "creative_lead",
+    "title": "Work detail",
+    "note": "Work detail for an approver with a step waiting: Approve deliverable (primary) and Request rework, as in WorkDetailPage. Read-only roles: no buttons. Owner contact shown because the code shows it to this role; hidden for Viewer and Executive.",
+    "routeNote": "",
+    "old": "admin_work_id"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-work-issues",
+    "role": "sm_manager",
+    "title": "Work",
+    "note": "Issues and blockers, now a tab of Work. Figures shown are consistent with the dashboard (the audit saw 0 here vs 9 blocked on the dashboard: VERIFY in code).",
+    "routeNote": "Old URL <code>/issues</code> redirects to <code>/work?tab=issues</code> (same filters kept in the query). The \"Issues and Blockers\" menu item is removed; its count shows on the tab. Role note: Resolve needs <code>blocker.resolve.any</code> (SM Manager, Admin). Approvers classify revision flags (<code>revision.classify</code>) and do not see Resolve. VERIFY who may report a blocker.",
+    "old": "admin_issues"
+  }
+]

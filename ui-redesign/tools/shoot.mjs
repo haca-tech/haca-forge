@@ -47,7 +47,7 @@ async function capture(file, out, { w, h, mobile, full }) {
 const report = [];
 for (const vp of ['desktop', 'mobile']) {
   const dir = path.join(ROOT, 'mockups', vp);
-  for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.html')).sort()) {
+  for (const name of fs.readdirSync(dir).filter((f) => f.endsWith('.html') && (!process.env.ONLY || new RegExp(process.env.ONLY).test(f))).sort()) {
     const file = path.join(dir, name);
     const out = file.replace(/\.html$/, '.png');
     const check = await capture(file, out, vp === 'desktop' ? { w: 1440, h: 900 } : { w: 390, h: 844, mobile: true, full: true });

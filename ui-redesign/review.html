@@ -31,15 +31,21 @@
   .frame { max-height: 900px; overflow: auto; }
   .phone .frame { max-height: 1200px; }
   .frame img { display: block; width: 100%; height: auto; }
+  .row3.b { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 390px); }
+  .bh { font-size: 32px; line-height: 40px; }
+  .batch { background: #fff; }
+  .route { background: #fffbe6; border: 1px dashed #b49a2c; border-radius: 8px; padding: 8px 12px; }
+  .route code { font-size: 12px; }
 </style>
 </head>
 <body>
 <header>
   <img src="../apps/web/public/brand/haca-teamspace-lockup.png" alt="HACA Team-Space">
-  <h1>Redesign review · Phase A</h1>
+  <h1>Redesign review</h1>
+  <p><b>Phase A</b> (approved: Flat SaaS) is first; <b>Phase B</b> batches follow below.</p>
   <p>Each screen is shown three times: <b>Old</b> (the UI/UX audit capture of the current app) and the two <b>New</b> directions. Old desktop captures are full-page; new desktop captures are the 1440 × 900 viewport.</p>
   <p>Design system: <a href="design-system/roles.md">roles</a> · <a href="design-system/color-palette.md">colour</a> · <a href="design-system/typography.md">type</a> · <a href="design-system/component-guidelines.md">components</a> · <a href="design-system/tokens.css">tokens.css</a></p>
-  <nav class="toc"><a href="#creative_lead-dashboard">creative_lead-dashboard</a><a href="#sm_manager-dashboard">sm_manager-dashboard</a><a href="#admin-dashboard">admin-dashboard</a><a href="#creative_head-dashboard">creative_head-dashboard</a><a href="#executive-my-work">executive-my-work</a></nav>
+  <nav class="toc"><a href="#creative_lead-dashboard">A · creative_lead-dashboard</a><a href="#sm_manager-dashboard">A · sm_manager-dashboard</a><a href="#admin-dashboard">A · admin-dashboard</a><a href="#creative_head-dashboard">A · creative_head-dashboard</a><a href="#executive-my-work">A · executive-my-work</a><a href="#sm_manager-calendar-month">B · sm_manager-calendar-month</a><a href="#sm_manager-calendar-plans">B · sm_manager-calendar-plans</a><a href="#creative_lead-calendar-tracker">B · creative_lead-calendar-tracker</a><a href="#sm_manager-plan-grid">B · sm_manager-plan-grid</a><a href="#creative_lead-plan-grid-review">B · creative_lead-plan-grid-review</a><a href="#sm_manager-plan-row-form">B · sm_manager-plan-row-form</a><a href="#creative_lead-work-items">B · creative_lead-work-items</a><a href="#creative_lead-work-detail">B · creative_lead-work-detail</a><a href="#sm_manager-work-issues">B · sm_manager-work-issues</a></nav>
 </header>
 <section id="creative_lead-dashboard">
   <h2>Dashboard · <code>creative_lead-dashboard</code></h2>
@@ -119,6 +125,88 @@
     <figure class="old"><figcaption><span class="tag old">Old: Executive, Writer (Anjali Krishnan)</span></figcaption><div class="frame"><img src="old/writer1_my-work_390.png" alt="Old: Executive, Writer (Anjali Krishnan)" loading="lazy"></div></figure>
     <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/executive-my-work--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-my-work--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
     <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/executive-my-work--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-my-work--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section class="batch"><h2 class="bh">Phase B · Batch 1 · Calendar, plans and work</h2><p class="seen">Flat SaaS. Desktop 1440 × 900 viewport; phone 390 × 844, full page.</p></section>
+<section id="sm_manager-calendar-month">
+  <h2>Calendar · <code>sm_manager-calendar-month</code></h2>
+  <p class="seen">Seen by every role with the Calendar (all 8). Add individual work: roles with calendar.plan (SM Manager) and Admin; hidden for read-only roles. Phone: an agenda that starts today and loads 7 days at a time, replacing the 160,648 px month list.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_calendar_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-calendar-month.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-calendar-month.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-calendar-month.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-calendar-month-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-calendar-plans">
+  <h2>Calendar · <code>sm_manager-calendar-plans</code></h2>
+  <p class="seen">Plans and approval tab (/calendar?tab=plans). New plan and Add individual work: SM Manager (and Admin). Approvers see the same list and open a plan to review it. Read-only roles: list only, no buttons. No old capture of this tab in the audit.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-calendar-plans.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-calendar-plans.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-calendar-plans.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-calendar-plans-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-calendar-tracker">
+  <h2>Calendar · <code>creative_lead-calendar-tracker</code></h2>
+  <p class="seen">Content flow tracker tab. Paged at 25 rows, default "Not yet published", soonest first; the old tab rendered all 440 posts (110,277 px). Work time per step moves into the work detail and is not compared across people.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_calendar_tab_tracker_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-calendar-tracker.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-calendar-tracker.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-calendar-tracker.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-calendar-tracker-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-plan-grid">
+  <h2>Plan grid · <code>sm_manager-plan-grid</code></h2>
+  <p class="seen">Plan grid, edit mode, for the planner (SM Manager; Admin too). Sticky header row and first columns; problems shown in the cell and counted in the status bar. Phone: row cards with Edit row; Excel import stays on desktop.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-plan-grid.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-plan-grid.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-plan-grid.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-plan-grid-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-plan-grid-review">
+  <h2>Plan review · <code>creative_lead-plan-grid-review</code></h2>
+  <p class="seen">Review mode for approvers (Creative Manager, Marketing Growth Manager, Admin): approve rows, request changes with a reason, bulk decide, approve whole plan. Read-only roles see the rows without the buttons or checkboxes.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_calendar_plan-grid_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-plan-grid-review.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-plan-grid-review.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-plan-grid-review.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-plan-grid-review-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-plan-row-form">
+  <h2>Plan grid · <code>sm_manager-plan-row-form</code></h2>
+  <p class="seen">Plan row form as a modal (desktop) and a bottom sheet (phone). Fields from PlansTab / PlanGridRowPanel: posting date, type, topic, brief, workflow with owner and deadline per step, content link, remarks. Error shown on the field and summarised at the top.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-plan-row-form.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-plan-row-form.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-plan-row-form.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-plan-row-form-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-work-items">
+  <h2>Work · <code>creative_lead-work-items</code></h2>
+  <p class="seen">All work tab. Default: open steps, deadline soonest first, 25 per page (old default: all 1,422 rows, oldest first). Seen by every role except Executive; read-only roles see the same list.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_work_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-work-items.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-work-items.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-work-items.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-work-items-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-work-detail">
+  <h2>Work detail · <code>creative_lead-work-detail</code></h2>
+  <p class="seen">Work detail for an approver with a step waiting: Approve deliverable (primary) and Request rework, as in WorkDetailPage. Read-only roles: no buttons. Owner contact shown because the code shows it to this role; hidden for Viewer and Executive.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_work_id_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-work-detail.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-work-detail.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-work-detail.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-work-detail-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-work-issues">
+  <h2>Work · <code>sm_manager-work-issues</code></h2>
+  <p class="seen">Issues and blockers, now a tab of Work. Figures shown are consistent with the dashboard (the audit saw 0 here vs 9 blocked on the dashboard: VERIFY in code).</p><p class="seen route"><b>Routes:</b> Old URL <code>/issues</code> redirects to <code>/work?tab=issues</code> (same filters kept in the query). The "Issues and Blockers" menu item is removed; its count shows on the tab. Role note: Resolve needs <code>blocker.resolve.any</code> (SM Manager, Admin). Approvers classify revision flags (<code>revision.classify</code>) and do not see Resolve. VERIFY who may report a blocker.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_issues_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-work-issues.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-work-issues.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-work-issues.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-work-issues-full.png" alt="New · phone" loading="lazy"></div></figure>
   </div>
 </section>
 </body>
