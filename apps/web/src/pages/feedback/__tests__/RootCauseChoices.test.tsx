@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { CANONICAL_REVISION_ROOT_CAUSES } from '@mmp/shared';
-import { DecisionBar } from '../review-studio/DecisionBar';
+import { ReviewPanel } from '../review-studio/ReviewPanel';
 import { WorkDetailPage } from '../../work/WorkDetailPage';
 import { IssuesBlockersPage } from '../../issues/IssuesBlockersPage';
 import * as authContext from '../../../context/AuthContext';
@@ -35,8 +35,8 @@ beforeEach(() => {
 });
 
 describe('Revision root causes: only the 7 canonical values are offered', () => {
-  it('Review Studio decision bar', () => {
-    render(<DecisionBar hasComments commentCount={1} onApprove={vi.fn()} onRequestRevision={vi.fn()} />);
+  it('Review Studio revision dialog', () => {
+    render(<ReviewPanel layout="desktop" hasComments commentCount={1} onApprove={vi.fn()} onRequestRevision={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /request revision/i }));
     // Rework tracking: nothing chosen until the reviewer picks a cause; the 7 causes, in groups.
     const select = screen.getByLabelText(/^cause/i);

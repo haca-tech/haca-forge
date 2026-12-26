@@ -8,6 +8,7 @@ import mongoose from 'mongoose';
 import { Submission, SubmissionComment, Rating, EditorLock } from './model.js';
 import { WorkItem } from '../workItems/model.js';
 import { ContentPiece } from '../calendar/contentPiece.model.js';
+import { CalendarPlan } from '../calendar/plan.model.js';
 import { Person } from '../people/model.js';
 import { sanitizeDocumentPayload } from './sanitizer.js';
 import { shootDetailsFor } from './shootDetails.js';
@@ -528,6 +529,17 @@ function versionDelayReason(sub) {
   return list.filter((r) => r.kind !== 'post' && r.version === sub.version).pop() || null;
 }
 
+/**
+ * Review Studio header (Phase RS): the name of the plan the piece belongs to and who made that plan.
+ * Read-only, names only (no email or contact). Null when the piece or plan is missing.
+ */
+async function planNamesOf(piece) {
+  const planId = piece && typeof piece === 'object' ? piece.planId : null;
+  if (!planId || !mongoose.isValidObjectId(planId)) return { planName: null, plannedByName: null };
+  const plan = await CalendarPlan.findById(planId).select('title createdById').populate('createdById', 'name').lean();
+  return { planName: plan?.title || null, plannedByName: plan?.createdById?.name || null };
+}
+
 export async function getSubmissionById(submissionId, user) {
   const submission = await Submission.findById(submissionId)
     .populate('submittedById', 'name email role jobRole')
@@ -576,6 +588,7 @@ export async function getSubmissionById(submissionId, user) {
     // Delay reasons: a worker sees only their own (read-only roles see them).
     if (isTeamMember(user) && subPrivate.workItemId && typeof subPrivate.workItemId === 'object') delete subPrivate.workItemId.delayReasons;
     else subPrivate.delayReason = versionDelayReason(subPrivate);
+    Object.assign(subPrivate, await planNamesOf(submission.contentPieceId));
     return subPrivate;
   }
 
@@ -594,6 +607,7 @@ export async function getSubmissionById(submissionId, user) {
   subObj.clipReview = await clipReviewApplies(submission.workItemId, submission);
   // The delay reason given with this version, if it was late (shown above the decision bar).
   subObj.delayReason = versionDelayReason(subObj);
+  Object.assign(subObj, await planNamesOf(submission.contentPieceId));
 
   return subObj;
 }
