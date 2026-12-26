@@ -5609,3 +5609,62 @@ The brief said `CONTEXT.md` and `WORKSPACES.md` list BullMQ/Redis; they do not. 
   - Web build: clean, with only the existing large-chunk warning.
   - Tests: API 155 files / 2382 tests and web 109 files / 998 tests, all passed, no skips.
 - **Branch:** `docs-refresh`, merged into `develop` with `--no-ff` (not pushed).
+
+## Release 2026-12-26
+
+- **Releases on `main`:**
+  - `cc36f39`: "release: Team-Space rebrand, installable app, performance, brand icons".
+  - `dfa7689`: short installed app name Team-Space.
+  - `07b14c2`: "release: UI/UX audit, redesign proposal, docs refresh (docs only)". Nothing under `apps/` or `packages/` changed since `dfa7689`. `/ui-redesign` is 398 files, 18.9 MB, outside `apps/web/public` and the web build.
+- **Gate on `develop` `571d62d`:**
+  - Typecheck: 0 errors.
+  - Web build: clean.
+  - Tests: API 155 files / 2382 tests and web 109 / 998, with 0 failed and 0 skipped.
+- **Pushes:** `origin/main` `07b14c2` and `origin/develop` `571d62d`. The first `main` push failed ("remote end hung up"), so `develop` was pushed first; the `main` retry succeeded.
+
+### Step 2: production check (read-only GETs, https://space.harisandcoacademy.com)
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Version | PASS | The deployed entry is `index-7vL85anA.js`. The CSS (`index-Dqi_6yzW.css`) and 53 of the 54 JS chunks match the local `main` build exactly, apart from hashed names. The entry differs only by the build-time API base URL (Cloudflare's production value against the local `.env`) and the minifier names that follow from it. |
+| 2 | Headers | PASS | `/assets/index-*.js`: `public, max-age=31536000, immutable` · `/sw.js`: `no-cache` · `/`: `public, max-age=0, must-revalidate` · `/index.html`: 308 to `/` |
+| 3a | Brand files (15) | PASS | 200, the right content type, and the same sha256 as the git blobs. A Windows checkout with `core.autocrlf=true` has CRLF in the SVGs and the manifest, so a local hash differs. |
+| 3b | Deleted old files | FAIL (1 file) | 7 old names return the SPA page. `brand/haca-teamspace-compact.png` is still served as the old image from the Cloudflare edge cache (`CF-Cache-Status: HIT`, `Age` about 4.3 days, `Cache-Control: public, s-maxage=604800`). That rule is not in `_headers`, so it is a Cloudflare setting. Nothing references the file. |
+| 4 | Manifest | PASS | Valid JSON; `name` and `short_name` are "Team-Space". Every icon `src` with `?v=2` returns 200, and the sizes match: 192, 512, 512 maskable, and `favicon.svg` declared `any`. |
+| 5 | `/api/health` via the Pages forwarding | PASS | 10/10 returned 200; p50 142 ms, p95 254 ms |
+| 6 | Installability (headless Chrome) | PASS | 0 installability errors and 0 manifest errors (`/site.webmanifest?v=3`). The service worker `/sw.js` is activated at scope `/` and controls the page after a reload. No page exceptions. |
+| 7 | Old brand text | PASS | No "forge" in `/login` or the entry chunk. The only "media manager" match is the job title "Social Media Manager". |
+
+- **3b, pending (owner):** purge `https://space.harisandcoacademy.com/brand/haca-teamspace-compact.png` in Cloudflare (Caching → Purge by URL), or let it expire within the 7-day `s-maxage`.
+- **Step 3 (test account):** not run; no credentials were sent.
+
+### Owner scripts (not run by the assistant)
+
+**`sync-indexes.js`: optional.**
+- Mongoose `autoIndex` is on: the default in Mongoose 8.24.5, and the app never turns it off. So the API builds the declared indexes, including the PERF indexes `workitems.updatedAt` and `contentpieces.pendingEdit.status`, at startup.
+- An autoIndex failure is not logged. A dry run (read-only) confirms it.
+- Use `--confirm` only if the dry run lists indexes to create. The script never drops an index.
+
+**`sync-team-chat.js`: dry run recommended.**
+- Since PERF, `GET /api/chat/channels` no longer adds members. Membership changes only on create, approve, reactivate, and role or status changes.
+- Accounts that relied on the old add-on-open behaviour may be missing, for example ones made by seed or setup scripts, or migrated from `team_member`. People who may no longer chat may still be members.
+- The dry run lists the emails it would add and remove. Use `--confirm` only if it lists changes. Running it again is safe.
+
+**Commands** (PowerShell, from the owner's computer; the URI is set for the session only and never saved):
+
+```powershell
+cd <path-to>\haca-forge
+npm install
+npm run build -w packages/shared
+cd apps\api
+$env:MONGODB_URI = "<production MongoDB URI, including the database name>"
+node scripts/sync-indexes.js --db-name=<dbName> --allow-remote              # dry run
+node scripts/sync-indexes.js --db-name=<dbName> --allow-remote --confirm    # only if it lists indexes to create
+node scripts/sync-team-chat.js --db-name=<dbName> --allow-remote            # dry run
+node scripts/sync-team-chat.js --db-name=<dbName> --allow-remote --confirm  # only if it lists adds or removes
+Remove-Item Env:MONGODB_URI
+```
+
+- `--db-name` must equal the URI's database.
+- The scripts refuse a remote database without `--allow-remote`, and they write nothing without `--confirm`.
+- Build indexes on Atlas outside busy hours.
