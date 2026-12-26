@@ -1,0 +1,32 @@
+[
+  {
+    "file": "creative_lead-dashboard",
+    "role": "creative_lead",
+    "title": "Dashboard",
+    "note": "Seen by: Creative Manager (creative_lead) and Marketing Growth Manager (growth_lead). Same permissions, same screen."
+  },
+  {
+    "file": "sm_manager-dashboard",
+    "role": "sm_manager",
+    "title": "Dashboard",
+    "note": "Seen by: SM Manager. Only role with New plan (calendar.plan and not admin). Attention = operations + its own requests sent back."
+  },
+  {
+    "file": "admin-dashboard",
+    "role": "admin",
+    "title": "Dashboard",
+    "note": "Seen by: Admin. Attention covers every kind, including access requests."
+  },
+  {
+    "file": "creative_head-dashboard",
+    "role": "creative_head",
+    "title": "Dashboard",
+    "note": "Seen by: Marketing Head (creative_head), Production Head (production_head) and Viewer. Read-only: no action buttons; rows open for reading. Viewer differs: menu is Dashboard, Calendar, Published, Work, Reports; no \"step limit\" link (no people.view); contact details redacted."
+  },
+  {
+    "file": "executive-my-work",
+    "role": "executive",
+    "title": "My Work",
+    "note": "Seen by: Executive (worker: Writer, Cinematographer, Graphic Designer, Video Editor, All Rounder). Own work only: no team data, no other people's contacts. Elapsed time is their own, since Start; no countdowns."
+  }
+]
