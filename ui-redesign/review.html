@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Team-Space redesign · review gallery</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="design-system/tokens.css">
+<style>
+  body { margin: 0; font-family: var(--font); color: var(--text); background: var(--canvas); font-size: 14px; line-height: 20px; }
+  header { padding: 32px; background: #fff; border-bottom: 1px solid var(--border); }
+  header img { height: 20px; }
+  h1 { font-size: 32px; line-height: 40px; margin: 16px 0 4px; color: var(--ink); }
+  header p { margin: 4px 0; color: var(--text-2); max-width: 90ch; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  nav.toc a { height: 32px; display: inline-flex; align-items: center; padding: 0 12px; border: 1px solid var(--border-input); border-radius: 8px; color: var(--ink); text-decoration: none; background: #fff; }
+  section { padding: 32px; border-bottom: 1px solid var(--border); }
+  h2 { font-size: 24px; line-height: 32px; margin: 0; color: var(--ink); }
+  h2 code { font-size: 14px; color: var(--muted); font-weight: 500; }
+  h3 { font-size: 16px; margin: 24px 0 12px; color: var(--text-2); font-weight: 600; }
+  .seen { color: var(--text-2); max-width: 110ch; margin: 8px 0 0; }
+  .row3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .row3.phone { grid-template-columns: repeat(3, minmax(0, 390px)); }
+  figure { margin: 0; background: #fff; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  figure.old { opacity: .97; }
+  figcaption { padding: 8px 12px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; line-height: 16px; }
+  figcaption a { color: var(--accent); margin-left: auto; }
+  .tag { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; border-radius: 6px; font-weight: 600; }
+  .tag.old { background: var(--st-changes-bg); color: var(--st-changes-fg); }
+  .tag.new { background: var(--st-approved-bg); color: var(--st-approved-fg); }
+  .frame { max-height: 900px; overflow: auto; }
+  .phone .frame { max-height: 1200px; }
+  .frame img { display: block; width: 100%; height: auto; }
+  .row3.b { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 390px); }
+  .bh { font-size: 32px; line-height: 40px; }
+  .batch { background: #fff; }
+  .route { background: #fffbe6; border: 1px dashed #b49a2c; border-radius: 8px; padding: 8px 12px; }
+  .route code { font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="../apps/web/public/brand/haca-teamspace-lockup.png" alt="HACA Team-Space">
+  <h1>Redesign review</h1>
+  <p><b>Phase A</b> (approved: Flat SaaS) is first; <b>Phase B</b> batches follow below.</p>
+  <p>Each screen is shown three times: <b>Old</b> (the UI/UX audit capture of the current app) and the two <b>New</b> directions. Old desktop captures are full-page; new desktop captures are the 1440 × 900 viewport.</p>
+  <p>Design system: <a href="design-system/roles.md">roles</a> · <a href="design-system/color-palette.md">colour</a> · <a href="design-system/typography.md">type</a> · <a href="design-system/component-guidelines.md">components</a> · <a href="design-system/tokens.css">tokens.css</a></p>
+  <nav class="toc"><a href="#creative_lead-dashboard">A · creative_lead-dashboard</a><a href="#sm_manager-dashboard">A · sm_manager-dashboard</a><a href="#admin-dashboard">A · admin-dashboard</a><a href="#creative_head-dashboard">A · creative_head-dashboard</a><a href="#executive-my-work">A · executive-my-work</a><a href="#sm_manager-calendar-month">B · sm_manager-calendar-month</a><a href="#sm_manager-calendar-plans">B · sm_manager-calendar-plans</a><a href="#creative_lead-calendar-tracker">B · creative_lead-calendar-tracker</a><a href="#sm_manager-plan-grid">B · sm_manager-plan-grid</a><a href="#creative_lead-plan-grid-review">B · creative_lead-plan-grid-review</a><a href="#sm_manager-plan-row-form">B · sm_manager-plan-row-form</a><a href="#creative_lead-work-items">B · creative_lead-work-items</a><a href="#creative_lead-work-detail">B · creative_lead-work-detail</a><a href="#sm_manager-work-issues">B · sm_manager-work-issues</a><a href="#creative_lead-review-hub">B · creative_lead-review-hub</a><a href="#creative_lead-review-studio-video">B · creative_lead-review-studio-video</a><a href="#creative_lead-review-studio-approve">B · creative_lead-review-studio-approve</a><a href="#creative_lead-review-studio-revision">B · creative_lead-review-studio-revision</a><a href="#creative_lead-review-studio-shoot">B · creative_lead-review-studio-shoot</a><a href="#executive-ws-writing">B · executive-ws-writing</a><a href="#executive-ws-design">B · executive-ws-design</a><a href="#executive-ws-shoot">B · executive-ws-shoot</a><a href="#executive-ws-edit">B · executive-ws-edit</a><a href="#sm_manager-ws-post">B · sm_manager-ws-post</a><a href="#admin-team-directory">B · admin-team-directory</a><a href="#creative_lead-team-workload">B · creative_lead-team-workload</a><a href="#creative_lead-profile-overview">B · creative_lead-profile-overview</a><a href="#creative_lead-profile-work">B · creative_lead-profile-work</a><a href="#creative_lead-profile-report">B · creative_lead-profile-report</a><a href="#creative_lead-profile-ratings">B · creative_lead-profile-ratings</a><a href="#creative_lead-profile-activity">B · creative_lead-profile-activity</a><a href="#creative_lead-profile-changes">B · creative_lead-profile-changes</a><a href="#admin-profile-account">B · admin-profile-account</a><a href="#executive-my-profile">B · executive-my-profile</a><a href="#executive-edit-profile">B · executive-edit-profile</a><a href="#executive-avatar-crop">B · executive-avatar-crop</a><a href="#executive-settings-security">B · executive-settings-security</a><a href="#executive-settings-notifications">B · executive-settings-notifications</a><a href="#executive-settings-preferences">B · executive-settings-preferences</a><a href="#sm_manager-chat-list">B · sm_manager-chat-list</a><a href="#sm_manager-chat-thread">B · sm_manager-chat-thread</a><a href="#creative_head-chat-readonly">B · creative_head-chat-readonly</a><a href="#executive-notifications">B · executive-notifications</a><a href="#creative_lead-reports">B · creative_lead-reports</a><a href="#sm_manager-published">B · sm_manager-published</a><a href="#admin-admin-requests">B · admin-admin-requests</a><a href="#admin-admin-requests-reject">B · admin-admin-requests-reject</a><a href="#admin-admin-access">B · admin-admin-access</a><a href="#admin-admin-live">B · admin-admin-live</a><a href="#public-sign-in">B · public-sign-in</a><a href="#public-forgot-password">B · public-forgot-password</a><a href="#public-set-password">B · public-set-password</a><a href="#public-reset-expired">B · public-reset-expired</a><a href="#state-loading-review-hub">B · state-loading-review-hub</a><a href="#state-error-reports">B · state-error-reports</a><a href="#state-empty-notifications">B · state-empty-notifications</a><a href="#state-noaccess-team">B · state-noaccess-team</a></nav>
+</header>
+<section id="creative_lead-dashboard">
+  <h2>Dashboard · <code>creative_lead-dashboard</code></h2>
+  <p class="seen">Seen by: Creative Manager (creative_lead) and Marketing Growth Manager (growth_lead). Same permissions, same screen.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: Creative Manager (Rahul Varma)</span></figcaption><div class="frame"><img src="old/creative_lead_dashboard_1440.png" alt="Old: Creative Manager (Rahul Varma)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/creative_lead-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-dashboard--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/creative_lead-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-dashboard--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: Creative Manager (Rahul Varma)</span></figcaption><div class="frame"><img src="old/creative_lead_dashboard_390.png" alt="Old: Creative Manager (Rahul Varma)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/creative_lead-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-dashboard--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/creative_lead-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-dashboard--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-dashboard">
+  <h2>Dashboard · <code>sm_manager-dashboard</code></h2>
+  <p class="seen">Seen by: SM Manager. Only role with New plan (calendar.plan and not admin). Attention = operations + its own requests sent back.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: SM Manager (Sara Menon)</span></figcaption><div class="frame"><img src="old/sm_manager_dashboard_1440.png" alt="Old: SM Manager (Sara Menon)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/sm_manager-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-dashboard--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/sm_manager-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-dashboard--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: SM Manager (Sara Menon)</span></figcaption><div class="frame"><img src="old/sm_manager_dashboard_390.png" alt="Old: SM Manager (Sara Menon)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/sm_manager-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-dashboard--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/sm_manager-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-dashboard--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="admin-dashboard">
+  <h2>Dashboard · <code>admin-dashboard</code></h2>
+  <p class="seen">Seen by: Admin. Attention covers every kind, including access requests.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: Admin (Arun Nair)</span></figcaption><div class="frame"><img src="old/admin_dashboard_1440.png" alt="Old: Admin (Arun Nair)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/admin-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-dashboard--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/admin-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-dashboard--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: Admin (Arun Nair)</span></figcaption><div class="frame"><img src="old/admin_dashboard_390.png" alt="Old: Admin (Arun Nair)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/admin-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-dashboard--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/admin-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-dashboard--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_head-dashboard">
+  <h2>Dashboard · <code>creative_head-dashboard</code></h2>
+  <p class="seen">Seen by: Marketing Head (creative_head), Production Head (production_head) and Viewer. Read-only: no action buttons; rows open for reading. Viewer differs: menu is Dashboard, Calendar, Published, Work, Reports; no "step limit" link (no people.view); contact details redacted.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: Viewer (Joseph Mathew). The audit has no Marketing Head capture; it is the same page.</span></figcaption><div class="frame"><img src="old/viewer_dashboard_1440.png" alt="Old: Viewer (Joseph Mathew). The audit has no Marketing Head capture; it is the same page." loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/creative_head-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_head-dashboard--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/creative_head-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_head-dashboard--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: Viewer (Joseph Mathew). The audit has no Marketing Head capture; it is the same page.</span></figcaption><div class="frame"><img src="old/viewer_dashboard_390.png" alt="Old: Viewer (Joseph Mathew). The audit has no Marketing Head capture; it is the same page." loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/creative_head-dashboard--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_head-dashboard--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/creative_head-dashboard--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_head-dashboard--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-my-work">
+  <h2>My Work · <code>executive-my-work</code></h2>
+  <p class="seen">Seen by: Executive (worker: Writer, Cinematographer, Graphic Designer, Video Editor, All Rounder). Own work only: no team data, no other people's contacts. Elapsed time is their own, since Start; no countdowns.</p>
+  <h3>Desktop 1440 × 900</h3>
+  <div class="row3">
+    <figure class="old"><figcaption><span class="tag old">Old: Executive, Writer (Anjali Krishnan)</span></figcaption><div class="frame"><img src="old/writer1_my-work_1440.png" alt="Old: Executive, Writer (Anjali Krishnan)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/desktop/executive-my-work--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-my-work--glass.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/desktop/executive-my-work--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-my-work--flat.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+  <h3>Phone 390 × 844 (full page; the first 844 px is the viewport)</h3>
+  <div class="row3 phone">
+    <figure class="old"><figcaption><span class="tag old">Old: Executive, Writer (Anjali Krishnan)</span></figcaption><div class="frame"><img src="old/writer1_my-work_390.png" alt="Old: Executive, Writer (Anjali Krishnan)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 1 · Refined glass</span> <a href="mockups/mobile/executive-my-work--glass.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-my-work--glass-full.png" alt="New: Direction 1 · Refined glass" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New: Direction 2 · Flat SaaS</span> <a href="mockups/mobile/executive-my-work--flat.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-my-work--flat-full.png" alt="New: Direction 2 · Flat SaaS" loading="lazy"></div></figure>
+  </div>
+</section>
+<section class="batch"><h2 class="bh">Phase B · Batch 1 · Calendar, plans and work</h2><p class="seen">Flat SaaS. Desktop 1440 × 900 viewport; phone 390 × 844, full page.</p></section>
+<section id="sm_manager-calendar-month">
+  <h2>Calendar · <code>sm_manager-calendar-month</code></h2>
+  <p class="seen">Seen by every role with the Calendar (all 8). Add individual work: roles with calendar.plan (SM Manager) and Admin; hidden for read-only roles. Phone: an agenda that starts today and loads 7 days at a time, replacing the 160,648 px month list.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_calendar_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-calendar-month.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-calendar-month.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-calendar-month.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-calendar-month-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-calendar-plans">
+  <h2>Calendar · <code>sm_manager-calendar-plans</code></h2>
+  <p class="seen">Plans and approval tab (/calendar?tab=plans). New plan and Add individual work: SM Manager (and Admin). Approvers see the same list and open a plan to review it. Read-only roles: list only, no buttons. No old capture of this tab in the audit.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-calendar-plans.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-calendar-plans.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-calendar-plans.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-calendar-plans-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-calendar-tracker">
+  <h2>Calendar · <code>creative_lead-calendar-tracker</code></h2>
+  <p class="seen">Content flow tracker tab. Paged at 25 rows, default "Not yet published", soonest first; the old tab rendered all 440 posts (110,277 px). Work time per step moves into the work detail and is not compared across people.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_calendar_tab_tracker_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-calendar-tracker.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-calendar-tracker.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-calendar-tracker.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-calendar-tracker-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-plan-grid">
+  <h2>Plan grid · <code>sm_manager-plan-grid</code></h2>
+  <p class="seen">Plan grid, edit mode, for the planner (SM Manager; Admin too). Sticky header row and first columns; problems shown in the cell and counted in the status bar. Phone: row cards with Edit row; Excel import stays on desktop.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-plan-grid.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-plan-grid.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-plan-grid.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-plan-grid-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-plan-grid-review">
+  <h2>Plan review · <code>creative_lead-plan-grid-review</code></h2>
+  <p class="seen">Review mode for approvers (Creative Manager, Marketing Growth Manager, Admin): approve rows, request changes with a reason, bulk decide, approve whole plan. Read-only roles see the rows without the buttons or checkboxes.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_calendar_plan-grid_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-plan-grid-review.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-plan-grid-review.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-plan-grid-review.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-plan-grid-review-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-plan-row-form">
+  <h2>Plan grid · <code>sm_manager-plan-row-form</code></h2>
+  <p class="seen">Plan row form as a modal (desktop) and a bottom sheet (phone). Fields from PlansTab / PlanGridRowPanel: posting date, type, topic, brief, workflow with owner and deadline per step, content link, remarks. Error shown on the field and summarised at the top.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-plan-row-form.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-plan-row-form.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-plan-row-form.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-plan-row-form-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-work-items">
+  <h2>Work · <code>creative_lead-work-items</code></h2>
+  <p class="seen">All work tab. Default: open steps, deadline soonest first, 25 per page (old default: all 1,422 rows, oldest first). Seen by every role except Executive; read-only roles see the same list.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_work_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-work-items.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-work-items.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-work-items.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-work-items-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-work-detail">
+  <h2>Work detail · <code>creative_lead-work-detail</code></h2>
+  <p class="seen">Work detail for an approver with a step waiting: Approve deliverable (primary) and Request rework, as in WorkDetailPage. Read-only roles: no buttons. Owner contact shown because the code shows it to this role; hidden for Viewer and Executive.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_work_id_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-work-detail.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-work-detail.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-work-detail.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-work-detail-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-work-issues">
+  <h2>Work · <code>sm_manager-work-issues</code></h2>
+  <p class="seen">Issues and blockers, now a tab of Work. Counts Blocker records (4); the dashboard tile counts blocked or paused steps (9). Why they differ: roles.md, Batch 1 answers §2.</p><p class="seen route"><b>Routes:</b> Old URL <code>/issues</code> redirects to <code>/work?tab=issues</code> (same filters kept in the query). The "Issues and Blockers" menu item is removed; its count shows on the tab. Role note: Resolve needs <code>blocker.resolve.any</code> (SM Manager, Admin). Approvers classify revision flags (<code>revision.classify</code>) and do not see Resolve. VERIFY who may report a blocker.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_issues_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-work-issues.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-work-issues.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-work-issues.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-work-issues-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section class="batch"><h2 class="bh">Phase B · Batch 2 · Review and workspaces</h2><p class="seen">Flat SaaS. Desktop 1440 × 900 viewport; phone 390 × 844, full page.</p></section>
+<section id="creative_lead-review-hub">
+  <h2>Review Hub · <code>creative_lead-review-hub</code></h2>
+  <p class="seen">Approver view (Creative Manager, Marketing Growth Manager, Admin). Tabs and order from apps/api/src/modules/reviewHub/v2.service.js:53-68 and order.js (urgent or overdue first, then longest waiting, then due soonest). Quiet row actions; one primary: Open Review Studio (a secondary button today). VERIFY: no step-type filter exists in code (filters are calendar and search, v2.service.js:114-117), so none is drawn. Paging changes from 20 per page to the 25 + Load more pattern.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/creative_lead_feedback_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-hub.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-hub.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-hub.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-hub-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-review-studio-video">
+  <h2>Review Studio · <code>creative_lead-review-studio-video</code></h2>
+  <p class="seen">Edit step: video player with timecode comment pins (VideoPlayerViewer.tsx), version tabs (versions list today in ReviewStudioSidebar.tsx:195), side tabs Comments / Brief / Earlier outputs / Versions, queue position with previous and next, sticky decision bar with the existing shortcuts. Phone: viewer, then tabs, decision bar fixed at the bottom.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_feedback_review-studio_workItemId_id_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-studio-video.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-studio-video.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-studio-video.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-studio-video-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-review-studio-approve">
+  <h2>Review Studio · <code>creative_lead-review-studio-approve</code></h2>
+  <p class="seen">Design step with image point pins (ImageViewer.tsx: x/y percent). Approve modal in its error state: rating 1-5 is required (DecisionBar.tsx:109-110); quality tags optional (DecisionBar.tsx:6-13); optional feedback; "Also share to Team chat". The 3-ratings rule for averages is stated, not changed.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-studio-approve.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-studio-approve.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-studio-approve.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-studio-approve-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-review-studio-revision">
+  <h2>Review Studio · <code>creative_lead-review-studio-revision</code></h2>
+  <p class="seen">Script step (document viewer, Malayalam in Manjari). Request revision modal in its error state: one of the 7 canonical root causes (packages/shared/src/index.ts:652-660, "Choose the cause of this change request.") and at least one pinned comment or a written note (DecisionBar.tsx:124-128).</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-studio-revision.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-studio-revision.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-studio-revision.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-studio-revision-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-review-studio-shoot">
+  <h2>Review Studio · <code>creative_lead-review-studio-shoot</code></h2>
+  <p class="seen">Shoot review per clip: Approve clip / Reshoot (ShootReviewView.tsx, ClipCard.tsx), clip thread count, then Approve shoot. VERIFY: whether Approve shoot is blocked until every clip is decided; the bar only shows the count.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-review-studio-shoot.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-review-studio-shoot.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-review-studio-shoot.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-review-studio-shoot-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-ws-writing">
+  <h2>Writing Studio · <code>executive-ws-writing</code></h2>
+  <p class="seen">Writer (Executive). A4 canvas with Manjari Malayalam, scene table with a Visual column that feeds the automatic shot list (WritingStudioSidebar.tsx:169-172, 484-490), duration estimate vs reel target, hook check, comments. Own due date and own time since Start only. VERIFY: caption and hashtag counters are not in the Writing Studio code (captions are written on the Post step, MediaWorkspacePage.tsx:242), so they are not drawn; scene-table header names are not fixed in code (insertTable 4×4, WritingStudioRibbon.tsx:117-122). Desktop-only: fonts, zoom, inserting a scene table, Find and replace, PDF export. The old capture shows the workspace locked in the demo.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/writer1_work_id_writing-studio_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-ws-writing.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-ws-writing.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-ws-writing.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-ws-writing-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-ws-design">
+  <h2>Design workspace · <code>executive-ws-design</code></h2>
+  <p class="seen">Graphic Designer (Executive) on rework. Approved copy panel with copy buttons (Headline, Subhead, Body copy, Call to action), size guides (Feed square 1080×1080, Story/Reel 1080×1920, multi-page PDF), slide order strip, upload; the review note and root cause. Phone: slides reorder with move buttons instead of drag (VERIFY: drag order exists, move buttons are a phone proposal).</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/designer1_work_id_design_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-ws-design.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-ws-design.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-ws-design.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-ws-design-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-ws-shoot">
+  <h2>Shoot workspace · <code>executive-ws-shoot</code></h2>
+  <p class="seen">Cinematographer (Executive). Record clip and upload, upload progress (UploadManager.tsx), per-clip metadata, status and thread (ClipCard.tsx, MediaThread.tsx), Replace this clip on a reshoot, shot coverage checklist from the approved script. Phone is the main shoot device: the same page, one column, Record clip first.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/video1_work_id_shoot_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-ws-shoot.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-ws-shoot.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-ws-shoot.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-ws-shoot-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-ws-edit">
+  <h2>Edit workspace · <code>executive-ws-edit</code></h2>
+  <p class="seen">Video Editor (Executive) on rework. Own cut with timecode notes, automatic 9:16 and 90-second checks (EditWorkspace.tsx), revision checklist with Mark addressed, footage from Shoot (read-only, download), upload revised cut with notes. Desktop-only: none; on a phone the footage list starts collapsed.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/editor1_work_id_edit_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-ws-edit.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-ws-edit.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-ws-edit.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-ws-edit-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-ws-post">
+  <h2>Post workspace · <code>sm_manager-ws-post</code></h2>
+  <p class="seen">Post step (SM Manager). Approved deliverable with Download, the 4-item pre-posting checklist and posting notes (PostWorkspace.tsx), optional post asset upload, live link required to Mark as posted (PostWorkspace.tsx:51, 378-433). No publish-date timer. VERIFY: "copy caption / hashtags" is not in the Post workspace code, so it is not drawn.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/sm_manager_work_id_post_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-ws-post.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-ws-post.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-ws-post.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-ws-post-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section class="batch"><h2 class="bh">Phase B · Batch 3 · Team, profiles and settings</h2><p class="seen">Flat SaaS. Desktop 1440 × 900 viewport; phone 390 × 844, full page.</p></section>
+<section id="admin-team-directory">
+  <h2>Team · <code>admin-team-directory</code></h2>
+  <p class="seen">Team Directory, Admin (Invite user needs user.manage, TeamDirectoryPage.tsx:52, 149). Visible to roles with people.view: Admin, Marketing Head, Production Head, Creative Manager, Marketing Growth Manager, SM Manager (App.tsx route guard; API team/routes.js:34). Not Executive, not Viewer. Sort: Name A-Z / Z-A, Department, Job role only (server refuses load, team/service.js:181-183). Bands are the code's step-count bands. No contact details on the list (the code shows none). "Can't own steps" for an Executive with no worker job role (TeamDirectoryPage.tsx:372-384). Table on desktop, cards on the phone.</p><p class="seen route"><b>Routes:</b> Team becomes one page with two tabs. <code>/team</code> opens Directory (unchanged). <code>/workload</code> redirects to <code>/team?tab=workload</code>. <code>/team/members/:id/work</code> still redirects to <code>/team</code>.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_team_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/admin-team-directory.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-team-directory.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/admin-team-directory.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-team-directory-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-team-workload">
+  <h2>Team · <code>creative_lead-team-workload</code></h2>
+  <p class="seen">Team · Workload. Step-taking people only (Executives, SM Manager), sorted by name (workload/service.js:91-101). Due this week = steps to act on due in the next 7 days, overdue included, against the person's limit (default 4); unclamped ("6 of 4 · 2 over the limit"). Bands Available / Busy / Over (shared index.ts:4802-4806). DECIDED: keep step counts; the unused % bands are removed. Edit limit: people.manage_operational (Creative Manager, Marketing Growth Manager, Admin). Suggest an owner: assignment.override.</p><p class="seen route"><b>Routes:</b> Team becomes one page with two tabs. <code>/team</code> opens Directory (unchanged). <code>/workload</code> redirects to <code>/team?tab=workload</code>. <code>/team/members/:id/work</code> still redirects to <code>/team</code>.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_workload_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-team-workload.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-team-workload.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-team-workload.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-team-workload-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-profile-overview">
+  <h2>Riya Thomas · <code>creative_lead-profile-overview</code></h2>
+  <p class="seen">Worker Profile, Overview tab, Creative Manager viewing an Executive. Tabs for an Executive's profile: Overview, Work, Report, Ratings, Activity, plus Changes Log for Admin, Creative Manager and Marketing Growth Manager only (WorkerProfilePage.tsx:296-306). Actions for the Creative Manager: Reassign steps, Edit operational details; no Edit profile (self or Admin only). Contact details shown: hidden only from Executive and Viewer, who cannot open other profiles anyway. Right now, Next up and Steps due per week (last 8 weeks) from the code.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_team_id_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-profile-overview.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-profile-overview.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-profile-overview.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-profile-overview-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-profile-work">
+  <h2>Riya Thomas · <code>creative_lead-profile-work</code></h2>
+  <p class="seen">Work tab: each step with stage, status, calendar, due, net work time, approval wait, revisions, and a Timeline that opens in place (WorkerProfilePage.tsx:1052-1150). Paging pattern applied.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-profile-work.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-profile-work.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-profile-work.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-profile-work-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-profile-report">
+  <h2>Riya Thomas · <code>creative_lead-profile-report</code></h2>
+  <p class="seen">Report tab (was "Performance"; R4). The anti-ranking notice exactly where the code shows it (ProfileReportTab.tsx COACHING_NOTE). Same report as Reports with the person fixed: Planned, Completed, Pending, Late / overdue now; quality block with average (7 ratings, so shown), distribution and first-pass approval. Download PDF and Export CSV need team.profile.report. The full report sections below (Why delays happened, By calendar, Works) are unchanged and not drawn here.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-profile-report.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-profile-report.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-profile-report.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-profile-report-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-profile-ratings">
+  <h2>Vishnu Prasad · <code>creative_lead-profile-ratings</code></h2>
+  <p class="seen">Ratings tab with fewer than 3 ratings: "Collecting baseline" (COLLECTING_BASELINE, shared index.ts:4346); the code's text is "Fewer than 3 ratings received. Average rating is kept confidential until minimum 3 reviews are recorded." (WorkerProfilePage.tsx:1200-1203). With 3 or more, the average and the count show (see the Report tab).</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-profile-ratings.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-profile-ratings.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-profile-ratings.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-profile-ratings-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-profile-activity">
+  <h2>Riya Thomas · <code>creative_lead-profile-activity</code></h2>
+  <p class="seen">Activity tab: the code lists action, entity and actor with a timestamp (WorkerProfilePage.tsx:1210-1236). Redesign writes each event as a plain sentence with the work item as a link. Paging pattern applied.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-profile-activity.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-profile-activity.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-profile-activity.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-profile-activity-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-profile-changes">
+  <h2>Riya Thomas · <code>creative_lead-profile-changes</code></h2>
+  <p class="seen">Changes Log tab: Date and time, Changed by, Field, Old value, New value, Reason (WorkerProfilePage.tsx:1238-1270). Shown to Admin, Creative Manager and Marketing Growth Manager only. BUG decided: the API (team/routes.js:45) is narrowed to the same three roles.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-profile-changes.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-profile-changes.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-profile-changes.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-profile-changes-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="admin-profile-account">
+  <h2>Riya Thomas · <code>admin-profile-account</code></h2>
+  <p class="seen">Admin view. Edit profile, Reassign steps and Edit operational details stay in the header. The admin-only account actions (AdminAccountActions.tsx: Change role, Reset password, Regenerate password, Force logout; Suspend from WorkerProfilePage.tsx:777-787, 618-630) move to a separate "Account controls" danger area at the end of the page, never beside Edit profile, each with its consequence in one line from the code's confirm dialogs. Never shown on the Admin's own profile.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_team_id_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/admin-profile-account.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-profile-account.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/admin-profile-account.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-profile-account-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-my-profile">
+  <h2>My profile · <code>executive-my-profile</code></h2>
+  <p class="seen">My Profile (Executive, /profile). The transparency notice exactly as the code shows it to a worker on their own profile (WorkerProfilePage.tsx:653-662). Own figures only; no Changes Log; Report tab without downloads (an Executive has no team.profile.report). Photo editable (self).</p><p class="seen route"><b>Routes:</b> <code>/profile</code> unchanged; the account menu links here.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/writer1_profile_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-my-profile.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-my-profile.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-my-profile.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-my-profile-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-edit-profile">
+  <h2>My profile · <code>executive-edit-profile</code></h2>
+  <p class="seen">Edit profile modal (self). Registered email locked for non-admins with the explanation (WorkerProfilePage.tsx:1530-1570). Mobile number and WhatsApp with "Same as mobile" exactly as the code; no verification-code step because PHONE_VERIFICATION_REQUIRED is false (shared index.ts:1433). Bio counter shows 500, the decided limit (BUG decided: raise the server limit from 200 to 500, index.ts:1462; the screen already shows 500, WorkerProfilePage.tsx:1737-1741). Languages up to 5, skills up to 10 at 30 characters each (index.ts:1461-1466), with the skill-length error shown.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-edit-profile.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-edit-profile.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-edit-profile.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-edit-profile-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-avatar-crop">
+  <h2>My profile · <code>executive-avatar-crop</code></h2>
+  <p class="seen">Avatar crop (AvatarCropModal.tsx): circular crop, drag to position, zoom slider with zoom buttons, reset, PNG/JPG/WEBP up to 5 MB, Remove current photo (asks to confirm), Save photo. "Choose another" is the file picker the code opens from the drop area.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-avatar-crop.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-avatar-crop.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-avatar-crop.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-avatar-crop-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-settings-security">
+  <h2>Settings · <code>executive-settings-security</code></h2>
+  <p class="seen">Settings has three tabs in the code (SettingsPage.tsx:36-38): Security and devices (password and sessions together), Notifications, Preferences. Sessions stay inside Security, as in the code. Password rules from the code; the mandatory security email is shown as a fact, not a switch. A temporary password locks the other tabs (not drawn).</p><p class="seen route"><b>Routes:</b> <code>/settings</code> opens Security and devices; <code>/settings?tab=notifications</code> (the link in notification emails) and <code>?tab=preferences</code> keep working.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_settings_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-settings-security.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-settings-security.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-settings-security.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-settings-security-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-settings-notifications">
+  <h2>Settings · <code>executive-settings-notifications</code></h2>
+  <p class="seen">Notification kinds shown to an Executive (SettingsPage.tsx:257-300): My steps, Messages, Deadlines, Team chat (with Mentions only). Approvals, Plan updates and System rows show only to other roles. Security alerts drawn as a locked, always-on row (the code states it in a note: "Security alerts cannot be disabled").</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-settings-notifications.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-settings-notifications.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-settings-notifications.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-settings-notifications-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-settings-preferences">
+  <h2>Settings · <code>executive-settings-preferences</code></h2>
+  <p class="seen">Preferences: Start page (Home, My Work, Calendar), Date format (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD), Time format (12 or 24 hour), Week starts on (Monday or Sunday) from shared index.ts:1396-1406.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-settings-preferences.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-settings-preferences.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-settings-preferences.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-settings-preferences-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section class="batch"><h2 class="bh">Phase B · Batch 4 · Chat, notifications, reports, admin, sign-in and states</h2><p class="seen">Flat SaaS. Desktop 1440 × 900 viewport; phone 390 × 844, full page.</p></section>
+<section id="sm_manager-chat-list">
+  <h2>Team Chat · <code>sm_manager-chat-list</code></h2>
+  <p class="seen">Chat list (phone screen 1 of 2). Sections as the code: Team, Groups (n), Direct messages, Archived (ChatPage.tsx:1341-1385). Each row: name, time, preview, unread count, muted bell. DM rows show the role display title (fix: the code falls back to the raw key such as "growth_lead", ChatPage.tsx:704, 1201, 1431). No presence dots. New group needs chat.group.create.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_chat_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-chat-list.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-chat-list.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-chat-list.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-chat-list-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-chat-thread">
+  <h2>Admissions 2027 campaign · <code>sm_manager-chat-thread</code></h2>
+  <p class="seen">Thread (phone screen 2 of 2, back to the list). Pinned message bar, day separators, @mention, reactions, the share-to-chat media card (MediaCardPlayer.tsx: Video deliverable, title, owner, Play, Download; the owner can Unshare), composer with attach (up to 5), emoji, send, and the Enter hint (ChatPage.tsx:1674, 1720). Chat info (members, media, pinned, mute) opens from the info button; not drawn.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_chat_id_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-chat-thread.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-chat-thread.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-chat-thread.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-chat-thread-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_head-chat-readonly">
+  <h2>Admissions 2027 campaign · <code>creative_head-chat-readonly</code></h2>
+  <p class="seen">Read-only chat: Marketing Head and Production Head hold chat.read, not chat.use (shared SYSTEM_ROLES; chat routes.js:76-105). The composer becomes a note. BUG: the code's note says "Executives have read-only access in team channels." (ChatPage.tsx:1572-1575) and is keyed on isReadOnly, so it is shown to these two roles, not to Executives. Executives have chat.use and post normally. The Viewer has no chat at all (no menu item; route guard App.tsx:590).</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_head-chat-readonly.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_head-chat-readonly.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_head-chat-readonly.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_head-chat-readonly-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="executive-notifications">
+  <h2>Notifications · <code>executive-notifications</code></h2>
+  <p class="seen">Grouped by day (redesign; the code shows a date on each item). Unread: tinted row, left bar and the word "Unread", never colour alone. Tabs from the code: All, Unread, Tasks and deadlines, Requests, Mentions. Mark all as read, Mark as read, Delete, Preferences (links to Settings · Notifications; today it opens /settings). Paging: 20 numbered pages today → 25 + Load more. BUG: a failed load is swallowed and shows as an empty list (NotificationsPage.tsx:38).</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_notifications_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/executive-notifications.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/executive-notifications.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/executive-notifications.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/executive-notifications-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="creative_lead-reports">
+  <h2>Reports · <code>creative_lead-reports</code></h2>
+  <p class="seen">Reports (reportKit.tsx): period, calendar, person filter (names only); Planned, Completed, Pending, Late / overdue now; Why delays happened (DELAY_REASONS, shared index.ts:2352); By calendar; Works with its sort options (publish date, most days late, most reworks: works, never people). "No totals per person" (reportKit.tsx:33). Works paging 50 numbered pages today → 25 + Load more. Downloads: PDF and CSV.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_reports_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/creative_lead-reports.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/creative_lead-reports.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/creative_lead-reports.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/creative_lead-reports-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="sm_manager-published">
+  <h2>Published · <code>sm_manager-published</code></h2>
+  <p class="seen">Published: Posted / Handed over tabs, month stepper, calendar, type, search, grid or list (PublishedPage.tsx). Card: picture, title, type, calendar, date, platform; open the live post. Numbered pages today → 25 + Load more. No counts per person.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_published_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/sm_manager-published.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/sm_manager-published.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/sm_manager-published.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/sm_manager-published-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="admin-admin-requests">
+  <h2>Admin · <code>admin-admin-requests</code></h2>
+  <p class="seen">Admin · Access requests (AccessRequestsPage.tsx): select and approve several ("Approve N access requests? Each person gets an onboarding invite."), Approve (choose final role, job role, department), Reject (reason required), Ask for info (question required).</p><p class="seen route"><b>Routes:</b> Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_admin_access-requests_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/admin-admin-requests.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-admin-requests.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/admin-admin-requests.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-admin-requests-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="admin-admin-requests-reject">
+  <h2>Admin · <code>admin-admin-requests-reject</code></h2>
+  <p class="seen">Reject in its error state, with the code's own words: "Rejection Reason *", placeholder "Explain why this request is not approved...", error "Please enter a rejection reason." (AccessRequestsPage.tsx:195, 636-646). VERIFY: whether the applicant sees the reason at sign-in (the login shows "Access rejected" with the server message, LoginPage.tsx:267).</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/admin-admin-requests-reject.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-admin-requests-reject.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/admin-admin-requests-reject.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-admin-requests-reject-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="admin-admin-access">
+  <h2>Admin · <code>admin-admin-access</code></h2>
+  <p class="seen">Admin · Access and approvals (AccessApprovalsPage.tsx): People and roles, Calendar approvals, History, Role guide. Edit access with the code's gain/lose preview ("They will lose:") and the required reason "(required, kept in History)"; a change that removes access is shown in a danger area and the save button turns red. You can't change your own role or status (line 348). History has "Restore this version" with its own confirm (line 690-692).</p><p class="seen route"><b>Routes:</b> Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_settings_access_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/admin-admin-access.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-admin-access.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/admin-admin-access.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-admin-access-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="admin-admin-live">
+  <h2>Admin · <code>admin-admin-live</code></h2>
+  <p class="seen">Admin · Live status (LiveStatusPage.tsx): Active now, Away, Offline, Seen today as plain text and numbers; the code's coloured dots are removed. Each person: "Active · <page>", "Away · portal open in the background", "Last seen …", "Has not signed in yet", "Online for …". Recent activity with All, Sign-ins, Work, Plans, People.</p><p class="seen route"><b>Routes:</b> Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/admin_admin_live_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/admin-admin-live.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/admin-admin-live.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/admin-admin-live.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/admin-admin-live-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="public-sign-in">
+  <h2>Sign in · <code>public-sign-in</code></h2>
+  <p class="seen">Sign-in, light glass (approved for auth pages only). Error from the code: title "Couldn't sign in" and the server message "Invalid email or password" (auth/service.js:113; LoginPage.tsx:263-273). Other titles: Pending approval, Access rejected, Account suspended. Rate limit: "Too many login attempts. Please try again after 15 minutes." (auth/routes.js:28). Request access stays a second view.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/public_login_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/public-sign-in.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/public-sign-in.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/public-sign-in.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/public-sign-in-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="public-forgot-password">
+  <h2>Reset password · <code>public-forgot-password</code></h2>
+  <p class="seen">Forgot password (the "Reset password" view of the sign-in page, LoginPage.tsx:535-580) after sending: the code's neutral message, which never says whether the account exists (line 116).</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/public-forgot-password.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/public-forgot-password.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/public-forgot-password.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/public-forgot-password-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="public-set-password">
+  <h2>Set password · <code>public-set-password</code></h2>
+  <p class="seen">Set password (invite and reset share /set-password, SetPasswordPage.tsx). Account shown, rules from the code with the live checklist, error "Password must contain at least one uppercase letter (A-Z)." (line 79). Server rule: 8+ characters, an uppercase letter, a number (shared index.ts:1355-1360). The page gets the same glass shell as sign-in (today it does not use AuthShell). Copy changes: "Set your password" for "Set Account Password", "Save password and continue" for "Save Password & Proceed".</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/public_set-password_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/public-set-password.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/public-set-password.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/public-set-password.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/public-set-password-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="public-reset-expired">
+  <h2>Reset password · <code>public-reset-expired</code></h2>
+  <p class="seen">Expired or used link: the code's heading "Invalid or Expired Link" and message (SetPasswordPage.tsx:54, 134-136), with a direct "Request a new link" (opens Reset password) as well as Back to sign in.</p>
+  <div class="row3 b">
+    <figure class="old"><figcaption><span class="tag old">Old (audit capture)</span></figcaption><div class="frame"><img src="old/public_set-password_token_invalid_1440.png" alt="Old (audit capture)" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/public-reset-expired.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/public-reset-expired.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/public-reset-expired.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/public-reset-expired-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="state-loading-review-hub">
+  <h2>Review Hub · <code>state-loading-review-hub</code></h2>
+  <p class="seen">State · loading: skeleton rows the size of the final table, no spinner on first load, aria-busy (component-guidelines.md "Empty, loading and error states"). Replaces DataLoader / MatrixLoader on lists.</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/state-loading-review-hub.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/state-loading-review-hub.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/state-loading-review-hub.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/state-loading-review-hub-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="state-error-reports">
+  <h2>Reports · <code>state-error-reports</code></h2>
+  <p class="seen">State · error with retry: what happened, that nothing changed, one Try again; the technical code small and last. The same block replaces the per-page error boxes (for example TeamDirectoryPage "Failed to load directory").</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/state-error-reports.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/state-error-reports.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/state-error-reports.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/state-error-reports-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="state-empty-notifications">
+  <h2>Notifications · <code>state-empty-notifications</code></h2>
+  <p class="seen">State · empty: says what will appear here and offers the next useful place. The code's text is "No notifications found / You're all caught up on your marketing operations."</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/state-empty-notifications.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/state-empty-notifications.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/state-empty-notifications.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/state-empty-notifications-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+<section id="state-noaccess-team">
+  <h2>Team · <code>state-noaccess-team</code></h2>
+  <p class="seen">State · no access: an Executive opening /team. DECIDED (item 19): one plain message for every page a role cannot open: "You don't have access to this page. If you think you should, ask an admin." and a Go to Home button. No error codes or paths shown. Today the route shows "Page Not Found" (RoleBoundary.tsx); the team API may keep answering 404 (team/routes.js:10-19).</p>
+  <div class="row3 b">
+    <figure class="old none"><figcaption><span class="tag old">Old</span></figcaption><p class="seen" style="padding:12px">No capture of this screen in the audit.</p></figure>
+    <figure class="new"><figcaption><span class="tag new">New · desktop</span> <a href="mockups/desktop/state-noaccess-team.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/desktop/state-noaccess-team.png" alt="New · desktop" loading="lazy"></div></figure>
+    <figure class="new"><figcaption><span class="tag new">New · phone</span> <a href="mockups/mobile/state-noaccess-team.html">Open HTML</a></figcaption><div class="frame"><img src="mockups/mobile/state-noaccess-team-full.png" alt="New · phone" loading="lazy"></div></figure>
+  </div>
+</section>
+</body>
+</html>

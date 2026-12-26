@@ -1,0 +1,470 @@
+[
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-calendar-month",
+    "role": "sm_manager",
+    "title": "Calendar",
+    "note": "Seen by every role with the Calendar (all 8). Add individual work: roles with calendar.plan (SM Manager) and Admin; hidden for read-only roles. Phone: an agenda that starts today and loads 7 days at a time, replacing the 160,648 px month list.",
+    "routeNote": "",
+    "old": "admin_calendar"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-calendar-plans",
+    "role": "sm_manager",
+    "title": "Calendar",
+    "note": "Plans and approval tab (/calendar?tab=plans). New plan and Add individual work: SM Manager (and Admin). Approvers see the same list and open a plan to review it. Read-only roles: list only, no buttons. No old capture of this tab in the audit.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "creative_lead-calendar-tracker",
+    "role": "creative_lead",
+    "title": "Calendar",
+    "note": "Content flow tracker tab. Paged at 25 rows, default \"Not yet published\", soonest first; the old tab rendered all 440 posts (110,277 px). Work time per step moves into the work detail and is not compared across people.",
+    "routeNote": "",
+    "old": "admin_calendar_tab_tracker"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-plan-grid",
+    "role": "sm_manager",
+    "title": "Plan grid",
+    "note": "Plan grid, edit mode, for the planner (SM Manager; Admin too). Sticky header row and first columns; problems shown in the cell and counted in the status bar. Phone: row cards with Edit row; Excel import stays on desktop.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "creative_lead-plan-grid-review",
+    "role": "creative_lead",
+    "title": "Plan review",
+    "note": "Review mode for approvers (Creative Manager, Marketing Growth Manager, Admin): approve rows, request changes with a reason, bulk decide, approve whole plan. Read-only roles see the rows without the buttons or checkboxes.",
+    "routeNote": "",
+    "old": "admin_calendar_plan-grid"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-plan-row-form",
+    "role": "sm_manager",
+    "title": "Plan grid",
+    "note": "Plan row form as a modal (desktop) and a bottom sheet (phone). Fields from PlansTab / PlanGridRowPanel: posting date, type, topic, brief, workflow with owner and deadline per step, content link, remarks. Error shown on the field and summarised at the top.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "creative_lead-work-items",
+    "role": "creative_lead",
+    "title": "Work",
+    "note": "All work tab. Default: open steps, deadline soonest first, 25 per page (old default: all 1,422 rows, oldest first). Seen by every role except Executive; read-only roles see the same list.",
+    "routeNote": "",
+    "old": "admin_work"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "creative_lead-work-detail",
+    "role": "creative_lead",
+    "title": "Work detail",
+    "note": "Work detail for an approver with a step waiting: Approve deliverable (primary) and Request rework, as in WorkDetailPage. Read-only roles: no buttons. Owner contact shown because the code shows it to this role; hidden for Viewer and Executive.",
+    "routeNote": "",
+    "old": "admin_work_id"
+  },
+  {
+    "batch": "Batch 1 · Calendar, plans and work",
+    "file": "sm_manager-work-issues",
+    "role": "sm_manager",
+    "title": "Work",
+    "note": "Issues and blockers, now a tab of Work. Counts Blocker records (4); the dashboard tile counts blocked or paused steps (9). Why they differ: roles.md, Batch 1 answers §2.",
+    "routeNote": "Old URL <code>/issues</code> redirects to <code>/work?tab=issues</code> (same filters kept in the query). The \"Issues and Blockers\" menu item is removed; its count shows on the tab. Role note: Resolve needs <code>blocker.resolve.any</code> (SM Manager, Admin). Approvers classify revision flags (<code>revision.classify</code>) and do not see Resolve. VERIFY who may report a blocker.",
+    "old": "admin_issues"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-hub",
+    "role": "creative_lead",
+    "title": "Review Hub",
+    "note": "Approver view (Creative Manager, Marketing Growth Manager, Admin). Tabs and order from apps/api/src/modules/reviewHub/v2.service.js:53-68 and order.js (urgent or overdue first, then longest waiting, then due soonest). Quiet row actions; one primary: Open Review Studio (a secondary button today). VERIFY: no step-type filter exists in code (filters are calendar and search, v2.service.js:114-117), so none is drawn. Paging changes from 20 per page to the 25 + Load more pattern.",
+    "routeNote": "",
+    "old": "creative_lead_feedback"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-studio-video",
+    "role": "creative_lead",
+    "title": "Review Studio",
+    "note": "Edit step: video player with timecode comment pins (VideoPlayerViewer.tsx), version tabs (versions list today in ReviewStudioSidebar.tsx:195), side tabs Comments / Brief / Earlier outputs / Versions, queue position with previous and next, sticky decision bar with the existing shortcuts. Phone: viewer, then tabs, decision bar fixed at the bottom.",
+    "routeNote": "",
+    "old": "admin_feedback_review-studio_workItemId_id"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-studio-approve",
+    "role": "creative_lead",
+    "title": "Review Studio",
+    "note": "Design step with image point pins (ImageViewer.tsx: x/y percent). Approve modal in its error state: rating 1-5 is required (DecisionBar.tsx:109-110); quality tags optional (DecisionBar.tsx:6-13); optional feedback; \"Also share to Team chat\". The 3-ratings rule for averages is stated, not changed.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-studio-revision",
+    "role": "creative_lead",
+    "title": "Review Studio",
+    "note": "Script step (document viewer, Malayalam in Manjari). Request revision modal in its error state: one of the 7 canonical root causes (packages/shared/src/index.ts:652-660, \"Choose the cause of this change request.\") and at least one pinned comment or a written note (DecisionBar.tsx:124-128).",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "creative_lead-review-studio-shoot",
+    "role": "creative_lead",
+    "title": "Review Studio",
+    "note": "Shoot review per clip: Approve clip / Reshoot (ShootReviewView.tsx, ClipCard.tsx), clip thread count, then Approve shoot. VERIFY: whether Approve shoot is blocked until every clip is decided; the bar only shows the count.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "executive-ws-writing",
+    "role": "executive",
+    "title": "Writing Studio",
+    "note": "Writer (Executive). A4 canvas with Manjari Malayalam, scene table with a Visual column that feeds the automatic shot list (WritingStudioSidebar.tsx:169-172, 484-490), duration estimate vs reel target, hook check, comments. Own due date and own time since Start only. VERIFY: caption and hashtag counters are not in the Writing Studio code (captions are written on the Post step, MediaWorkspacePage.tsx:242), so they are not drawn; scene-table header names are not fixed in code (insertTable 4×4, WritingStudioRibbon.tsx:117-122). Desktop-only: fonts, zoom, inserting a scene table, Find and replace, PDF export. The old capture shows the workspace locked in the demo.",
+    "routeNote": "",
+    "old": "writer1_work_id_writing-studio"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "executive-ws-design",
+    "role": "executive",
+    "title": "Design workspace",
+    "note": "Graphic Designer (Executive) on rework. Approved copy panel with copy buttons (Headline, Subhead, Body copy, Call to action), size guides (Feed square 1080×1080, Story/Reel 1080×1920, multi-page PDF), slide order strip, upload; the review note and root cause. Phone: slides reorder with move buttons instead of drag (VERIFY: drag order exists, move buttons are a phone proposal).",
+    "routeNote": "",
+    "old": "designer1_work_id_design"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "executive-ws-shoot",
+    "role": "executive",
+    "title": "Shoot workspace",
+    "note": "Cinematographer (Executive). Record clip and upload, upload progress (UploadManager.tsx), per-clip metadata, status and thread (ClipCard.tsx, MediaThread.tsx), Replace this clip on a reshoot, shot coverage checklist from the approved script. Phone is the main shoot device: the same page, one column, Record clip first.",
+    "routeNote": "",
+    "old": "video1_work_id_shoot"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "executive-ws-edit",
+    "role": "executive",
+    "title": "Edit workspace",
+    "note": "Video Editor (Executive) on rework. Own cut with timecode notes, automatic 9:16 and 90-second checks (EditWorkspace.tsx), revision checklist with Mark addressed, footage from Shoot (read-only, download), upload revised cut with notes. Desktop-only: none; on a phone the footage list starts collapsed.",
+    "routeNote": "",
+    "old": "editor1_work_id_edit"
+  },
+  {
+    "batch": "Batch 2 · Review and workspaces",
+    "file": "sm_manager-ws-post",
+    "role": "sm_manager",
+    "title": "Post workspace",
+    "note": "Post step (SM Manager). Approved deliverable with Download, the 4-item pre-posting checklist and posting notes (PostWorkspace.tsx), optional post asset upload, live link required to Mark as posted (PostWorkspace.tsx:51, 378-433). No publish-date timer. VERIFY: \"copy caption / hashtags\" is not in the Post workspace code, so it is not drawn.",
+    "routeNote": "",
+    "old": "sm_manager_work_id_post"
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "admin-team-directory",
+    "role": "admin",
+    "title": "Team",
+    "note": "Team Directory, Admin (Invite user needs user.manage, TeamDirectoryPage.tsx:52, 149). Visible to roles with people.view: Admin, Marketing Head, Production Head, Creative Manager, Marketing Growth Manager, SM Manager (App.tsx route guard; API team/routes.js:34). Not Executive, not Viewer. Sort: Name A-Z / Z-A, Department, Job role only (server refuses load, team/service.js:181-183). Bands are the code's step-count bands. No contact details on the list (the code shows none). \"Can't own steps\" for an Executive with no worker job role (TeamDirectoryPage.tsx:372-384). Table on desktop, cards on the phone.",
+    "routeNote": "Team becomes one page with two tabs. <code>/team</code> opens Directory (unchanged). <code>/workload</code> redirects to <code>/team?tab=workload</code>. <code>/team/members/:id/work</code> still redirects to <code>/team</code>.",
+    "old": "admin_team"
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "creative_lead-team-workload",
+    "role": "creative_lead",
+    "title": "Team",
+    "note": "Team · Workload. Step-taking people only (Executives, SM Manager), sorted by name (workload/service.js:91-101). Due this week = steps to act on due in the next 7 days, overdue included, against the person's limit (default 4); unclamped (\"6 of 4 · 2 over the limit\"). Bands Available / Busy / Over (shared index.ts:4802-4806). DECIDED: keep step counts; the unused % bands are removed. Edit limit: people.manage_operational (Creative Manager, Marketing Growth Manager, Admin). Suggest an owner: assignment.override.",
+    "routeNote": "Team becomes one page with two tabs. <code>/team</code> opens Directory (unchanged). <code>/workload</code> redirects to <code>/team?tab=workload</code>. <code>/team/members/:id/work</code> still redirects to <code>/team</code>.",
+    "old": "admin_workload"
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "creative_lead-profile-overview",
+    "role": "creative_lead",
+    "title": "Riya Thomas",
+    "note": "Worker Profile, Overview tab, Creative Manager viewing an Executive. Tabs for an Executive's profile: Overview, Work, Report, Ratings, Activity, plus Changes Log for Admin, Creative Manager and Marketing Growth Manager only (WorkerProfilePage.tsx:296-306). Actions for the Creative Manager: Reassign steps, Edit operational details; no Edit profile (self or Admin only). Contact details shown: hidden only from Executive and Viewer, who cannot open other profiles anyway. Right now, Next up and Steps due per week (last 8 weeks) from the code.",
+    "routeNote": "",
+    "old": "admin_team_id"
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "creative_lead-profile-work",
+    "role": "creative_lead",
+    "title": "Riya Thomas",
+    "note": "Work tab: each step with stage, status, calendar, due, net work time, approval wait, revisions, and a Timeline that opens in place (WorkerProfilePage.tsx:1052-1150). Paging pattern applied.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "creative_lead-profile-report",
+    "role": "creative_lead",
+    "title": "Riya Thomas",
+    "note": "Report tab (was \"Performance\"; R4). The anti-ranking notice exactly where the code shows it (ProfileReportTab.tsx COACHING_NOTE). Same report as Reports with the person fixed: Planned, Completed, Pending, Late / overdue now; quality block with average (7 ratings, so shown), distribution and first-pass approval. Download PDF and Export CSV need team.profile.report. The full report sections below (Why delays happened, By calendar, Works) are unchanged and not drawn here.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "creative_lead-profile-ratings",
+    "role": "creative_lead",
+    "title": "Vishnu Prasad",
+    "note": "Ratings tab with fewer than 3 ratings: \"Collecting baseline\" (COLLECTING_BASELINE, shared index.ts:4346); the code's text is \"Fewer than 3 ratings received. Average rating is kept confidential until minimum 3 reviews are recorded.\" (WorkerProfilePage.tsx:1200-1203). With 3 or more, the average and the count show (see the Report tab).",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "creative_lead-profile-activity",
+    "role": "creative_lead",
+    "title": "Riya Thomas",
+    "note": "Activity tab: the code lists action, entity and actor with a timestamp (WorkerProfilePage.tsx:1210-1236). Redesign writes each event as a plain sentence with the work item as a link. Paging pattern applied.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "creative_lead-profile-changes",
+    "role": "creative_lead",
+    "title": "Riya Thomas",
+    "note": "Changes Log tab: Date and time, Changed by, Field, Old value, New value, Reason (WorkerProfilePage.tsx:1238-1270). Shown to Admin, Creative Manager and Marketing Growth Manager only. BUG decided: the API (team/routes.js:45) is narrowed to the same three roles.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "admin-profile-account",
+    "role": "admin",
+    "title": "Riya Thomas",
+    "note": "Admin view. Edit profile, Reassign steps and Edit operational details stay in the header. The admin-only account actions (AdminAccountActions.tsx: Change role, Reset password, Regenerate password, Force logout; Suspend from WorkerProfilePage.tsx:777-787, 618-630) move to a separate \"Account controls\" danger area at the end of the page, never beside Edit profile, each with its consequence in one line from the code's confirm dialogs. Never shown on the Admin's own profile.",
+    "routeNote": "",
+    "old": "admin_team_id"
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "executive-my-profile",
+    "role": "executive",
+    "title": "My profile",
+    "note": "My Profile (Executive, /profile). The transparency notice exactly as the code shows it to a worker on their own profile (WorkerProfilePage.tsx:653-662). Own figures only; no Changes Log; Report tab without downloads (an Executive has no team.profile.report). Photo editable (self).",
+    "routeNote": "<code>/profile</code> unchanged; the account menu links here.",
+    "old": "writer1_profile"
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "executive-edit-profile",
+    "role": "executive",
+    "title": "My profile",
+    "note": "Edit profile modal (self). Registered email locked for non-admins with the explanation (WorkerProfilePage.tsx:1530-1570). Mobile number and WhatsApp with \"Same as mobile\" exactly as the code; no verification-code step because PHONE_VERIFICATION_REQUIRED is false (shared index.ts:1433). Bio counter shows 500, the decided limit (BUG decided: raise the server limit from 200 to 500, index.ts:1462; the screen already shows 500, WorkerProfilePage.tsx:1737-1741). Languages up to 5, skills up to 10 at 30 characters each (index.ts:1461-1466), with the skill-length error shown.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "executive-avatar-crop",
+    "role": "executive",
+    "title": "My profile",
+    "note": "Avatar crop (AvatarCropModal.tsx): circular crop, drag to position, zoom slider with zoom buttons, reset, PNG/JPG/WEBP up to 5 MB, Remove current photo (asks to confirm), Save photo. \"Choose another\" is the file picker the code opens from the drop area.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "executive-settings-security",
+    "role": "executive",
+    "title": "Settings",
+    "note": "Settings has three tabs in the code (SettingsPage.tsx:36-38): Security and devices (password and sessions together), Notifications, Preferences. Sessions stay inside Security, as in the code. Password rules from the code; the mandatory security email is shown as a fact, not a switch. A temporary password locks the other tabs (not drawn).",
+    "routeNote": "<code>/settings</code> opens Security and devices; <code>/settings?tab=notifications</code> (the link in notification emails) and <code>?tab=preferences</code> keep working.",
+    "old": "admin_settings"
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "executive-settings-notifications",
+    "role": "executive",
+    "title": "Settings",
+    "note": "Notification kinds shown to an Executive (SettingsPage.tsx:257-300): My steps, Messages, Deadlines, Team chat (with Mentions only). Approvals, Plan updates and System rows show only to other roles. Security alerts drawn as a locked, always-on row (the code states it in a note: \"Security alerts cannot be disabled\").",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 3 · Team, profiles and settings",
+    "file": "executive-settings-preferences",
+    "role": "executive",
+    "title": "Settings",
+    "note": "Preferences: Start page (Home, My Work, Calendar), Date format (DD/MM/YYYY, MM/DD/YYYY, YYYY-MM-DD), Time format (12 or 24 hour), Week starts on (Monday or Sunday) from shared index.ts:1396-1406.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "sm_manager-chat-list",
+    "role": "sm_manager",
+    "title": "Team Chat",
+    "note": "Chat list (phone screen 1 of 2). Sections as the code: Team, Groups (n), Direct messages, Archived (ChatPage.tsx:1341-1385). Each row: name, time, preview, unread count, muted bell. DM rows show the role display title (fix: the code falls back to the raw key such as \"growth_lead\", ChatPage.tsx:704, 1201, 1431). No presence dots. New group needs chat.group.create.",
+    "routeNote": "",
+    "old": "admin_chat"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "sm_manager-chat-thread",
+    "role": "sm_manager",
+    "title": "Admissions 2027 campaign",
+    "note": "Thread (phone screen 2 of 2, back to the list). Pinned message bar, day separators, @mention, reactions, the share-to-chat media card (MediaCardPlayer.tsx: Video deliverable, title, owner, Play, Download; the owner can Unshare), composer with attach (up to 5), emoji, send, and the Enter hint (ChatPage.tsx:1674, 1720). Chat info (members, media, pinned, mute) opens from the info button; not drawn.",
+    "routeNote": "",
+    "old": "admin_chat_id"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "creative_head-chat-readonly",
+    "role": "creative_head",
+    "title": "Admissions 2027 campaign",
+    "note": "Read-only chat: Marketing Head and Production Head hold chat.read, not chat.use (shared SYSTEM_ROLES; chat routes.js:76-105). The composer becomes a note. BUG: the code's note says \"Executives have read-only access in team channels.\" (ChatPage.tsx:1572-1575) and is keyed on isReadOnly, so it is shown to these two roles, not to Executives. Executives have chat.use and post normally. The Viewer has no chat at all (no menu item; route guard App.tsx:590).",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "executive-notifications",
+    "role": "executive",
+    "title": "Notifications",
+    "note": "Grouped by day (redesign; the code shows a date on each item). Unread: tinted row, left bar and the word \"Unread\", never colour alone. Tabs from the code: All, Unread, Tasks and deadlines, Requests, Mentions. Mark all as read, Mark as read, Delete, Preferences (links to Settings · Notifications; today it opens /settings). Paging: 20 numbered pages today → 25 + Load more. BUG: a failed load is swallowed and shows as an empty list (NotificationsPage.tsx:38).",
+    "routeNote": "",
+    "old": "admin_notifications"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "creative_lead-reports",
+    "role": "creative_lead",
+    "title": "Reports",
+    "note": "Reports (reportKit.tsx): period, calendar, person filter (names only); Planned, Completed, Pending, Late / overdue now; Why delays happened (DELAY_REASONS, shared index.ts:2352); By calendar; Works with its sort options (publish date, most days late, most reworks: works, never people). \"No totals per person\" (reportKit.tsx:33). Works paging 50 numbered pages today → 25 + Load more. Downloads: PDF and CSV.",
+    "routeNote": "",
+    "old": "admin_reports"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "sm_manager-published",
+    "role": "sm_manager",
+    "title": "Published",
+    "note": "Published: Posted / Handed over tabs, month stepper, calendar, type, search, grid or list (PublishedPage.tsx). Card: picture, title, type, calendar, date, platform; open the live post. Numbered pages today → 25 + Load more. No counts per person.",
+    "routeNote": "",
+    "old": "admin_published"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "admin-admin-requests",
+    "role": "admin",
+    "title": "Admin",
+    "note": "Admin · Access requests (AccessRequestsPage.tsx): select and approve several (\"Approve N access requests? Each person gets an onboarding invite.\"), Approve (choose final role, job role, department), Reject (reason required), Ask for info (question required).",
+    "routeNote": "Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.",
+    "old": "admin_admin_access-requests"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "admin-admin-requests-reject",
+    "role": "admin",
+    "title": "Admin",
+    "note": "Reject in its error state, with the code's own words: \"Rejection Reason *\", placeholder \"Explain why this request is not approved...\", error \"Please enter a rejection reason.\" (AccessRequestsPage.tsx:195, 636-646). VERIFY: whether the applicant sees the reason at sign-in (the login shows \"Access rejected\" with the server message, LoginPage.tsx:267).",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "admin-admin-access",
+    "role": "admin",
+    "title": "Admin",
+    "note": "Admin · Access and approvals (AccessApprovalsPage.tsx): People and roles, Calendar approvals, History, Role guide. Edit access with the code's gain/lose preview (\"They will lose:\") and the required reason \"(required, kept in History)\"; a change that removes access is shown in a danger area and the save button turns red. You can't change your own role or status (line 348). History has \"Restore this version\" with its own confirm (line 690-692).",
+    "routeNote": "Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.",
+    "old": "admin_settings_access"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "admin-admin-live",
+    "role": "admin",
+    "title": "Admin",
+    "note": "Admin · Live status (LiveStatusPage.tsx): Active now, Away, Offline, Seen today as plain text and numbers; the code's coloured dots are removed. Each person: \"Active · <page>\", \"Away · portal open in the background\", \"Last seen …\", \"Has not signed in yet\", \"Online for …\". Recent activity with All, Sign-ins, Work, Plans, People.",
+    "routeNote": "Admin is one menu item with three tabs. Old URLs keep working and redirect to their tab: <code>/admin/access-requests</code> → <code>/admin?tab=requests</code>, <code>/settings/access</code> → <code>/admin?tab=access</code>, <code>/admin/live</code> → <code>/admin?tab=live</code>. <code>/admin/users</code> still redirects to <code>/team</code>.",
+    "old": "admin_admin_live"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "public-sign-in",
+    "role": "executive",
+    "title": "Sign in",
+    "note": "Sign-in, light glass (approved for auth pages only). Error from the code: title \"Couldn't sign in\" and the server message \"Invalid email or password\" (auth/service.js:113; LoginPage.tsx:263-273). Other titles: Pending approval, Access rejected, Account suspended. Rate limit: \"Too many login attempts. Please try again after 15 minutes.\" (auth/routes.js:28). Request access stays a second view.",
+    "routeNote": "",
+    "old": "public_login"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "public-forgot-password",
+    "role": "executive",
+    "title": "Reset password",
+    "note": "Forgot password (the \"Reset password\" view of the sign-in page, LoginPage.tsx:535-580) after sending: the code's neutral message, which never says whether the account exists (line 116).",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "public-set-password",
+    "role": "executive",
+    "title": "Set password",
+    "note": "Set password (invite and reset share /set-password, SetPasswordPage.tsx). Account shown, rules from the code with the live checklist, error \"Password must contain at least one uppercase letter (A-Z).\" (line 79). Server rule: 8+ characters, an uppercase letter, a number (shared index.ts:1355-1360). The page gets the same glass shell as sign-in (today it does not use AuthShell). Copy changes: \"Set your password\" for \"Set Account Password\", \"Save password and continue\" for \"Save Password & Proceed\".",
+    "routeNote": "",
+    "old": "public_set-password"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "public-reset-expired",
+    "role": "executive",
+    "title": "Reset password",
+    "note": "Expired or used link: the code's heading \"Invalid or Expired Link\" and message (SetPasswordPage.tsx:54, 134-136), with a direct \"Request a new link\" (opens Reset password) as well as Back to sign in.",
+    "routeNote": "",
+    "old": "public_set-password_token_invalid"
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "state-loading-review-hub",
+    "role": "creative_lead",
+    "title": "Review Hub",
+    "note": "State · loading: skeleton rows the size of the final table, no spinner on first load, aria-busy (component-guidelines.md \"Empty, loading and error states\"). Replaces DataLoader / MatrixLoader on lists.",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "state-error-reports",
+    "role": "creative_lead",
+    "title": "Reports",
+    "note": "State · error with retry: what happened, that nothing changed, one Try again; the technical code small and last. The same block replaces the per-page error boxes (for example TeamDirectoryPage \"Failed to load directory\").",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "state-empty-notifications",
+    "role": "executive",
+    "title": "Notifications",
+    "note": "State · empty: says what will appear here and offers the next useful place. The code's text is \"No notifications found / You're all caught up on your marketing operations.\"",
+    "routeNote": "",
+    "old": null
+  },
+  {
+    "batch": "Batch 4 · Chat, notifications, reports, admin, sign-in and states",
+    "file": "state-noaccess-team",
+    "role": "executive",
+    "title": "Team",
+    "note": "State · no access: an Executive opening /team. DECIDED (item 19): one plain message for every page a role cannot open: \"You don't have access to this page. If you think you should, ask an admin.\" and a Go to Home button. No error codes or paths shown. Today the route shows \"Page Not Found\" (RoleBoundary.tsx); the team API may keep answering 404 (team/routes.js:10-19).",
+    "routeNote": "",
+    "old": null
+  }
+]

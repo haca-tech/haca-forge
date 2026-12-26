@@ -1,66 +1,87 @@
 # HACA Team-Space | Marketing OS
 
-The internal operations operating system for HACA, managing WORK (content pieces, deliverables, production workflows, feedback, blockers) and TEAM (capacities, auto-assignment, workload, performance digest) exclusively for HACA.
+HACA's internal operations portal for the marketing and creative team. It covers two areas:
+- **Work:** plans, deliverables, steps, review, publishing, blockers.
+- **Team:** step-count workload, profiles, reports, chat.
+
+The installed app is called **Team-Space**.
+
+Project context, roles and rules: [docs/CONTEXT.md](docs/CONTEXT.md).
 
 ---
 
-## Architecture & Monorepo Structure
+## Monorepo
 
 ```
-marketing-portal/
+haca-forge/
 ├── apps/
-│   ├── api/             # Express 5 (Node 22 LTS ESM) API & Socket.io server
-│   └── web/             # React 18 + Vite + TypeScript + Tailwind CSS
+│   ├── api/        # Express 5 (Node 22, ESM) API, Socket.IO, node-cron scheduled jobs
+│   └── web/        # React 18 + Vite + TypeScript + Tailwind CSS
 ├── packages/
-│   └── shared/          # TypeScript Zod schemas, role definitions & permission matrix
-├── docs/                # Architecture specifications, build plans, and progress logs
-├── docker-compose.yml   # MongoDB & Redis containers for local development
-└── .nvmrc               # Node.js 22 LTS
+│   └── shared/     # @mmp/shared: roles, permissions, Zod schemas, workload and timing rules, BRAND
+├── functions/      # Cloudflare Pages Function: proxies /api/* to the API
+├── docs/           # Context, roles, UI, workspaces, progress log
+├── ui-redesign/    # Redesign proposal: mockups and recommendations (not built)
+├── render.yaml     # API service on Render
+└── .nvmrc          # Node 22
 ```
 
----
+**Infrastructure:**
+- There is no Redis and no BullMQ: both were removed in November 2026. Scheduled jobs run with `node-cron` inside the API process, and email is sent directly.
+- MongoDB is the only service you need to run.
 
-## Local Development Setup
+## Local development
 
 ### 1. Prerequisites
-- **Node.js**: v22 LTS (or compatible Node runtime)
-- **Docker**: For running MongoDB and Redis locally (or use local installations / MongoDB Atlas)
 
-### 2. Start Services
-Start MongoDB and Redis containers:
-```bash
-docker-compose up -d
-```
+- **Node.js** 22 or later.
+- **MongoDB**, either:
+  - a local install, started with `npm run db:start` on Windows (runs `mongod` on 127.0.0.1:27017 with `.mongodb_data`); or
+  - a MongoDB Atlas database (see [docs/ATLAS.md](docs/ATLAS.md)).
 
-### 3. Install Dependencies
-From the repository root:
+### 2. Install and build the shared package
+
 ```bash
 npm install
-```
-
-### 4. Build Shared Types & Schemas
-```bash
 npm run build -w packages/shared
 ```
 
-### 5. Seed Initial Administrator Account
+### 3. Configure the API
+
+- Create `apps/api/.env`. It is git-ignored; never commit it.
+- Required: `MONGODB_URI` and the JWT secrets.
+- Optional:
+  - `PORT`: default 8080.
+  - `FRONTEND_URL`: default `http://localhost:5173`.
+  - `EMAIL_DRIVER`: `console` (default), `smtp` or `resend`.
+  - `STORAGE_DRIVER`: `local` (default) or `bunny`.
+- The full list is in `apps/api/src/config/env.js`.
+
+### 4. Create the first admin
+
 ```bash
 npm run seed:admin
 ```
-This creates the initial admin user from `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` in `apps/api/.env`.
 
-### 6. Start Development Servers
-Run API and Web frontend concurrently:
+- This creates the admin from `ADMIN_SEED_EMAIL` and `ADMIN_SEED_PASSWORD` in `apps/api/.env`.
+- Demo users: `node apps/api/scripts/reset-and-seed.js`. It is a dry run by default and needs `--confirm --db-name=<db>` on a local database.
+
+### 5. Run
+
 ```bash
 npm run dev
 ```
-- API server runs at: `http://localhost:8080` (health route: `http://localhost:8080/api/status`)
-- Web portal runs at: `http://localhost:5173`
 
----
+- API: `http://localhost:8080`. Health routes: `/api/status`, `/api/health`, `/api/ready`.
+- Web: `http://localhost:5173`. Vite proxies `/api` to the API.
 
-## Running Quality Checks
+## Checks (the gate before every merge)
 
-- **Linting**: `npm run lint`
-- **Type Checking**: `npm run typecheck`
-- **Tests**: `npm run test`
+```bash
+npm run typecheck          # @mmp/shared and @mmp/web (tsc --noEmit); the API is plain JS
+npm run build -w apps/web  # production web build
+npm test                   # API and web test suites (Vitest)
+npm run check:syntax       # API syntax check
+```
+
+There is no lint script. The latest test counts are in [docs/PROGRESS.md](docs/PROGRESS.md).
