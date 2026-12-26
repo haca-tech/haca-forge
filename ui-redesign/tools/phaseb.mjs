@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { MENUS, page } from './lib.mjs';
 import { BATCH1, PEOPLE } from './batch1.mjs';
 import { BATCH2, PEOPLE2 } from './batch2.mjs';
+import { BATCH3 } from './batch3.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BATCHES = [['Batch 1 · Calendar, plans and work', BATCH1], ['Batch 2 · Review and workspaces', BATCH2]];
+const BATCHES = [['Batch 1 · Calendar, plans and work', BATCH1], ['Batch 2 · Review and workspaces', BATCH2], ['Batch 3 · Team, profiles and settings', BATCH3]];
 const list = [];
 for (const [batch, pages] of BATCHES) {
   for (const p of pages) {
