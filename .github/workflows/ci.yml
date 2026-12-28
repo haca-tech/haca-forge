@@ -2,18 +2,32 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, ci-fix]
   pull_request:
     branches: [main, develop]
 
 jobs:
   validate:
     runs-on: ubuntu-latest
+
+    # The API tests use a disposable MongoDB on this runner only (marketing_portal_test on
+    # 127.0.0.1); their global setup refuses any other database or host.
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Use Node.js 22
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: 'npm'
@@ -35,8 +49,23 @@ jobs:
 
       - name: Run unit tests
         run: npm run test
+        env:
+          # Test-only values for the disposable CI database; never real secrets.
+          NODE_ENV: test
+          MONGODB_URI: mongodb://127.0.0.1:27017/marketing_portal_test
+          JWT_SECRET: test-only-jwt-secret-not-for-any-real-environment-0001
+          JWT_REFRESH_SECRET: test-only-refresh-secret-not-for-any-real-environment-0001
+          EMAIL_DRIVER: console
+          STORAGE_DRIVER: local
 
       - name: Run API date tests (TZ=UTC and TZ=Asia/Kolkata)
+        env:
+          NODE_ENV: test
+          MONGODB_URI: mongodb://127.0.0.1:27017/marketing_portal_test
+          JWT_SECRET: test-only-jwt-secret-not-for-any-real-environment-0001
+          JWT_REFRESH_SECRET: test-only-refresh-secret-not-for-any-real-environment-0001
+          EMAIL_DRIVER: console
+          STORAGE_DRIVER: local
         run: |
           TZ=UTC npm run test:dates -w apps/api
           TZ=Asia/Kolkata npm run test:dates -w apps/api
