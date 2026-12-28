@@ -5738,3 +5738,25 @@ Remove-Item Env:MONGODB_URI
 - **Result:** run `52297316351` on `ci-fix` (`26ff051`) green: typecheck, syntax check, build, unit tests (API and web, 7 min) and the date tests in UTC and Asia/Kolkata. First green run.
 - **Local gate:** typecheck 0, syntax check 0, build OK, API 156 files / 2389 tests, web 111 / 1019, 0 failed, 0 skipped.
 - **Branch:** `ci-fix`, merged into `develop` and `main` with `--no-ff`.
+
+## Phase PC3 — Instagram previews (2026-12-28)
+
+- **Scope:** Published grid cards with an Instagram link show the real post image: Instagram's own embed page in the card's media box, cropped to the media. Card size, grid, overlay, chips and List view unchanged; other platforms keep their covers. No new dependencies, no embed.js, no scraping, no server requests to Instagram.
+- **Step 1 measurements** (public @natgeo samples, measured only; not in the repo or tests):
+  - Embed page at 400 px: header 0–54 px; photo post media 400×400 (1:1) from 54 px; reel media frame 400×500 holding a 9:16 video (about 281 px wide, black side bars, Instagram's play button); 154 px of "View more", likes and comment box below.
+  - Per embed (cache off): photo posts 837–894 KB, 31 requests, 1.2–1.9 s; reels 1.37–1.96 MB, 41–42 requests, 1.2–2.3 s.
+  - Deleted or unknown post: "The link to this photo or video may be broken, or the post may have been removed." (618 KB); its load event did not fire within 8 s. Private posts were not tested (no sample).
+  - CSP: `https://www.instagram.com` was already in `frame-src` (shared `FRAME_SRC_HOSTS`, helmet, Vite dev, `vercel.json`); no change.
+- **Build:**
+  - `INSTAGRAM_PREVIEW_ENABLED` (shared, default true) turns it all off.
+  - `InstagramPreview.tsx`: links parsed by the shared `toEmbed` (/p/ post; /reel/, /reels/, /tv/ reel; query strings and username prefixes; only trusted embed URLs). The iframe is laid out at 400 px and scaled with a CSS transform: a post fills the box height (sides cropped, a 4:5 photo loses a little top and bottom); a reel is scaled to the video width (bars cropped, play button stays). Crop constants in one place (`IG_CROP`).
+  - `pointer-events: none`, `tabindex -1`, `aria-hidden`; the card keeps its own title and actions (card click, Open post).
+  - Loads only near the screen (IntersectionObserver, 200 px margin, plus `loading="lazy"`), at most 6 loading at once page-wide; the branded cover shows until the frame's load event, then a fade (none with reduced motion); no load in 8 s: the frame is removed and the cover stays.
+  - Skipped (branded cover) with Data Saver (`navigator.connection.saveData`) or on 2G / slow-2G; never in the List view.
+  - Order: stored cover → Instagram preview → YouTube thumbnail → branded cover (a stored cover that fails to load moves on to the preview).
+- **2× check:** Chrome's DevTools pixel-ratio emulation gives cross-origin frames the wrong viewport (400 × real scale ÷ emulated ratio: 500 px at "1×", 250 px at "2×" on this 125% display), so emulated 2× screenshots are misleading. In Chrome really at 2× (`--force-device-scale-factor=2`, a real window, no emulation) the frames see 400 px and the media boxes match the constants; previews render correctly. This screen limits a real 2× window to 958 × 377 CSS px wide, not 1440 / 390; the exact 1440 and 390 screenshots are at 1×.
+- **Full page** (2 previews + 1 Drive card, 1×, cache off): previews settled 1.0–1.9 s after the page rendered, page to settled 1.9–2.8 s; Instagram's share about 2.4 MB (cdninstagram 1.95 MB, fbcdn 0.43 MB, instagram.com 0.06 MB).
+- **Dev seed:** `scripts/dev-seed-instagram.js` adds one Static Post and one Reel with Published Post steps and the given live links: local MongoDB only, never the test database or `NODE_ENV=production`, dry run by default, `--confirm` to apply, `--undo` removes only its rows; links are arguments. Run with `--undo` afterwards.
+- **Tests:** new `InstagramPreview.test.tsx` (parsing for /p/, /reel/, /reels/, /tv/ with query strings and a username prefix; non-Instagram and look-alikes get none; the crop; mounts only in view with the 200 px margin; never more than 6 at once and a load frees a slot; none in List view; Data Saver, 2G and slow-2G; stored cover first and its fallback; the 8 s timeout keeps the cover and frees the slot, a loaded frame stays; card click and Open post) and `InstagramPreviewFlag.test.tsx` (flag off: no frames anywhere). `PublishedPage.test.tsx`: an Instagram card is `data-media="instagram"` with the cover until it loads. All shortcodes in tests are made up.
+- **Gate:** typecheck 0 errors; syntax check 0; web build clean (only the existing large-chunk warning); API 156 files / 2389 tests (the brand guard caught "forge" inside "forget" in a new comment; reworded and rerun); web 113 / 1030 (was 111 / 1019), 0 failed, 0 skipped.
+- **Branch:** `instagram-preview`, merged into `develop` with `--no-ff` (not pushed).

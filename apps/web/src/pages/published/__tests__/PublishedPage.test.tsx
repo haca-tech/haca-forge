@@ -257,7 +257,8 @@ describe('Grid: live cards', () => {
     expect(img.className).toContain('object-cover');
     expect(short).toHaveAttribute('data-media', 'image');
     expect(within(short).queryByTestId('branded-cover')).not.toBeInTheDocument();
-    expect(reel).toHaveAttribute('data-media', 'cover');
+    // An Instagram link: the preview is on its way; the branded cover shows until it loads.
+    expect(reel).toHaveAttribute('data-media', 'instagram');
     const cover = within(reel).getByTestId('branded-cover');
     expect(cover.className).toContain('bg-[#18181B]');
     expect(cover).toHaveTextContent('Reel');
