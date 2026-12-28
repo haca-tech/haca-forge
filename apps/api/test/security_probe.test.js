@@ -29,8 +29,9 @@ describe('Security Probe: Marketing Head executing worker actions on tasks owned
       status: 'active',
     });
 
-    const dept = await mongoose.connection.db.collection('departments').findOne({});
-    const prof = await mongoose.connection.db.collection('profiles').findOne({});
+    // Fixed placeholder ids, so the test never depends on rows other suites leave behind (or clear).
+    const dept = { _id: new mongoose.Types.ObjectId('5ec0000000000000000000d1') };
+    const prof = { _id: new mongoose.Types.ObjectId('5ec0000000000000000000f1') };
 
     workItem = await WorkItem.create({
       title: 'Security Probe Work',
