@@ -236,7 +236,7 @@ describe('Database Wipe Script (scripts/wipe-keep-users.js)', () => {
       expect(isPathInsideRepo(path.join(REPO_ROOT, 'scripts'))).toBe(true);
       expect(isPathInsideRepo(path.join(REPO_ROOT, 'docs'))).toBe(true);
       expect(isPathInsideRepo(path.join(REPO_ROOT, '../haca-backups/test'))).toBe(false);
-      expect(isPathInsideRepo('C:\\temp\\backups')).toBe(false);
+      expect(isPathInsideRepo(path.join(path.parse(REPO_ROOT).root, 'temp', 'backups'))).toBe(false);
     });
 
     it('extractStoredFileKeys lists and deduplicates stored files (keys, /uploads paths, signed URLs)', () => {
