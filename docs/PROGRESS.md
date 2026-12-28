@@ -5726,3 +5726,15 @@ Remove-Item Env:MONGODB_URI
 - **Screenshots (mock data, 1440 and 390, Posted and Handed over):** every card measures height/width 1.250; rows aligned; no sideways scroll; action buttons 44 px; no console errors.
 - **Gate:** typecheck 0 errors; web build clean (only the existing large-chunk warning); before (develop `9a6c2cc`): API 156 files / 2386 tests, web 111 / 1017; now API 156 / 2389, web 111 / 1019, 0 failed. No skips.
 - **Branch:** `published-cards` (`9bebf90` the live cards, then this change), merged into `develop` with `--no-ff` (not pushed).
+
+## Phase CI — green CI (2026-12-28)
+
+- **Before:** GitHub's "Run unit tests" had never passed (0 of 113 runs). The workflow started no database, and the API suite's global setup needs MongoDB at `127.0.0.1:27017` (it only ever empties `marketing_portal_test` on a local host).
+- **Workflow (`.github/workflows/ci.yml`):** a `mongo:8` service container on port 27017 with a `mongosh` ping health check; test-only env values on both test steps (`NODE_ENV=test`, the test DB URI, dummy JWT secrets, console email, local storage; no real secrets); `actions/checkout@v7` and `actions/setup-node@v7` (current majors), Node 22, npm cache. `ci-fix` is in the push triggers so that branch runs.
+- **Test portability and flakes fixed (tests only, no app code):**
+  - `security_probe.test.js`: borrowed whatever row other suites left in `departments` / `profiles`; failed whenever none was left (always on a fresh database). Now fixed placeholder ids.
+  - `phase4d_sockets.test.js`: fixed 300–600 ms sleeps replaced by `waitForEvent` (resolves on the event, fails after 5 s); "nothing arrives" checks use an ordering sentinel (a `chat:join` round trip on the denied socket, then an event that must arrive). 10 consecutive runs pass; with the read-receipt membership check disabled, the non-member test fails as it should.
+  - `wipe_keep_users.test.js`: `'C:\\temp\\backups'` is not absolute on Linux, so it resolved inside the repo; now `path.join(path.parse(REPO_ROOT).root, 'temp', 'backups')`.
+- **Result:** run `52297316351` on `ci-fix` (`26ff051`) green: typecheck, syntax check, build, unit tests (API and web, 7 min) and the date tests in UTC and Asia/Kolkata. First green run.
+- **Local gate:** typecheck 0, syntax check 0, build OK, API 156 files / 2389 tests, web 111 / 1019, 0 failed, 0 skipped.
+- **Branch:** `ci-fix`, merged into `develop` and `main` with `--no-ff`.

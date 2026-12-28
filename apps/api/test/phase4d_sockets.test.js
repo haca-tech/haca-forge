@@ -16,7 +16,6 @@ import { Session } from '../src/modules/auth/session.model.js';
 import { withoutContact } from '../src/lib/socketHub.js';
 import { registerSocketIO } from '../src/modules/notifications/service.js';
 
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const tokenFor = (user, claims = {}) =>
   jwt.sign({ userId: String(user._id), role: user.role, ...claims }, env.JWT_SECRET, { expiresIn: '1h' });
 
@@ -71,6 +70,27 @@ describe('Phase 4d: sockets', () => {
 
   const join = (socket, channelId) => new Promise((resolve) => socket.emit('chat:join', { channelId: String(channelId) }, resolve));
   const got = (socket, ev, pred = () => true) => socket.events.filter((e) => e.ev === ev && pred(e.payload));
+  /** Resolves when `socket` has received `ev` (matching pred); fails after `ms` instead of sleeping a fixed time. */
+  const waitForEvent = (socket, ev, pred = () => true, ms = 5000) =>
+    new Promise((resolve, reject) => {
+      if (got(socket, ev, pred).length) return resolve();
+      const on = (name, payload) => {
+        if (name !== ev || !pred(payload)) return;
+        clearTimeout(timer);
+        socket.offAny(on);
+        resolve();
+      };
+      const timer = setTimeout(() => {
+        socket.offAny(on);
+        reject(new Error(`No ${ev} within ${ms} ms`));
+      }, ms);
+      socket.onAny(on);
+    });
+  /**
+   * A round trip on this socket (chat:join answers after its own membership check). Everything the
+   * server sent this socket before the answer has arrived, and the events it sent before are handled.
+   */
+  const flush = (socket) => join(socket, group._id);
 
   beforeAll(async () => {
     if (mongoose.connection.readyState === 0) await mongoose.connect(env.MONGODB_URI);
@@ -127,7 +147,7 @@ describe('Phase 4d: sockets', () => {
       expect(mine[0].rooms.has('role:admin')).toBe(false);
       expect([...mine[0].rooms].some((room) => room.startsWith('role:'))).toBe(false);
       io.to(`user:${people.member2._id}`).emit('p4d:probe', 'user-room');
-      await wait(300);
+      await waitForEvent(r.socket, 'p4d:probe');
       expect(got(r.socket, 'p4d:probe').map((e) => e.payload)).toEqual(['user-room']);
     });
   });
@@ -197,7 +217,8 @@ describe('Phase 4d: sockets', () => {
       const del = await request(app).delete(`/api/chat/channels/${group._id}/members/${people.member._id}`).set('Authorization', `Bearer ${tokenFor(people.head)}`);
       expect(del.status).toBe(200);
       await request(app).post(`/api/chat/channels/${group._id}/messages`).set('Authorization', `Bearer ${tokenFor(people.head)}`).send({ content: `AFTER_REMOVAL ${salt}` });
-      await wait(500);
+      await waitForEvent(stays.socket, 'chat:message:new', (m) => m.content?.startsWith('AFTER_REMOVAL'));
+      await flush(removed.socket); // anything sent to the removed member before this has arrived
       expect(got(stays.socket, 'chat:message:new', (m) => m.content?.startsWith('AFTER_REMOVAL'))).toHaveLength(1);
       expect(got(removed.socket, 'chat:message:new')).toHaveLength(0);
     });
@@ -205,10 +226,13 @@ describe('Phase 4d: sockets', () => {
     it('a member who leaves stops receiving the channel', async () => {
       const leaver = await connect(people.leaver);
       await join(leaver.socket, group._id);
+      const stays = await connect(people.member2);
+      await join(stays.socket, group._id);
       const del = await request(app).delete(`/api/chat/channels/${group._id}/members/${people.leaver._id}`).set('Authorization', `Bearer ${tokenFor(people.leaver)}`);
       expect(del.status).toBe(200);
       await request(app).post(`/api/chat/channels/${group._id}/messages`).set('Authorization', `Bearer ${tokenFor(people.head)}`).send({ content: `AFTER_LEAVING ${salt}` });
-      await wait(500);
+      await waitForEvent(stays.socket, 'chat:message:new', (m) => m.content?.startsWith('AFTER_LEAVING'));
+      await flush(leaver.socket);
       expect(got(leaver.socket, 'chat:message:new')).toHaveLength(0);
     });
 
@@ -220,8 +244,14 @@ describe('Phase 4d: sockets', () => {
       outsider.socket.emit('chat:read', { channelId: String(group._id), messageId: 'SPOOF' });
       outsider.socket.emit('chat:typing:start', { channelId: String(group._id) });
       outsider.socket.emit('chat:typing:stop', { channelId: String(group._id) });
-      await wait(400);
-      expect(got(listener.socket, 'chat:read').concat(got(listener.socket, 'chat:typing'))).toHaveLength(0);
+      await flush(outsider.socket);
+      // A member's receipt after the outsider's events: once it arrives, theirs would have too.
+      const head = await connect(people.head);
+      head.socket.emit('chat:read', { channelId: String(group._id), messageId: 'SENTINEL' });
+      await waitForEvent(listener.socket, 'chat:read', (p) => p.messageId === 'SENTINEL');
+      const outsiderId = String(people.outsider._id);
+      expect(got(listener.socket, 'chat:read', (p) => p.userId === outsiderId)).toHaveLength(0);
+      expect(got(listener.socket, 'chat:typing')).toHaveLength(0);
     });
 
     it('members can send read receipts and typing; executives cannot type', async () => {
@@ -232,9 +262,11 @@ describe('Phase 4d: sockets', () => {
       expect(await join(exec.socket, group._id)).toEqual({ success: true });
       exec.socket.emit('chat:typing:start', { channelId: String(group._id) });
       exec.socket.emit('chat:typing:stop', { channelId: String(group._id) });
+      await flush(exec.socket);
       head.socket.emit('chat:typing:start', { channelId: String(group._id) });
       head.socket.emit('chat:read', { channelId: String(group._id), messageId: 'm1' });
-      await wait(400);
+      await waitForEvent(listener.socket, 'chat:typing');
+      await waitForEvent(listener.socket, 'chat:read', (p) => p.messageId === 'm1');
       const typingFrom = got(listener.socket, 'chat:typing').map((e) => e.payload.userId);
       expect(typingFrom).toEqual([String(people.head._id)]);
       expect(got(listener.socket, 'chat:read').map((e) => e.payload.userId)).toEqual([String(people.head._id)]);
@@ -258,7 +290,8 @@ describe('Phase 4d: sockets', () => {
       const owner = await connect(people.member2);
       const res = await request(app).post(`/api/submissions/${sub._id}/comments`).set('Authorization', `Bearer ${tokenFor(people.head)}`).send({ text: 'Tighten the intro' });
       expect(res.status).toBeLessThan(300);
-      await wait(600);
+      await waitForEvent(owner.socket, 'comment:new');
+      await waitForEvent(owner.socket, 'notification:new');
       const comment = got(owner.socket, 'comment:new');
       expect(comment).toHaveLength(1);
       expect(comment[0].payload.authorId.name).toBe('P4d head');
