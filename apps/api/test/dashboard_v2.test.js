@@ -355,19 +355,19 @@ describe(`Dashboard v2 (TZ=${process.env.TZ || 'unset'})`, () => {
       for (const who of ['admin', 'lead', 'lead2', 'sm', 'viewer']) {
         const res = await get(who, '/api/dashboard/v2');
         expect(res.status, who).toBe(200);
-        expect(Object.keys(res.body.data).sort()).toEqual(['atLimit', 'attention', 'board', 'calendar', 'comingUp', 'generatedAt', 'justCompleted', 'rightNow', 'today']);
+        expect(Object.keys(res.body.data).sort()).toEqual(['atLimit', 'attention', 'board', 'calendar', 'carriedOver', 'comingUp', 'currentMonth', 'generatedAt', 'justCompleted', 'month', 'planned', 'rightNow', 'today']);
         expect(typeof res.body.data.atLimit).toBe('number');
         expect(JSON.stringify(res.body)).not.toMatch(/@rpt-scenario\.test|\+9198/);
       }
       // Our overdue steps are in the live list.
-      const list = await get('admin', '/api/dashboard/v2/list?key=overdue_now');
+      const list = await get('admin', `/api/dashboard/v2/list?key=overdue_now&month=${key(D).slice(0, 7)}`);
       const ids = list.body.data.items.map((i) => i.stepId);
       for (const s of ['R3-blocked.Shoot', 'R11-late-plan.Script', 'X2-overdue.Design']) expect(ids).toContain(sid(s));
       expect(ids).not.toContain(sid('R5-skipped-script.Script'));
     });
 
     it('calendar filter and bad parameters', async () => {
-      const ads = await get('admin', '/api/dashboard/v2/list?key=overdue_now&calendar=ads');
+      const ads = await get('admin', `/api/dashboard/v2/list?key=overdue_now&calendar=ads&month=${key(D).slice(0, 7)}`);
       expect(ads.status).toBe(200);
       expect(ads.body.data.items.every((i) => i.calendar === 'ads')).toBe(true);
       expect(ads.body.data.items.map((i) => i.stepId)).toContain(sid('R11-late-plan.Script'));

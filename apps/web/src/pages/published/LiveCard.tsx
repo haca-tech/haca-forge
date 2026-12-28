@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Avatar } from '../../components/Avatar';
+import { InstagramPreview, instagramPreviewOf, instagramPreviewsAllowed } from './InstagramPreview';
 import { ExternalLink, Facebook, HardDrive, Instagram, Link2, Linkedin, Youtube } from 'lucide-react';
 import type { LivePlatform } from '@mmp/shared';
 import { safeHref } from './EmbedFrame';
@@ -8,9 +9,10 @@ import { PLATFORM_LABEL, dateLine, typeIconOf, type PublishedItem, type Publishe
 /**
  * The Published grid card ("live card"): the picture fills the card, with the type and platform on
  * top and the title, one meta line, who posted it and one action over a dark gradient at the bottom.
- * The picture is the list's coverUrl (the approved Design image, then the approved Edit image, then
- * YouTube's thumbnail); if a stored picture fails to load the YouTube thumbnail is tried, then the
- * branded cover. Every card is 4:5 on every screen, cropped with object-fit: cover, so rows line
+ * The picture, in order: the list's stored cover (the approved Design image, then the approved Edit
+ * image), then for an Instagram link Instagram's own post image (InstagramPreview, over the branded
+ * cover until it loads), then YouTube's thumbnail, then the branded cover. A stored picture that
+ * fails to load moves on to the next. Every card is 4:5 on every screen, cropped with object-fit: cover, so rows line
  * up. No stats: the page has no views or likes and shows none.
  * Clicking the card opens the details panel; the button opens the live post, or the details when
  * there is no live link (handed-over work). Hover (pointer devices only): a 4px lift, a stronger
@@ -74,6 +76,9 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
   const sources = [item.coverUrl, item.thumbnailUrl].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i);
   const [failed, setFailed] = useState(0);
   const image = sources[failed] ?? null;
+  // Instagram links never have a YouTube thumbnail, so the preview sits after the stored cover.
+  const [instagram] = useState(() => (instagramPreviewsAllowed() ? instagramPreviewOf(item.liveUrl) : null));
+  const media = image ? 'image' : instagram ? 'instagram' : 'cover';
   const by = item.postedBy;
   const href = tab === 'posted' ? safeHref(item.liveUrl) : null;
   const PlatformIcon = item.platform ? PLATFORM_ICON[item.platform] : null;
@@ -84,7 +89,7 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
     <li
       className={`group relative isolate min-w-0 overflow-hidden rounded-2xl border border-ui-line bg-[#18181B] shadow-[0_1px_2px_rgba(11,11,13,0.06)] transition-[transform,box-shadow] duration-200 ease-out [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[0_14px_30px_rgba(11,11,13,0.18)] motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-1 focus-within:ring-2 focus-within:ring-ui-ink focus-within:ring-offset-2`}
       data-testid="published-card"
-      data-media={image ? 'image' : 'cover'}
+      data-media={media}
     >
       <div className={`relative w-full ${CARD_ASPECT}`} data-testid="card-media">
         {image ? (
@@ -99,7 +104,10 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
             data-testid="card-image"
           />
         ) : (
-          <BrandedCover item={item} />
+          <>
+            <BrandedCover item={item} />
+            {instagram && <InstagramPreview preview={instagram} />}
+          </>
         )}
       </div>
 

@@ -196,6 +196,16 @@ Media controls (workspace player and Review Studio):
 - Image pins keep their 28px look with a 44px hit area and a full name. Pins are placed by clicking the image; **Add pin at centre** is the keyboard path to the same pin form.
 - Timecodes, pin coordinates and media appearance are unchanged by styling.
 
+### 6.7 Dashboard (`/dashboard`, leadership)
+`pages/dashboard/DashboardPage.tsx` on `GET /api/dashboard/v2` (the reports engine's rules). Workers are sent to My Work (`/my-work`), which is not month-based.
+- **One month at a time** (Phase DM). `?month=YYYY-MM` in the URL; without it (a fresh visit) the current month in Asia/Kolkata, so the view moves on by itself on the 1st. Next month is the latest allowed; the API answers 400 for a bad or later month. Works with the Calendar filter (`?calendar=`).
+- **An item's month** is the IST month of its plan's `periodStart` (monthly, individual and project plans alike); a row with no plan uses its posting date (else its publish date); a row with neither counts as the current month.
+- **Header:** the subtitle "What is happening in January 2027"; the month switcher next to the Calendar filter: ‹ (previous month), the month name, › (disabled at next month), and **This month** when another month is shown. Every button is 44 px and named ("Previous month, December 2026").
+- **Scoped to the month:** the five cards and their list drawers, Needs attention (plan approvals, edit, delete and move requests by their plan's month; a request with no plan and access requests always show), In progress, Coming up, Just completed and Posting today. **Not scoped:** the step-limit line and Workload.
+- **The notes line** under the cards keeps a 44 px height in every month (no layout shift): "No work planned for January 2027 yet." when the month has no planned rows (submitted, sent back or approved); in the current month "N unfinished from earlier months · View" when N > 0; the step-limit line (people with `people.view`).
+- **View** opens the Work list at `/work?carriedOver=YYYY-MM` (plus `&calendar=` when filtered): exactly the steps counted (open, not skipped, on approved rows of earlier months; one shared query, `reports/monthScope.js`). The Work list shows "Unfinished from earlier months" with **Clear**.
+- Refreshes every 60 s, on window focus and on a new notification, keeping the previous figures on screen. Names only; never contact details; read-only roles see the same month with every attention item marked read-only.
+
 ---
 
 ## 7. Mobile standards (down to 360px)

@@ -2,10 +2,10 @@ import { getStepStatusLabel } from '@mmp/shared';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { workKeys, WORK_STALE_MS } from '../../lib/workQueries';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { TimeLabelChips, type TimeLabel } from '../../components/TimeLabelChips';
-import { hasTimeLabel, normalizePriority } from '@mmp/shared';
+import { hasTimeLabel, isMonthKey, normalizePriority } from '@mmp/shared';
 import { statusClass, statusTone, withDisplayStatus } from '../../lib/statusTone';
 import {
   WORK_TYPES,
@@ -17,6 +17,7 @@ import {
   Film,
   Search,
   ArrowUpRight,
+  X,
   AlertTriangle,
   Table as TableIcon,
   LayoutGrid,
@@ -60,6 +61,18 @@ const formatDeadline = (d: string) => new Date(d).toLocaleDateString('en-GB', { 
 
 export const WorkListPage: React.FC = () => {
   const navigate = useNavigate();
+  // Phase DM: ?carriedOver=YYYY-MM (from the Dashboard's carried-over line): the unfinished steps
+  // of earlier months, exactly as the Dashboard counts them; with its ?calendar= if given.
+  const [urlParams, setUrlParams] = useSearchParams();
+  const carriedOverParam = urlParams.get('carriedOver');
+  const carriedOver = carriedOverParam && isMonthKey(carriedOverParam) ? carriedOverParam : null;
+  const carriedCalendar = carriedOver ? urlParams.get('calendar') : null;
+  const clearCarriedOver = () => {
+    const next = new URLSearchParams(urlParams);
+    next.delete('carriedOver');
+    next.delete('calendar');
+    setUrlParams(next);
+  };
 
   // Filters
   const [statusFilter, setStatusFilter] = useState('all');
@@ -79,10 +92,14 @@ export const WorkListPage: React.FC = () => {
     if (workTypeFilter !== 'all') q.append('workType', workTypeFilter);
     if (labelFilter !== 'all') q.append('timeLabel', labelFilter);
     if (appliedSearch) q.append('search', appliedSearch);
+    if (carriedOver) {
+      q.append('carriedOver', carriedOver);
+      if (carriedCalendar) q.append('calendar', carriedCalendar);
+    }
     // Pass allWork=true so team members can see items across their brand
     q.append('allWork', 'true');
     return q.toString();
-  }, [statusFilter, workTypeFilter, labelFilter, appliedSearch]);
+  }, [statusFilter, workTypeFilter, labelFilter, appliedSearch, carriedOver, carriedCalendar]);
 
   const list = useInfiniteQuery({
     queryKey: workKeys.tracker(params),
@@ -140,6 +157,15 @@ export const WorkListPage: React.FC = () => {
 
       {/* 2. Filter Bar */}
       <div className="glass-panel p-4 rounded-ui-panel">
+        {carriedOver && (
+          <div className="flex flex-wrap items-center gap-2 mb-3" data-testid="work-filter-carried-over">
+            <span className="status-chip status-not-started text-[13px]">Unfinished from earlier months</span>
+            <button type="button" className="ui-btn ui-btn-secondary h-11 px-3" onClick={clearCarriedOver} data-testid="work-filter-carried-over-clear">
+              <X className="w-4 h-4" aria-hidden="true" />
+              <span>Clear</span>
+            </button>
+          </div>
+        )}
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex flex-wrap items-end gap-3">
             <div className="flex flex-col gap-1">

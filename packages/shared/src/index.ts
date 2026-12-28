@@ -1048,6 +1048,13 @@ export const FRAME_SRC_HOSTS = [
 export const FRAME_SRC_POLICY = `frame-src 'self' ${FRAME_SRC_HOSTS.join(" ")}`;
 
 /**
+ * Published cards: show an Instagram link's own post image by framing Instagram's embed page in the
+ * card (cropped to the media; no embed.js, no server requests to Instagram). false turns it off
+ * everywhere: every card goes back to its stored cover, YouTube thumbnail or branded cover.
+ */
+export const INSTAGRAM_PREVIEW_ENABLED: boolean = true;
+
+/**
  * Where uploaded files are served from in production: the Bunny Pull Zone (docs/STORAGE.md).
  * A Pull Zone's own hostname is <name>.b-cdn.net; add a custom hostname here if one is set up.
  */

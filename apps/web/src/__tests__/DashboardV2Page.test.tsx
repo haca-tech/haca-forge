@@ -45,7 +45,11 @@ vi.mock('../pages/reports/ReportWorkPanel', () => ({
   ),
 }));
 
-import { DashboardPage, REFETCH_MS, attentionTarget, type AttentionItem } from '../pages/dashboard/DashboardPage';
+import { monthKeyInAppTz } from '@mmp/shared';
+import { DashboardPage, REFETCH_MS, attentionTarget, monthLabel, previousMonthKey, type AttentionItem } from '../pages/dashboard/DashboardPage';
+
+/** Phase DM: every dashboard call names the month (the current IST month by default). */
+const M = () => monthKeyInAppTz(new Date());
 
 const step = (i: number, extra: Record<string, unknown> = {}) => ({
   workId: `w${i}`,
@@ -166,16 +170,16 @@ describe('Dashboard v2: header, filter and refresh', () => {
   it('loads /api/dashboard/v2 for all calendars; the Calendar filter updates the URL and the query', async () => {
     renderAt();
     await loaded();
-    expect(dashCalls()[0]).toBe('/api/dashboard/v2?calendar=all');
+    expect(dashCalls()[0]).toBe(`/api/dashboard/v2?calendar=all&month=${M()}`);
     fireEvent.change(screen.getByTestId('filter-calendar'), { target: { value: 'ads' } });
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/dashboard?calendar=ads'));
-    await waitFor(() => expect(dashCalls()).toContain('/api/dashboard/v2?calendar=ads'));
+    await waitFor(() => expect(dashCalls()).toContain(`/api/dashboard/v2?calendar=ads&month=${M()}`));
   });
 
   it('reads the calendar from the URL; "Updated" text and the Refresh button', async () => {
     renderAt('/dashboard?calendar=sm');
     await loaded();
-    expect(dashCalls()[0]).toBe('/api/dashboard/v2?calendar=sm');
+    expect(dashCalls()[0]).toBe(`/api/dashboard/v2?calendar=sm&month=${M()}`);
     expect(screen.getByTestId('updated')).toHaveTextContent('Updated just now');
     const n = dashCalls().length;
     fireEvent.click(screen.getByTestId('refresh'));
@@ -266,7 +270,7 @@ describe('Dashboard v2: right now cards and the list drawer', () => {
     await loaded();
     fireEvent.click(screen.getByTestId('card-overdueNow'));
     const drawer = await screen.findByTestId('list-drawer');
-    await waitFor(() => expect(calls).toContain('/api/dashboard/v2/list?key=overdue_now&calendar=sm'));
+    await waitFor(() => expect(calls).toContain(`/api/dashboard/v2/list?key=overdue_now&calendar=sm&month=${M()}`));
     const rows = await within(drawer).findAllByTestId('list-row');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('Work 70');
@@ -285,7 +289,7 @@ describe('Dashboard v2: right now cards and the list drawer', () => {
     fireEvent.click(screen.getByTestId('card-postingToday'));
     const row = await screen.findByTestId('list-row');
     expect(row).toHaveTextContent('Posting now');
-    expect(calls).toContain('/api/dashboard/v2/list?key=posting_today&calendar=all');
+    expect(calls).toContain(`/api/dashboard/v2/list?key=posting_today&calendar=all&month=${M()}`);
     fireEvent.click(screen.getByTestId('list-close'));
     expect(screen.queryByTestId('list-drawer')).toBeNull();
   });
@@ -444,5 +448,96 @@ describe('Dashboard v2: phone (360px)', () => {
     for (const card of ['dueToday', 'overdueNow', 'waitingApproval', 'blockedOrPaused', 'postingToday']) {
       expect(screen.getByTestId(`card-${card}`).className).toMatch(/min-h-\[44px\]/);
     }
+  });
+});
+
+describe('Phase DM: the month', () => {
+  // 15 Jan 2027, 11:30 IST.
+  const JAN = new Date('2027-01-15T06:00:00Z');
+  const monthOf = (url: string) => new URL(url, 'http://x').searchParams.get('month');
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(JAN);
+    dash = () => dashboard({ month: '2027-01', currentMonth: '2027-01', planned: 12, carriedOver: { count: 4 } });
+  });
+
+  it('labels and the previous month', () => {
+    expect(monthLabel('2027-01')).toBe('January 2027');
+    expect(previousMonthKey('2027-01')).toBe('2026-12');
+    expect(previousMonthKey('2026-03')).toBe('2026-02');
+  });
+
+  it('a fresh visit opens the current month: subtitle, switcher, no "This month"', async () => {
+    renderAt();
+    await loaded();
+    expect(monthOf(dashCalls()[0])).toBe('2027-01');
+    expect(screen.getByTestId('dashboard-subtitle')).toHaveTextContent('What is happening in January 2027');
+    expect(screen.getByTestId('month-label')).toHaveTextContent('January 2027');
+    expect(screen.queryByTestId('month-current')).toBeNull();
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/dashboard$/);
+  });
+
+  it('‹ goes to the month before (in the URL, with the calendar); "This month" comes back', async () => {
+    renderAt('/dashboard?calendar=sm');
+    await loaded();
+    fireEvent.click(screen.getByTestId('month-prev'));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/dashboard?calendar=sm&month=2026-12'));
+    await waitFor(() => expect(dashCalls()).toContain('/api/dashboard/v2?calendar=sm&month=2026-12'));
+    expect(screen.getByTestId('dashboard-subtitle')).toHaveTextContent('What is happening in December 2026');
+    fireEvent.click(screen.getByTestId('month-current'));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/dashboard\?calendar=sm$/));
+    expect(screen.queryByTestId('month-current')).toBeNull();
+  });
+
+  it('› stops at next month; an invalid or far month in the URL opens the current month', async () => {
+    renderAt('/dashboard?month=2027-02');
+    await loaded();
+    expect(monthOf(dashCalls()[0])).toBe('2027-02');
+    expect(screen.getByTestId('month-next')).toBeDisabled();
+    cleanup();
+    calls.length = 0;
+    renderAt('/dashboard?month=2030-05');
+    await loaded();
+    expect(monthOf(dashCalls()[0])).toBe('2027-01');
+    cleanup();
+    calls.length = 0;
+    renderAt('/dashboard?month=nope');
+    await loaded();
+    expect(monthOf(dashCalls()[0])).toBe('2027-01');
+  });
+
+  it('the carried-over line: current month only, linking to the Work list filter', async () => {
+    renderAt('/dashboard?calendar=ads');
+    await loaded();
+    const line = await screen.findByTestId('carried-over');
+    expect(line).toHaveTextContent('4 unfinished from earlier months · View');
+    expect(within(line).getByTestId('carried-over-view')).toHaveAttribute('href', '/work?carriedOver=2027-01&calendar=ads');
+    cleanup();
+    dash = () => dashboard({ month: '2026-12', currentMonth: '2027-01', planned: 12, carriedOver: null });
+    renderAt('/dashboard?month=2026-12');
+    await loaded();
+    expect(screen.queryByTestId('carried-over')).toBeNull();
+    cleanup();
+    dash = () => dashboard({ month: '2027-01', currentMonth: '2027-01', planned: 12, carriedOver: { count: 0 } });
+    renderAt();
+    await loaded();
+    expect(screen.queryByTestId('carried-over')).toBeNull();
+  });
+
+  it('an empty month says so; the sections and the notes line keep their place', async () => {
+    dash = () =>
+      dashboard({ month: '2027-02', currentMonth: '2027-01', planned: 0, carriedOver: null, board: { stages: [], total: 0 }, attention: { items: [], total: 0, readOnly: false } });
+    renderAt('/dashboard?month=2027-02');
+    expect(await screen.findByTestId('month-empty')).toHaveTextContent('No work planned for February 2027 yet.');
+    for (const id of ['month-notes', 'right-now', 'section-attention', 'section-board', 'section-coming', 'section-done']) expect(screen.getByTestId(id)).toBeInTheDocument();
+    expect(screen.getByTestId('month-notes').className).toContain('min-h-[44px]');
+  });
+
+  it('the list drawer asks for the selected month', async () => {
+    dash = () => dashboard({ month: '2026-12', currentMonth: '2027-01', planned: 3, carriedOver: null });
+    renderAt('/dashboard?month=2026-12');
+    await loaded();
+    fireEvent.click(screen.getByTestId('card-overdueNow'));
+    await waitFor(() => expect(calls).toContain('/api/dashboard/v2/list?key=overdue_now&calendar=all&month=2026-12'));
   });
 });

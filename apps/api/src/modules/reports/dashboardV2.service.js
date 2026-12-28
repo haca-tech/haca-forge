@@ -17,6 +17,7 @@ import {
   nowCounts,
   nowOpenSteps,
   periodRange,
+  planMonthKey,
   rootCause,
   stuckAt,
   stuckAtText,
@@ -33,6 +34,7 @@ import { ActivityEvent } from '../activity/model.js';
 import { AccessRequest } from '../access/model.js';
 import { Person } from '../people/model.js';
 import { loadEngineInput } from './v2.service.js';
+import { calendarQuery, carriedOverStepIds, currentMonthKey, parseMonth, piecesInMonth, plannedRowCount } from './monthScope.js';
 import { planApproverCalendars } from '../reviewHub/service.js';
 import { WORKLOAD_ROLES, workloadByPerson } from '../workload/service.js';
 import * as access from '../../lib/accessResolver.js';
@@ -40,8 +42,9 @@ import { hasPermission, isReadOnly, isSuperuser } from '../../lib/roleAccess.js'
 
 /**
  * Dashboard v2 (D1): a live "right now" view on the reports engine's definitions
- * (@mmp/shared reports.ts), so its numbers match Reports. No period: every approved row with an
- * open step, a step finished since yesterday (IST) or a publish date in the next days. Skipped
+ * (@mmp/shared reports.ts), so its numbers match Reports. Phase DM: one calendar month at a time
+ * (?month=, default the current IST month; monthScope.js): every approved row of that month with
+ * an open step, a step finished since yesterday (IST) or a publish date in the next days. Skipped
  * steps are ignored; all dates are IST days; names only (never contact details); nothing is
  * totalled or ranked per person. The old dashboard API was removed in D4.
  *
@@ -78,8 +81,6 @@ export function parseCalendar(query = {}) {
   return calendar;
 }
 
-const calendarQuery = (calendar) =>
-  calendar === 'all' ? null : calendar === 'sm' ? { $or: [{ calendar: 'sm' }, { calendar: null }, { calendar: { $exists: false } }] } : { calendar };
 const inCalendar = (calendar, value) => calendar === 'all' || (value || 'sm') === calendar;
 const calendarName = (key) => getCalendarDefinition(key || 'sm')?.name || key || 'sm';
 
@@ -90,9 +91,10 @@ const calendarName = (key) => getCalendarDefinition(key || 'sm')?.name || key ||
 /**
  * The approved rows in play now and their engine input: rows with an open live step, a step
  * changed since yesterday (IST; finished steps are stamped when approved or posted), or a publish
- * date from today to today + COMING_UP_DAYS.
+ * date from today to today + COMING_UP_DAYS. Phase DM: with a month, only that month's rows
+ * (monthScope.js: the plan's month, else the posting date's).
  */
-async function loadNow(calendar, now) {
+export async function loadNow(calendar, now, month = null) {
   const today = todayKey(now);
   const since = new Date(keyToStoredDate(addDaysKey(today, -1)).getTime() - DAY);
   const pieceIds = await WorkItem.distinct('contentPieceId', {
@@ -113,7 +115,7 @@ async function loadNow(calendar, now) {
   const cal = calendarQuery(calendar);
   if (cal) and.push(cal);
   const pieces = await ContentPiece.find({ $and: and }).select(PIECE_FIELDS).lean();
-  return loadFromPieces(pieces, now);
+  return loadFromPieces(month ? await piecesInMonth(pieces, month, now) : pieces, now);
 }
 
 /** The engine input for these pieces (tests call it with a scenario's own pieces). */
@@ -253,7 +255,7 @@ export function attentionScope(user) {
 
 const KIND_ORDER = ['review', 'plan_approval', 'edit_request', 'delete_request', 'move_request', 'pause_request', 'access_request', 'request_sent_back', 'unowned_step', 'overdue_step', 'post_due'];
 
-async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX) {
+async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX, month = null) {
   const me = userIdOf(user);
   const scope = attentionScope(user);
   const today = todayKey(now);
@@ -285,11 +287,13 @@ async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX) 
         .lean()
     : [];
   const plans = needRequests
-    ? await CalendarPlan.find({ $or: [{ _id: { $in: [...new Set(requestRows.map((r) => idOf(r.planId)))] } }, { 'pendingMove.status': { $in: ['pending', 'changes_requested'] } }] })
-        .select('code title calendar kind createdById submittedAt pendingMove')
+    ? await CalendarPlan.find({ $or: [{ _id: { $in: [...new Set(requestRows.map((r) => idOf(r.planId)).filter(Boolean))] } }, { 'pendingMove.status': { $in: ['pending', 'changes_requested'] } }] })
+        .select('code title calendar kind createdById submittedAt pendingMove periodStart')
         .lean()
     : [];
   const planById = new Map(plans.map((p) => [idOf(p), p]));
+  // Phase DM: plan items and row requests by their plan's month; a request with no plan is never hidden.
+  const planInMonth = (plan) => !month || !plan?.periodStart || planMonthKey(plan.periodStart) === month;
   const pauses = scope.decisions ? await PauseRequest.find({ status: 'pending' }).select('workItemId ownerId reason requestedAt').lean() : [];
   const accessRequests = scope.accessRequests ? await AccessRequest.find({ status: 'pending' }).select('name requestedRole createdAt').lean() : [];
   const nameIds = new Set();
@@ -329,7 +333,7 @@ async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX) 
     for (const [planId, count] of submittedByPlan) {
       const plan = planById.get(planId);
       const cal = plan?.calendar || 'sm';
-      if (!plan || !inCalendar(calendar, cal) || !approveCalendars.includes(cal) || idOf(plan.createdById) === me) continue;
+      if (!plan || !planInMonth(plan) || !inCalendar(calendar, cal) || !approveCalendars.includes(cal) || idOf(plan.createdById) === me) continue;
       add({
         kind: 'plan_approval',
         planId,
@@ -348,7 +352,7 @@ async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX) 
       if (pe?.status !== 'pending' || idOf(pe.requestedById) === me) continue;
       const plan = planById.get(idOf(r.planId));
       const cal = plan?.calendar || r.calendar || 'sm';
-      if (!inCalendar(calendar, cal) || !approveCalendars.includes(cal)) continue;
+      if (!planInMonth(plan) || !inCalendar(calendar, cal) || !approveCalendars.includes(cal)) continue;
       const kind = pe.kind === 'delete' ? 'delete_request' : 'edit_request';
       add({
         kind,
@@ -367,7 +371,7 @@ async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX) 
       const pm = plan.pendingMove;
       const cal = plan.calendar || 'sm';
       if (pm?.status !== 'pending' || idOf(pm.requestedById) === me) continue;
-      if (!inCalendar(calendar, cal) || !approveCalendars.includes(cal)) continue;
+      if (!planInMonth(plan) || !inCalendar(calendar, cal) || !approveCalendars.includes(cal)) continue;
       add({
         kind: 'move_request',
         planId: idOf(plan),
@@ -390,14 +394,15 @@ async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX) 
     for (const r of requestRows) {
       const pe = r.pendingEdit;
       if (pe?.status !== 'changes_requested' || idOf(pe.requestedById) !== me) continue;
-      const cal = planById.get(idOf(r.planId))?.calendar || r.calendar || 'sm';
-      if (!inCalendar(calendar, cal)) continue;
+      const plan = planById.get(idOf(r.planId));
+      const cal = plan?.calendar || r.calendar || 'sm';
+      if (!planInMonth(plan) || !inCalendar(calendar, cal)) continue;
       add({ kind: 'request_sent_back', workId: idOf(r), planId: idOf(r.planId), topic: r.topic || '', calendar: cal, days: daysSince(now, pe.commentAt), at: pe.commentAt || null, reason: `Changes requested on your ${pe.kind === 'delete' ? 'delete' : 'edit'} request${pe.comment ? `: ${short(pe.comment)}` : ''}`, link: `/feedback?request=row-${idOf(r)}` });
     }
     for (const plan of plans) {
       const pm = plan.pendingMove;
       const cal = plan.calendar || 'sm';
-      if (pm?.status !== 'changes_requested' || idOf(pm.requestedById) !== me || !inCalendar(calendar, cal)) continue;
+      if (pm?.status !== 'changes_requested' || idOf(pm.requestedById) !== me || !planInMonth(plan) || !inCalendar(calendar, cal)) continue;
       add({ kind: 'request_sent_back', planId: idOf(plan), topic: plan.title || plan.code || '', calendar: cal, days: daysSince(now, pm.commentAt), at: pm.commentAt || null, reason: `Changes requested on your move request${pm.comment ? `: ${short(pm.comment)}` : ''}`, link: `/feedback?request=move-${idOf(plan)}` });
     }
     // Plan rows sent back on the viewer's own plans, one item per plan.
@@ -405,7 +410,7 @@ async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX) 
     for (const r of requestRows) {
       if (r.rowStatus !== 'changes_requested') continue;
       const plan = planById.get(idOf(r.planId));
-      if (!plan || idOf(plan.createdById) !== me || !inCalendar(calendar, plan.calendar || 'sm')) continue;
+      if (!plan || idOf(plan.createdById) !== me || !planInMonth(plan) || !inCalendar(calendar, plan.calendar || 'sm')) continue;
       const cur = sentBack.get(idOf(plan)) || { plan, count: 0, at: null };
       cur.count += 1;
       if (r.updatedAt && (!cur.at || r.updatedAt < cur.at)) cur.at = r.updatedAt;
@@ -447,13 +452,19 @@ async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX) 
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** The view from loaded input (tests call it with a scenario's own pieces). */
-export async function dashboardFrom(ctx, user, { calendar = 'all', now = new Date(), attentionMax = ATTENTION_MAX } = {}) {
+export async function dashboardFrom(ctx, user, { calendar = 'all', now = new Date(), attentionMax = ATTENTION_MAX, month = null, carriedOver = null, planned = null } = {}) {
   const open = nowOpenSteps(ctx.rows, ctx.steps, now);
   const counts = nowCounts(ctx.rows, ctx.steps, now);
   return {
     generatedAt: now.toISOString(),
     today: todayKey(now),
     calendar,
+    // Phase DM: the month shown (null: every month, for scenario tests), the current IST month,
+    // the rows planned for the month (empty-month message) and the steps carried over into it.
+    month,
+    currentMonth: currentMonthKey(now),
+    planned,
+    carriedOver,
     rightNow: {
       dueToday: { count: counts.dueToday, list: 'due_today' },
       overdueNow: { count: counts.overdueNow, list: 'overdue_now' },
@@ -461,7 +472,7 @@ export async function dashboardFrom(ctx, user, { calendar = 'all', now = new Dat
       blockedOrPaused: { count: counts.blockedOrPaused, list: 'blocked_or_paused' },
       postingToday: { ...counts.postingToday, list: 'posting_today' },
     },
-    attention: await attentionOf(user, ctx, open, calendar, now, attentionMax),
+    attention: await attentionOf(user, ctx, open, calendar, now, attentionMax, month),
     board: boardOf(open),
     comingUp: comingUpOf(ctx, open, now),
     justCompleted: justCompletedOf(ctx, now),
@@ -471,18 +482,23 @@ export async function dashboardFrom(ctx, user, { calendar = 'all', now = new Dat
 
 export async function dashboardV2(query, user, { now = new Date() } = {}) {
   const calendar = parseCalendar(query);
-  const ctx = await loadNow(calendar, now);
-  return dashboardFrom(ctx, user, { calendar, now });
+  const month = parseMonth(query, now);
+  const ctx = await loadNow(calendar, now, month);
+  // Carried over: only into the current month (earlier months' open steps, not skipped, approved rows).
+  const carriedOver = month === currentMonthKey(now) ? { count: (await carriedOverStepIds(month, { calendar })).length } : null;
+  const planned = await plannedRowCount(month, { calendar });
+  return dashboardFrom(ctx, user, { calendar, now, month, carriedOver, planned });
 }
 
-/** GET /api/dashboard/v2/list?key=: the full list behind one right-now figure (at most LIST_MAX). */
+/** GET /api/dashboard/v2/list?key=&month=: the full list behind one right-now figure (at most LIST_MAX). */
 export async function dashboardList(query, { now = new Date(), ctx: given = null } = {}) {
   const calendar = parseCalendar(query);
   const key = String(query.key || '');
   if (!LIST_KEYS.includes(key)) throw badRequest('key', `key must be one of ${LIST_KEYS.join(', ')}.`);
-  const ctx = given || (await loadNow(calendar, now));
+  const month = given ? null : parseMonth(query, now);
+  const ctx = given || (await loadNow(calendar, now, month));
   const list = listOf(key, ctx, nowOpenSteps(ctx.rows, ctx.steps, now), now);
-  return { key, calendar, ...capped(list, LIST_MAX) };
+  return { key, calendar, month, ...capped(list, LIST_MAX) };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
