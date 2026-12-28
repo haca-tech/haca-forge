@@ -9,6 +9,7 @@ import { useDialogFocus } from '../../lib/useDialogFocus';
 import { EditLiveLinkDialog } from '../../components/EditLiveLinkDialog';
 import { safeHref } from './EmbedFrame';
 import { PublishedPanel } from './PublishedPanel';
+import { LiveCard } from './LiveCard';
 import {
   CalendarMark,
   PLATFORM_LABEL,
@@ -155,34 +156,8 @@ const DateText: React.FC<{ item: PublishedItem; tab: PublishedTab }> = ({ item, 
   );
 };
 
-/** One card: the same height on every card (4:5 picture, one meta line, a two-line title, date, actions). */
-const Card: React.FC<{ item: PublishedItem; tab: PublishedTab; canOpen: boolean; onOpen: () => void; onEdit: () => void }> = ({ item, tab, canOpen, onOpen, onEdit }) => (
-  <li className="glass-card rounded-ui-card flex flex-col min-w-0 h-full" data-testid="published-card">
-    <button type="button" className="block w-full text-left rounded-t-ui-card" onClick={onOpen} aria-hidden="true" tabIndex={-1}>
-      <Thumb item={item} />
-    </button>
-    <div className="flex flex-col gap-1.5 p-3 flex-1 min-w-0">
-      <div className="flex items-center gap-1.5 min-w-0 overflow-hidden whitespace-nowrap text-[11px] font-semibold text-ui-text" data-testid="card-meta">
-        <span className="shrink-0">{item.typeLabel || item.type}</span>
-        <span className="text-ui-muted" aria-hidden="true">·</span>
-        <CalendarMark calendar={item.calendar} name={item.calendarName} />
-      </div>
-      <h2 className="text-sm font-semibold leading-5 text-ui-ink break-words line-clamp-2 min-h-[2.5rem]">
-        <button type="button" className="text-left hover:underline [@media(pointer:coarse)]:min-h-11" title={item.title} onClick={onOpen}>
-          {item.title}
-        </button>
-      </h2>
-      <DateText item={item} tab={tab} />
-      <div className="mt-auto pt-1 flex items-center gap-2 min-h-[44px]">
-        <OpenLive item={item} />
-        <span className="flex-1" />
-        <ItemMenu item={item} canOpen={canOpen} onEdit={onEdit} />
-      </div>
-    </div>
-  </li>
-);
-
-const GRID = 'grid grid-cols-1 min-[560px]:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4';
+// 1 column on a phone, 2 from 640px, 3 from 1024px, 4 from 1280px.
+const GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4';
 
 const SkeletonCards: React.FC = () => (
   <ul className={GRID} role="status" aria-busy="true" aria-label="Loading" data-testid="published-skeleton">
@@ -487,9 +462,9 @@ export const PublishedPage: React.FC = () => {
       )}
 
       {items.length > 0 && f.view === 'grid' && (
-        <ul className={`${GRID} items-stretch transition-opacity ${query.isFetching ? 'opacity-70' : ''}`} aria-label={`${TAB_LABEL[f.tab]} work`} data-testid="published-grid">
+        <ul className={`${GRID} items-start transition-opacity ${query.isFetching ? 'opacity-70' : ''}`} aria-label={`${TAB_LABEL[f.tab]} work`} data-testid="published-grid">
           {items.map((item) => (
-            <Card key={item.id} item={item} tab={f.tab} canOpen={canOpen} onOpen={() => openItem(item.id)} onEdit={() => editItem(item)} />
+            <LiveCard key={item.id} item={item} tab={f.tab} onOpen={() => openItem(item.id)} />
           ))}
         </ul>
       )}
