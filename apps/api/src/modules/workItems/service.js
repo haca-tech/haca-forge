@@ -9,6 +9,7 @@ import { ActivityEvent } from '../activity/model.js';
 import { Submission } from '../submissions/model.js';
 import { normalizeWorkType, normalizeRole, WORK_TYPE_DEPARTMENT_MAP, getAvailableActions, APPROVER_ROLES, isWorker, todayKey, addDaysKey, dateKeyOf, dateToIstDateKey, istDateKeyToDate, istDayStart } from '@mmp/shared';
 import { assertCanOwnStep } from './ownerRule.js';
+import { carriedOverStepIds, parseMonth } from '../reports/monthScope.js';
 
 export async function createWorkItem(data, user) {
   // 1. Resolve Department ID (auto-infer from workType if omitted)
@@ -157,6 +158,15 @@ export async function listWorkItems(filters = {}, user) {
     const regex = new RegExp(filters.search, 'i');
     query.$or = [{ title: regex }, { description: regex }];
   }
+  // Phase DM: ?carriedOver=YYYY-MM lists exactly the dashboard's carried-over steps for that month
+  // (open, not skipped, approved rows of earlier months; same query, which applies the calendar).
+  if (filters.carriedOver !== undefined && filters.carriedOver !== '') {
+    const month = parseMonth({ month: filters.carriedOver });
+    const ids = await carriedOverStepIds(month, { calendar: filters.calendar || 'all' });
+    delete query.calendar;
+    query._id = { $in: ids };
+  }
+
   // Phase PERF: page/limit asks for one page plus totals; without them the list is as before.
   if (filters.page !== undefined || filters.limit !== undefined) return listWorkItemsPage(query, filters, wantOverdue);
 

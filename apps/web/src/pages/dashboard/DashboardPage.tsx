@@ -4,6 +4,8 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
   CalendarCheck,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   FileEdit,
   Lock,
@@ -18,7 +20,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { CALENDAR_LIST, formatShortDate } from '@mmp/shared';
+import { CALENDAR_LIST, formatShortDate, isMonthKey, monthKeyInAppTz, monthPeriod, nextMonthKey } from '@mmp/shared';
 import { apiFetch } from '../../lib/api';
 import { useAccess } from '../../lib/access';
 import { statusClass, type StatusTone } from '../../lib/statusTone';
@@ -33,6 +35,10 @@ import { ReportWorkPanel } from '../reports/ReportWorkPanel';
  * A work opens the same work panel as Reports (?work=). Refreshes every 60 s, on window focus and
  * on a new notification, keeping the previous data on screen. Names only; nothing per person.
  * The old dashboard was removed in D4; /dashboard/legacy redirects here.
+ *
+ * Phase DM: one calendar month at a time (?month=YYYY-MM, default the current IST month, so the
+ * view moves on by itself on the 1st). The carried-over line links to the Work list filtered to
+ * the earlier months' unfinished steps. The step-limit line is not scoped to the month.
  */
 
 // ── API shapes (GET /api/dashboard/v2) ───────────────────────────────────────
@@ -112,16 +118,33 @@ export interface DashboardV2 {
   comingUp: { from: string; to: string; steps: { items: DashStep[]; total: number }; posts: { items: DashWork[]; total: number } };
   justCompleted: { today: number; yesterday: number; items: DashWork[] };
   atLimit: number;
+  /** Phase DM: the month shown, the current IST month, rows planned for it, steps carried over (current month only). */
+  month?: string | null;
+  currentMonth?: string;
+  planned?: number | null;
+  carriedOver?: { count: number } | null;
 }
 
 interface DashList {
   key: string;
   calendar: string;
+  month?: string | null;
   items: Array<DashStep | DashWork>;
   total: number;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** 'January 2027' for '2027-01'. */
+export function monthLabel(month: string): string {
+  return new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(monthPeriod(month).periodStart);
+}
+
+/** The month before '2027-01': '2026-12'. */
+export function previousMonthKey(month: string): string {
+  const start = monthPeriod(month).periodStart;
+  return new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+}
 
 export const REFETCH_MS = 60_000;
 const date = (key: string | null | undefined) => (key ? formatShortDate(key) : '');
@@ -291,14 +314,15 @@ function RightNow({ data, onOpen }: { data: DashboardV2 | undefined; onOpen: (ke
 }
 
 /** The list behind a right-now card (GET /api/dashboard/v2/list). */
-function ListDrawer({ listKey, title, calendar, onClose, onOpenWork }: { listKey: string; title: string; calendar: string; onClose: () => void; onOpenWork: (id: string) => void }) {
+function ListDrawer({ listKey, title, calendar, month, onClose, onOpenWork }: { listKey: string; title: string; calendar: string; month: string; onClose: () => void; onOpenWork: (id: string) => void }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   useDialogFocus(panelRef, true, onClose, { initialFocusRef: closeRef });
   const q = useQuery({
-    queryKey: ['dashboard-v2-list', listKey, calendar],
-    queryFn: async () => (await apiFetch<{ data: DashList }>(`/api/dashboard/v2/list?key=${encodeURIComponent(listKey)}&calendar=${encodeURIComponent(calendar)}`)).data,
+    queryKey: ['dashboard-v2-list', listKey, calendar, month],
+    queryFn: async () =>
+      (await apiFetch<{ data: DashList }>(`/api/dashboard/v2/list?key=${encodeURIComponent(listKey)}&calendar=${encodeURIComponent(calendar)}&month=${encodeURIComponent(month)}`)).data,
   });
   const items = q.data?.items ?? [];
   return (
@@ -308,7 +332,7 @@ function ListDrawer({ listKey, title, calendar, onClose, onOpenWork }: { listKey
         <div ref={panelRef} role="dialog" aria-modal="true" aria-labelledby={titleId} className="w-full ui-drawer sm:rounded-l-ui-panel overflow-hidden pointer-events-auto flex flex-col h-full">
           <div className="p-4 sm:p-5 border-b border-ui-line flex items-start justify-between gap-3 shrink-0">
             <div className="min-w-0">
-              <p className="text-xs text-ui-muted font-medium">Right now</p>
+              <p className="text-xs text-ui-muted font-medium">{monthLabel(month)}</p>
               <h2 id={titleId} className="text-lg font-extrabold text-ui-ink tracking-tight">
                 {title}
                 {q.data ? ` (${q.data.total})` : ''}
@@ -578,12 +602,18 @@ export const DashboardPage: React.FC = () => {
   const [params, setParams] = useSearchParams();
   const calendarParam = params.get('calendar') || 'all';
   const calendar = calendarParam === 'all' || CALENDAR_LIST.some((c) => c.key === calendarParam) ? calendarParam : 'all';
+  // The month: ?month= when valid (up to next month), else the current IST month. Read on each
+  // render, so an open page moves to the new month after midnight on the 1st.
+  const currentMonth = monthKeyInAppTz(new Date());
+  const monthParam = params.get('month');
+  const month = monthParam && isMonthKey(monthParam) && monthParam <= nextMonthKey(currentMonth) ? monthParam : currentMonth;
+  const isCurrentMonth = month === currentMonth;
   const workId = params.get('work');
   const [drawer, setDrawer] = useState<{ key: string; title: string } | null>(null);
 
   const q = useQuery({
-    queryKey: ['dashboard-v2', calendar],
-    queryFn: async () => (await apiFetch<{ data: DashboardV2 }>(`/api/dashboard/v2?calendar=${encodeURIComponent(calendar)}`)).data,
+    queryKey: ['dashboard-v2', calendar, month],
+    queryFn: async () => (await apiFetch<{ data: DashboardV2 }>(`/api/dashboard/v2?calendar=${encodeURIComponent(calendar)}&month=${encodeURIComponent(month)}`)).data,
     refetchInterval: REFETCH_MS,
     refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
@@ -622,6 +652,12 @@ export const DashboardPage: React.FC = () => {
     else next.set('calendar', value);
     setParams(next);
   };
+  const setMonth = (value: string) => {
+    const next = new URLSearchParams(params);
+    if (value === currentMonth) next.delete('month');
+    else next.set('month', value);
+    setParams(next);
+  };
 
   // Workers keep landing on My Work (their section comes in D3).
   if (access.isOwnScope) return <Navigate to="/my-work" replace />;
@@ -636,9 +672,36 @@ export const DashboardPage: React.FC = () => {
       <header className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-[28px] sm:text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ui-ink">Dashboard</h1>
-          <p className="mt-1 text-[15px] text-ui-muted">What is happening now and what needs you.</p>
+          <p className="mt-1 text-[15px] text-ui-muted" data-testid="dashboard-subtitle">
+            What is happening in {monthLabel(month)}
+          </p>
         </div>
         <div className="flex flex-wrap items-end gap-2 min-w-0">
+          <div className="min-w-0" role="group" aria-label="Month">
+            <div className="flex items-center gap-1">
+              <button type="button" className="ui-icon-btn w-11 h-11" onClick={() => setMonth(previousMonthKey(month))} aria-label={`Previous month, ${monthLabel(previousMonthKey(month))}`} data-testid="month-prev">
+                <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+              </button>
+              <span className="min-w-[9.5rem] h-11 inline-flex items-center justify-center text-sm font-semibold text-ui-ink tabular-nums" aria-live="polite" data-testid="month-label">
+                {monthLabel(month)}
+              </span>
+              <button
+                type="button"
+                className="ui-icon-btn w-11 h-11 disabled:opacity-40 disabled:cursor-not-allowed"
+                onClick={() => setMonth(nextMonthKey(month))}
+                disabled={month >= nextMonthKey(currentMonth)}
+                aria-label={`Next month, ${monthLabel(nextMonthKey(month))}`}
+                data-testid="month-next"
+              >
+                <ChevronRight className="w-4 h-4" aria-hidden="true" />
+              </button>
+              {!isCurrentMonth && (
+                <button type="button" className="ui-btn ui-btn-secondary h-11 px-3" onClick={() => setMonth(currentMonth)} data-testid="month-current">
+                  This month
+                </button>
+              )}
+            </div>
+          </div>
           <label className="text-[13px] font-medium text-ui-muted space-y-1 min-w-0 w-full min-[420px]:w-auto">
             <span>Calendar</span>
             <select className="ui-select h-11 w-full min-[420px]:w-56" value={calendar} onChange={(e) => setCalendar(e.target.value)} data-testid="filter-calendar">
@@ -682,12 +745,33 @@ export const DashboardPage: React.FC = () => {
           )}
           <RightNow data={data} onOpen={(key, title) => setDrawer({ key, title })} />
 
-          {data && data.atLimit > 0 && canWorkload && (
-            <Link to="/workload" className="inline-flex items-center gap-2 min-h-[44px] text-sm font-semibold text-ui-ink underline-offset-2 hover:underline" data-testid="at-limit">
-              <Users className="w-4 h-4" aria-hidden="true" />
-              {data.atLimit} {data.atLimit === 1 ? 'person is' : 'people are'} at their step limit
-            </Link>
-          )}
+          {/* One line under the cards, its height kept so switching months does not move the page:
+              the empty-month note, the carried-over line (current month only) and the step-limit line. */}
+          <div className="min-h-[44px] flex flex-wrap items-center gap-x-6 gap-y-1" data-testid="month-notes">
+            {data && data.month === month && data.planned === 0 && (
+              <p className="text-sm text-ui-muted" data-testid="month-empty">
+                No work planned for {monthLabel(month)} yet.
+              </p>
+            )}
+            {data && isCurrentMonth && data.month === month && (data.carriedOver?.count ?? 0) > 0 && (
+              <p className="text-sm text-ui-muted" data-testid="carried-over">
+                {data.carriedOver!.count} unfinished from earlier months ·{' '}
+                <Link
+                  to={`/work?carriedOver=${month}${calendar === 'all' ? '' : `&calendar=${encodeURIComponent(calendar)}`}`}
+                  className="inline-flex items-center min-h-[44px] font-semibold text-ui-ink underline-offset-2 hover:underline"
+                  data-testid="carried-over-view"
+                >
+                  View
+                </Link>
+              </p>
+            )}
+            {data && data.atLimit > 0 && canWorkload && (
+              <Link to="/workload" className="inline-flex items-center gap-2 min-h-[44px] text-sm font-semibold text-ui-ink underline-offset-2 hover:underline" data-testid="at-limit">
+                <Users className="w-4 h-4" aria-hidden="true" />
+                {data.atLimit} {data.atLimit === 1 ? 'person is' : 'people are'} at their step limit
+              </Link>
+            )}
+          </div>
 
           <Section
             title="Needs attention"
@@ -720,7 +804,7 @@ export const DashboardPage: React.FC = () => {
         </>
       )}
 
-      {drawer && <ListDrawer listKey={drawer.key} title={drawer.title} calendar={calendar} onClose={() => setDrawer(null)} onOpenWork={openWork} />}
+      {drawer && <ListDrawer listKey={drawer.key} title={drawer.title} calendar={calendar} month={month} onClose={() => setDrawer(null)} onOpenWork={openWork} />}
       {workId && <ReportWorkPanel workId={workId} onClose={closeWork} />}
     </div>
   );
