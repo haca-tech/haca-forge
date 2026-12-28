@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Avatar } from '../../components/Avatar';
 import { ExternalLink, Facebook, HardDrive, Instagram, Link2, Linkedin, Youtube } from 'lucide-react';
 import type { LivePlatform } from '@mmp/shared';
 import { safeHref } from './EmbedFrame';
@@ -6,25 +7,21 @@ import { PLATFORM_LABEL, dateLine, typeIconOf, type PublishedItem, type Publishe
 
 /**
  * The Published grid card ("live card"): the picture fills the card, with the type and platform on
- * top and the title, one meta line and one action over a dark gradient at the bottom. The only
- * picture is the one the list already sends (YouTube's public thumbnail for YouTube links); every
- * other card gets the branded cover. No stats: the page has no views or likes and shows none.
+ * top and the title, one meta line, who posted it and one action over a dark gradient at the bottom.
+ * The picture is the list's coverUrl (the approved Design image, then the approved Edit image, then
+ * YouTube's thumbnail); if a stored picture fails to load the YouTube thumbnail is tried, then the
+ * branded cover. Every card is 4:5 on every screen, cropped with object-fit: cover, so rows line
+ * up. No stats: the page has no views or likes and shows none.
  * Clicking the card opens the details panel; the button opens the live post, or the details when
  * there is no live link (handed-over work). Hover (pointer devices only): a 4px lift, a stronger
  * shadow and a 1.03 image zoom; the movement is under motion-safe, so reduced motion gets none.
  */
 
-const PORTRAIT = new Set(['Reel', 'Story']);
-const SQUARE = new Set(['Static Post', 'Carousel Post']);
-const PRINT = new Set(['Poster', 'Brochure', 'Flyer', 'Banner', 'Standee', 'Certificate', 'ID Card', 'Newsletter', 'Merchandise']);
+/** Every card, every type, every screen size. */
+export const CARD_ASPECT = 'aspect-[4/5]';
 
-/** Reel / Story 4:5 (a 9:16 frame shown shorter in the grid), posts 1:1, print 3:4; 4:5 on a phone. */
-export function mediaAspectOf(type: string): string {
-  if (PORTRAIT.has(type)) return 'aspect-[4/5]';
-  if (PRINT.has(type)) return 'aspect-[4/5] sm:aspect-[3/4]';
-  if (SQUARE.has(type)) return 'aspect-[4/5] sm:aspect-square';
-  return 'aspect-[4/5] sm:aspect-square';
-}
+/** The first word of a name ("Asha Varma" → "Asha"). */
+export const firstNameOf = (name: string) => name.trim().split(/\s+/)[0] || name;
 
 const PLATFORM_ICON: Record<LivePlatform, React.ElementType> = {
   instagram: Instagram,
@@ -73,8 +70,11 @@ const BrandedCover: React.FC<{ item: PublishedItem }> = ({ item }) => {
 const chipClass = 'inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-ui-ink shadow-sm';
 
 export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen: () => void }> = ({ item, tab, onOpen }) => {
-  const [broken, setBroken] = useState(false);
-  const image = item.thumbnailUrl && !broken ? item.thumbnailUrl : null;
+  // The pictures to try in order; a failed one moves on to the next, then to the branded cover.
+  const sources = [item.coverUrl, item.thumbnailUrl].filter((u, i, all): u is string => Boolean(u) && all.indexOf(u) === i);
+  const [failed, setFailed] = useState(0);
+  const image = sources[failed] ?? null;
+  const by = item.postedBy;
   const href = tab === 'posted' ? safeHref(item.liveUrl) : null;
   const PlatformIcon = item.platform ? PLATFORM_ICON[item.platform] : null;
   const meta = `${item.calendarName} · ${dateLine(item, tab).text}`;
@@ -86,14 +86,15 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
       data-testid="published-card"
       data-media={image ? 'image' : 'cover'}
     >
-      <div className={`relative w-full ${mediaAspectOf(item.type)}`} data-testid="card-media">
+      <div className={`relative w-full ${CARD_ASPECT}`} data-testid="card-media">
         {image ? (
           <img
+            key={image}
             src={image}
             alt={item.title}
             loading="lazy"
             decoding="async"
-            onError={() => setBroken(true)}
+            onError={() => setFailed((n) => n + 1)}
             className={`absolute inset-0 h-full w-full object-cover transition-transform duration-200 ease-out motion-safe:[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.03]`}
             data-testid="card-image"
           />
@@ -133,7 +134,20 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
         <p className="min-w-0 text-[13px] leading-5 text-white/90 truncate" data-testid="card-meta">
           {meta}
         </p>
-        <div className="mt-2 flex justify-end">
+        <div className="mt-2 flex items-center justify-between gap-2">
+          {by ? (
+            <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-white" data-testid="posted-by">
+              <span aria-hidden="true" className="inline-flex">
+                <Avatar url={by.avatarUrl} name={by.name} size="sm" className="ring-2 ring-white/70" />
+              </span>
+              <span className="truncate">
+                <span className="sr-only">{tab === 'posted' ? 'Posted by ' : 'Handed over by '}</span>
+                {firstNameOf(by.name)}
+              </span>
+            </span>
+          ) : (
+            <span />
+          )}
           {href ? (
             <a href={href} target="_blank" rel="noopener noreferrer" className={actionClass} data-testid="open-post">
               Open post <ExternalLink className="h-4 w-4" aria-hidden="true" />
