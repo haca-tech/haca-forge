@@ -61,8 +61,11 @@ describe('Ambient background', () => {
     const lum = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
     const muted = 0.2126 * lin(88 / 255) + 0.7152 * lin(97 / 255) + 0.0722 * lin(112 / 255);
     const ink = 0.2126 * lin(11 / 255) + 0.7152 * lin(11 / 255) + 0.0722 * lin(13 / 255);
-    // Even on the darkest ribbon: the black text (#0B0B0D) keeps 4.5:1 or more, the muted text (#586170) 2.5:1.
+    // Even on the darkest ribbon: the black text (#0B0B0D) keeps 4.5:1 or more, the muted text (#586170) 2:1.
+    // The ribbons themselves stay clearly visible: about 2.3:1 against the canvas.
     expect((lum + 0.05) / (ink + 0.05)).toBeGreaterThan(4.5);
-    expect((lum + 0.05) / (muted + 0.05)).toBeGreaterThan(2.5);
+    expect((lum + 0.05) / (muted + 0.05)).toBeGreaterThan(2);
+    const groundLum = 0.2126 * lin(ground[0]) + 0.7152 * lin(ground[1]) + 0.0722 * lin(ground[2]);
+    expect((groundLum + 0.05) / (lum + 0.05)).toBeGreaterThan(2.2);
   });
 });

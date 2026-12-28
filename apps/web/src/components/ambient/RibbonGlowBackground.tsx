@@ -31,9 +31,10 @@ export const RIBBON_INK_1 = '#586170';
 export const RIBBON_INK_2 = '#7A8394';
 /**
  * Strongest a ribbon ever gets over the canvas (0–1). At the darkest spot the page's black text keeps
- * well over 4.5:1 and the grey secondary text about 2.7:1 (most of it sits on cards, not the ground).
+ * well over 4.5:1 (about 6.5:1) and the grey secondary text about 2.1:1 (most of it sits on cards, not the
+ * ground). Raised from 0.42 so the ribbons read clearly (ribbon vs ground about 2.3:1, was 1.8:1).
  */
-export const INK_OPACITY = 0.42;
+export const INK_OPACITY = 0.6;
 
 // Field shape, frozen: the "Glacier" composition from the source.
 const LAYERS = 84;
