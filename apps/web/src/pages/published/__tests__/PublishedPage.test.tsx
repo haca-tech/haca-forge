@@ -7,7 +7,7 @@ import { toEmbed } from '@mmp/shared';
 import { PublishedPage } from '../PublishedPage';
 import type { PublishedDetail, PublishedItem, PublishedList } from '../publishedKit';
 import { EMBED_LOAD_TIMEOUT_MS, EmbedFrame, MEDIA_BOX_HEIGHT, instagramEmbedHeight } from '../EmbedFrame';
-import { mediaAspectOf } from '../LiveCard';
+import { CARD_ASPECT, firstNameOf } from '../LiveCard';
 import { StepSubmitDialog } from '../../../components/StepSubmitDialog';
 import { Layout } from '../../../components/Layout';
 import { TrackerRow } from '../../calendar/tracker/TrackerRow';
@@ -60,6 +60,8 @@ const item = (over: Partial<PublishedItem>): PublishedItem => ({
   liveUrl: 'https://www.instagram.com/reel/C8xYz12AbCd/',
   platform: 'instagram',
   thumbnailUrl: null,
+  coverUrl: null,
+  postedBy: null,
   canEditLiveLink: false,
   workId: 'w1',
   ...over,
@@ -109,8 +111,8 @@ beforeEach(() => {
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
   mockUser = { _id: 'u1', role: 'creative_lead', name: 'Lead' };
   const reel = item({});
-  const short = item({ id: 'p2', title: 'Offer short', calendar: 'ads', calendarName: 'Ads Calendar', liveUrl: 'https://youtube.com/shorts/dQw4w9WgXcQ', platform: 'youtube', thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg' });
-  const page = item({ id: 'p3', title: 'Partner page with a very long title that goes on and on well past two lines of the card', type: 'Static Post', typeLabel: 'Static Post', liveUrl: 'https://example.org/haca/post-1', platform: 'other', onTime: false, workId: null });
+  const short = item({ id: 'p2', title: 'Offer short', calendar: 'ads', calendarName: 'Ads Calendar', liveUrl: 'https://youtube.com/shorts/dQw4w9WgXcQ', platform: 'youtube', thumbnailUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg', coverUrl: 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg' });
+  const page = item({ id: 'p3', title: 'Partner page with a very long title that goes on and on well past two lines of the card', type: 'Static Post', typeLabel: 'Static Post', liveUrl: 'https://example.org/haca/post-1', platform: 'other', onTime: false, workId: null, coverUrl: '/uploads/2034/03/design-cover.png', postedBy: { name: 'Asha Varma', avatarUrl: '/uploads/avatars/asha.png' } });
   response = {
     tab: 'posted',
     items: [reel, short, page],
@@ -223,7 +225,7 @@ describe('Filters live in the URL', () => {
 });
 
 describe('Grid: live cards', () => {
-  it('no frames; 1 / 2 / 3 / 4 columns; each card is media first with its aspect by type', async () => {
+  it('no frames; 1 / 2 / 3 / 4 columns; every card is 4:5 on every screen, whatever the type', async () => {
     show();
     await screen.findByText('Campus reel');
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
@@ -231,21 +233,23 @@ describe('Grid: live cards', () => {
     const [reel, short, page] = cards();
     expect(cards()).toHaveLength(3);
     for (const c of cards()) for (const k of ['rounded-2xl', 'border', 'border-ui-line', 'overflow-hidden']) expect(c.className.split(/\s+/)).toContain(k);
-    // Reel 4:5; a post 1:1 from 640px (4:5 on a phone).
-    expect(within(reel).getByTestId('card-media').className).toContain('aspect-[4/5]');
-    expect(within(short).getByTestId('card-media').className).toContain('aspect-[4/5]');
-    expect(within(page).getByTestId('card-media').className).toContain('sm:aspect-square');
-    expect(mediaAspectOf('Poster')).toContain('sm:aspect-[3/4]');
-    expect(mediaAspectOf('Story')).toBe('aspect-[4/5]');
+    // Reel, short and post alike: 4:5 with no breakpoint override, so rows line up.
+    expect(CARD_ASPECT).toBe('aspect-[4/5]');
+    for (const c of [reel, short, page]) {
+      const media = within(c).getByTestId('card-media').className;
+      expect(media).toContain('aspect-[4/5]');
+      expect(media.match(/aspect-/g)).toHaveLength(1);
+    }
+    expect(within(page).getByTestId('card-image').className).toContain('object-cover');
     // The title: 16px, two lines at most.
     expect(page.querySelector('h2')!.className).toContain('text-base font-semibold');
     expect(page.querySelector('h2')!.className).toContain('line-clamp-2');
   });
 
-  it('a card with a picture shows it (alt = title, lazy); a card without one shows the branded cover', async () => {
+  it('the picture is coverUrl (alt = title, lazy); a card without one shows the branded cover', async () => {
     show();
     await screen.findByText('Campus reel');
-    const [reel, short] = cards();
+    const [reel, short, page] = cards();
     const img = within(short).getByTestId('card-image');
     expect(img).toHaveAttribute('src', 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
     expect(img).toHaveAttribute('alt', 'Offer short');
@@ -258,10 +262,40 @@ describe('Grid: live cards', () => {
     expect(cover.className).toContain('bg-[#18181B]');
     expect(cover).toHaveTextContent('Reel');
     expect(cover.querySelector('svg.opacity-\\[0\\.08\\]')).not.toBeNull();
+    // The stored Design picture (signed by the API) is used as sent.
+    expect(within(page).getByTestId('card-image')).toHaveAttribute('src', '/uploads/2034/03/design-cover.png');
     // A picture that fails to load falls back to the cover.
     fireEvent.error(img);
     expect(within(short).getByTestId('branded-cover')).toBeInTheDocument();
     expect(short).toHaveAttribute('data-media', 'cover');
+  });
+
+  it('a stored cover that fails to load falls back to the YouTube thumbnail, then to the branded cover', async () => {
+    const yt = 'https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg';
+    response = { ...response, items: [item({ id: 'y1', title: 'Edited short', liveUrl: 'https://youtube.com/shorts/dQw4w9WgXcQ', platform: 'youtube', thumbnailUrl: yt, coverUrl: '/uploads/2034/03/edit-frame.png' })], total: 1 };
+    show();
+    await screen.findByText('Edited short');
+    const [c] = cards();
+    expect(within(c).getByTestId('card-image')).toHaveAttribute('src', '/uploads/2034/03/edit-frame.png');
+    fireEvent.error(within(c).getByTestId('card-image'));
+    expect(within(c).getByTestId('card-image')).toHaveAttribute('src', yt);
+    fireEvent.error(within(c).getByTestId('card-image'));
+    expect(within(c).getByTestId('branded-cover')).toBeInTheDocument();
+  });
+
+  it('posted by: the avatar and first name in the overlay, read as "Posted by"; none when unknown', async () => {
+    show();
+    await screen.findByText('Campus reel');
+    const [reel, , page] = cards();
+    const by = within(page).getByTestId('posted-by');
+    expect(within(page).getByTestId('card-overlay')).toContainElement(by);
+    expect(by).toHaveTextContent(/Posted by Asha$/);
+    expect(by.querySelector('.sr-only')).toHaveTextContent('Posted by');
+    expect(by.querySelector('img')).toHaveAttribute('src', '/uploads/avatars/asha.png');
+    expect(by.querySelector('[aria-hidden="true"]')).toContainElement(by.querySelector('img'));
+    expect(by).not.toHaveTextContent('Varma');
+    expect(within(reel).queryByTestId('posted-by')).not.toBeInTheDocument();
+    expect(firstNameOf('  Asha  Varma ')).toBe('Asha');
   });
 
   it('type chip and the platform chip from the live URL; one meta line; Open post in a new tab', async () => {
@@ -285,7 +319,7 @@ describe('Grid: live cards', () => {
   });
 
   it('a handed-over item without a URL: "Handed over <date>", View details opens the panel, no platform chip', async () => {
-    const poster = item({ id: 'h1', title: 'Admissions poster', type: 'Poster', typeLabel: 'Print Poster', calendar: '', calendarName: 'No calendar', liveUrl: '', platform: null, date: '2034-03-09T04:30:00.000Z' });
+    const poster = item({ id: 'h1', title: 'Admissions poster', type: 'Poster', typeLabel: 'Print Poster', calendar: '', calendarName: 'No calendar', liveUrl: '', platform: null, date: '2034-03-09T04:30:00.000Z', postedBy: { name: 'Ravi', avatarUrl: null } });
     response = { ...response, tab: 'handed_over', items: [poster], total: 1, typeBreakdown: [{ type: 'Poster', label: 'Print Poster', count: 1 }], types: [{ type: 'Poster', label: 'Print Poster', count: 1 }] };
     show('/published?month=2034-03&tab=handed_over');
     await screen.findByText('Admissions poster');
@@ -294,6 +328,7 @@ describe('Grid: live cards', () => {
     expect(within(c).queryByTestId('open-post')).not.toBeInTheDocument();
     expect(within(c).queryByTestId('platform-chip')).not.toBeInTheDocument();
     expect(within(c).getByTestId('branded-cover')).toHaveTextContent('Print Poster');
+    expect(within(c).getByTestId('posted-by')).toHaveTextContent(/Handed over by Ravi$/);
     fireEvent.click(within(c).getByTestId('view-details'));
     await waitFor(() => expect(location).toContain('item=h1'));
     expect(screen.getByTestId('published-summary').textContent).toMatch(/^1 handed over( · March 2034)? · Print Poster 1$/);

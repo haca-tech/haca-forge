@@ -5704,3 +5704,25 @@ Remove-Item Env:MONGODB_URI
   - **Tests:** new `ReviewStudioLayout.test.tsx` (10: header and chips, project and brief, workflow states and the output dialog, submission and link card, single round, the panel and keyboard, the revision rule, the read-only line, the owner's own step, the phone layout and sheets). Updated `ReviewStudio.test.tsx` (including the tag test), `H1Labels`, `RootCauseChoices`, `NoLinkSteps`, `SubmitConfirm` and `Phase5cHandoff`.
 - **Gate:** typecheck 0 errors; web build clean (only the existing large-chunk warning). Baseline (develop `07d7172`): API 155 files / 2382 tests, web 110 / 1002. Now: API 156 / 2386, web 111 / 1014. No skips. One full run on a loaded machine timed out in unrelated suites; they passed when rerun, and the final web run passed in full.
 - **Branch:** `review-studio`, merged into `develop` with `--no-ff` (not pushed).
+
+## Phase PC — Published live cards (2026-12-28)
+
+- **Scope:** the Published page grid becomes "live cards": the picture fills the card, with type and platform chips at the top and the title, one meta line, who posted it and one action over a dark gradient at the bottom. The List view, filters, paging and the side panel are unchanged. No new dependencies.
+- **Step 1 findings:** the list sent only YouTube's public thumbnail (other links had no picture) and no poster. The local dev DB has one published item (a Drive link, no stored images). Production was not checked.
+- **Card (web, `LiveCard.tsx`):**
+  - Every card is 4:5 on every screen size (`aspect-[4/5]`, `object-fit: cover`), so grid rows line up; 1 / 2 / 3 / 4 columns.
+  - The picture is `coverUrl`; if a stored picture fails to load the YouTube thumbnail is tried, then the branded cover (dark, faint Tile H pattern, type icon and name).
+  - "Posted by" (or "Handed over by"): the avatar and first name in the overlay; the full label is read by screen readers, the avatar is hidden from them.
+  - One action: Open post (new tab, `noopener noreferrer`) on Posted with a live link, otherwise View details; the whole card opens the details panel. Hover on pointer devices only: 4 px lift, stronger shadow, 1.03 image zoom, all under `motion-safe` (none with reduced motion). No stats.
+- **API (`GET /api/published` and `/:id`), read-only fields per item:**
+  - `postedBy { name, avatarUrl }`: the Post step owner, or for handed-over work the final step owner. Names and photos only; no email, phone or other contact fields.
+  - `coverUrl`: the approved Design output's first stored image, then the approved Edit output's first stored image, then the existing YouTube `thumbnailUrl`, else null. Only files already stored (`uploads/...` keys with an image type); Drive and web links are never used; nothing is fetched or generated. "Approved" follows `approvedOutputOf` (the latest approved version, or the latest version for older steps with no approved one).
+  - **Edit "thumbnail":** there is no dedicated Edit thumbnail field (`MediaItem.thumbnailUrl` is for Shoot clips), so it is the first stored image in the approved Edit version.
+  - **Access:** stored files are signed by the existing `signFileUrls` middleware, as everywhere else. A worker gets a stored cover only from a step whose output they may open (`canSeeStepOutput`, the same rule as `/api/files`); otherwise it falls back to the YouTube thumbnail or null. Leadership roles see all.
+  - **Queries:** two more per page whatever its size (the page's steps with owners, and their Design / Edit versions); no per-item queries.
+- **Tests:**
+  - API (`published_page.test.js`): the exact card shape now includes `coverUrl` and `postedBy`; new "Card extras" (3: the response shape with no contact fields for posted and handed-over items; the fallback order Design → Edit → YouTube → null, Drive links and a version sent back for changes ignored, the detail too; RBAC: a worker who owns an earlier step gets no stored cover and `/api/files/refresh` agrees, a later step's owner and leadership get it); the query-count test counts the two new queries.
+  - Web (`PublishedPage.test.tsx`): every card 4:5 with no breakpoint override; the picture is `coverUrl`; a failed stored picture falls back to YouTube, then the cover; posted-by avatar and first name, "Posted by" / "Handed over by".
+- **Screenshots (mock data, 1440 and 390, Posted and Handed over):** every card measures height/width 1.250; rows aligned; no sideways scroll; action buttons 44 px; no console errors.
+- **Gate:** typecheck 0 errors; web build clean (only the existing large-chunk warning); before (develop `9a6c2cc`): API 156 files / 2386 tests, web 111 / 1017; now API 156 / 2389, web 111 / 1019, 0 failed. No skips.
+- **Branch:** `published-cards` (`9bebf90` the live cards, then this change), merged into `develop` with `--no-ff` (not pushed).
