@@ -8,12 +8,15 @@ import {
   livePlatformOf,
   livePostUrlError,
   normalizeRole,
+  storageKeyOf,
   toEmbed,
   youtubeThumbnailUrl,
 } from '@mmp/shared';
 import { ContentPiece } from '../calendar/contentPiece.model.js';
 import mongoose from 'mongoose';
 import { WorkItem } from '../workItems/model.js';
+import { Submission } from '../submissions/model.js';
+import { avatarKeyOf } from '../../lib/storage/fileRefs.js';
 import { ActivityEvent } from '../activity/model.js';
 import { approvedOutputOf, canSeeStepOutput } from '../workItems/access.js';
 import { outputItems } from '../workItems/handoff.js';
@@ -174,11 +177,94 @@ function listItem(row, tab, canEdit, workId = null) {
     liveUrl,
     platform: livePlatformOf(liveUrl),
     thumbnailUrl: youtubeThumbnailUrl(liveUrl),
+    // Filled by cardExtrasOf: the card picture (a stored image, else the YouTube thumbnail) and
+    // who posted or handed it over (name and photo only).
+    coverUrl: youtubeThumbnailUrl(liveUrl),
+    postedBy: null,
     canEditLiveLink: tab === 'posted' && canEdit,
     // "Open work": the Post step (posted) or the final step (handed over); a worker's own latest step.
     workId: workId || (row.stepId ? String(row.stepId) : null),
   };
 }
+
+const IMAGE_EXT = /\.(png|jpe?g|webp)$/i;
+/** A file this app stored (never a Drive or web link) that is an image. Returns its storage key. */
+function storedImageKeyOf(file) {
+  const key = storageKeyOf(file?.storageKey) || storageKeyOf(file?.url);
+  if (!key) return null;
+  return /^image\//i.test(String(file?.mime || '')) || IMAGE_EXT.test(key) ? key : null;
+}
+
+/** approvedOutputOf, in memory, from a step's versions (newest first). */
+function approvedVersionOf(versions) {
+  const approved = versions.find((v) => v.version > 0 && v.status === 'approved');
+  if (approved) return approved;
+  if (versions.some((v) => v.status === 'approved')) return null;
+  return versions.find((v) => v.version > 0) || null;
+}
+
+/**
+ * The card extras for a page of rows, in two queries whatever the page size:
+ *   - postedBy: the owner of the row's step (the Post step, or the final step for handed-over
+ *     work) as { name, avatarUrl }, names and photos only;
+ *   - coverUrl: the first stored image of the approved Design version, then of the approved Edit
+ *     version, then the YouTube thumbnail, else null. A worker gets a stored image only from a
+ *     step whose output they may see (canSeeStepOutput: the same rule as opening the file), so a
+ *     private file never reaches a role that could not open it. Values are storage keys; the
+ *     response middleware (signFileUrls) turns them into signed URLs as for every other file.
+ */
+async function cardExtrasOf(rows, user) {
+  const extras = new Map();
+  if (!rows.length) return extras;
+  const pieceIds = rows.map((r) => r.piece._id);
+  const steps = await WorkItem.find({ contentPieceId: { $in: pieceIds } })
+    .select('contentPieceId stageKey stageOrder status isSkipped ownerId')
+    .populate('ownerId', 'name avatarUrl avatarStorageKey avatarStorageId')
+    .sort({ stageOrder: 1 })
+    .lean();
+  const coverSteps = steps.filter((s) => !s.isSkipped && FINISHED.includes(s.status) && (s.stageKey === 'Design' || s.stageKey === 'Edit'));
+  const versions = coverSteps.length
+    ? await Submission.find({ workItemId: { $in: coverSteps.map((s) => s._id) } }).select('workItemId version status files').sort({ version: -1 }).lean()
+    : [];
+  const versionsByStep = new Map();
+  for (const v of versions) {
+    const k = String(v.workItemId);
+    if (!versionsByStep.has(k)) versionsByStep.set(k, []);
+    versionsByStep.get(k).push(v);
+  }
+  const own = isOwnScope(normalizeRole(user.role));
+  const userId = userIdOf(user);
+  const ownerIdOf = (s) => String(s.ownerId?._id || s.ownerId || '');
+  for (const row of rows) {
+    const pieceId = String(row.piece._id);
+    const pieceSteps = steps.filter((s) => String(s.contentPieceId) === pieceId);
+    const by = pieceSteps.find((s) => String(s._id) === String(row.stepId))?.ownerId;
+    const postedBy = by && by.name ? { name: by.name, avatarUrl: avatarKeyOf(by) || null } : null;
+
+    const orders = own ? pieceSteps.filter((s) => ownerIdOf(s) === userId).map((s) => s.stageOrder || 0) : [];
+    const participation = { userId, latestOwnedOrder: orders.length ? Math.max(...orders) : null };
+    let cover = null;
+    for (const stage of ['Design', 'Edit']) {
+      const step = coverSteps.find((s) => String(s.contentPieceId) === pieceId && s.stageKey === stage);
+      if (!step) continue;
+      if (own && !canSeeStepOutput({ ...step, ownerId: ownerIdOf(step) }, participation)) continue;
+      const output = approvedVersionOf(versionsByStep.get(String(step._id)) || []);
+      const key = (output?.files || []).map(storedImageKeyOf).find(Boolean);
+      if (key) {
+        cover = key;
+        break;
+      }
+    }
+    extras.set(pieceId, { postedBy, cover });
+  }
+  return extras;
+}
+
+/** listItem plus the card extras. */
+const withExtras = (item, extras) => {
+  const x = extras.get(item.id);
+  return x ? { ...item, postedBy: x.postedBy, coverUrl: x.cover || item.thumbnailUrl } : item;
+};
 
 /** A worker's own latest step on each listed piece, in one query for the page. */
 async function ownStepsOf(pieceIds, user) {
@@ -215,10 +301,10 @@ export async function listPublished(query, user) {
   const total = main?.total?.[0]?.n || 0;
   const otherTotal = otherCount?.n || 0;
   const rows = main?.items || [];
-  const own = scope ? await ownStepsOf(rows.map((r) => r._id), user) : null;
+  const [own, extras] = await Promise.all([scope ? ownStepsOf(rows.map((r) => r._id), user) : null, cardExtrasOf(rows, user)]);
   return {
     tab: f.tab,
-    items: rows.map((row) => listItem(row, f.tab, canEdit, own ? own.get(String(row._id)) || null : null)),
+    items: rows.map((row) => withExtras(listItem(row, f.tab, canEdit, own ? own.get(String(row._id)) || null : null), extras)),
     total,
     page: f.page,
     pages: Math.max(1, Math.ceil(total / f.limit)),
@@ -291,7 +377,10 @@ export async function getPublished(pieceId, user) {
 
   // "Open work": a worker opens their own latest step; others the Post step or the final step.
   const mine = steps.filter((s) => String(s.ownerId?._id || s.ownerId || '') === userId);
-  const item = listItem(row, tab, hasPermission(role, 'publish.edit_live_link'), isOwnScope(role) ? String(mine[mine.length - 1]?._id || '') : null);
+  const item = withExtras(
+    listItem(row, tab, hasPermission(role, 'publish.edit_live_link'), isOwnScope(role) ? String(mine[mine.length - 1]?._id || '') : null),
+    await cardExtrasOf([row], user),
+  );
   // The final output: the Edit step for a reel and the Design step for a post (as before); the
   // last live step for handed-over work.
   const finalStep = tab === 'posted' ? live.find((s) => s.stageKey === (isReel(piece) ? 'Edit' : 'Design')) : last;

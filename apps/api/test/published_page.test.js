@@ -402,6 +402,8 @@ describe('Published page API and the site-root rule', () => {
         liveUrl: 'https://www.instagram.com/reel/C8xYz12AbCd/',
         platform: 'instagram',
         thumbnailUrl: null,
+        coverUrl: null,
+        postedBy: { name: `${TAG} sm`, avatarUrl: null },
         canEditLiveLink: true,
         workId: expect.any(String),
       });
@@ -507,7 +509,9 @@ describe('Published page API and the site-root rule', () => {
       const many = await count({ q: TAG, limit: 60 });
       expect(many).toEqual(one);
       // Admin: two aggregations; worker: the scope, two aggregations and their own steps on the page.
-      expect(one.filter((c) => c.startsWith('workitems.'))).toHaveLength(6);
+      // Each also reads the page's steps (postedBy, cover access) and their Design/Edit versions once.
+      expect(one.filter((c) => c.startsWith('workitems.'))).toHaveLength(8);
+      expect(one.filter((c) => c.startsWith('submissions.'))).toHaveLength(2);
       expect(one.filter((c) => c.startsWith('contentpieces.'))).toHaveLength(0);
     });
 
@@ -779,6 +783,88 @@ describe('Published page API and the site-root rule', () => {
       expect(r.body.error.code).toBe('NOT_POSTED');
       const missing = await request(app).put(`/api/published/${new mongoose.Types.ObjectId()}/live-link`).set('Authorization', `Bearer ${tokens.sm}`).send({ liveUrl: 'https://www.instagram.com/reel/C8xYz12AbCd/' });
       expect(missing.status).toBe(404);
+    });
+  });
+  describe('Card extras: postedBy and coverUrl', () => {
+    const CM = '2034-08';
+    const img = (name) => ({ url: `uploads/2034/08/${name}`, mime: 'image/png', name });
+    const version = (step, owner, files, extra = {}) =>
+      Submission.create({ workItemId: step._id, stageKey: step.stageKey, version: 1, kind: 'image', status: 'approved', submittedById: P[owner]._id, submittedAt: new Date(), files, ...extra });
+    const stepOf = (pieceKey, stageKey) => WorkItem.findOne({ contentPieceId: ids[pieceKey], stageKey }).lean();
+    const byTitle = async (who, q = {}) =>
+      Object.fromEntries((await list(who, { month: CM, q: 'PUBF Cover', ...q })).items.map((i) => [i.title.replace('PUBF Cover ', ''), i]));
+
+    beforeAll(async () => {
+      for (const [key, role] of [['writerC', 'executive'], ['posterD', 'executive']]) {
+        P[key] = await Person.create({ name: `${TAG} ${key}`, email: `${key}@pub-page-test.com`, phone: '+15550004444', role, status: 'active' });
+        tokens[key] = make(P[key]);
+      }
+      // The poster has a profile photo (a stored key).
+      await Person.updateOne({ _id: P.posterD._id }, { $set: { avatarStorageKey: 'uploads/avatars/avatar-posterd.png', avatarUrl: 'uploads/avatars/avatar-posterd.png' } });
+      const posted = (key, topic, steps, liveUrl = 'https://www.instagram.com/p/C8xYz12AbCd/') =>
+        piece(key, { prefix: 'PUBF', topic: `Cover ${topic}`, type: 'Static Post', publishedAt: istDay(`${CM}-10`), liveUrl, steps });
+      // Design and Edit both have an image: Design wins. Written by writerC (before Design), posted by posterD (after).
+      await posted('cDesign', 'design first', [['Content', 'writerC'], ['Design', 'designerB'], ['Edit', 'editorA'], ['Post', 'posterD', 'Published']]);
+      await version(await stepOf('cDesign', 'Design'), 'designerB', [{ url: 'https://drive.google.com/file/d/1NotStoredAbCdEf/view', name: 'drive' }, img('design-cover.png')]);
+      await version(await stepOf('cDesign', 'Edit'), 'editorA', [img('edit-thumb.png')]);
+      // No Design image (a Drive link only, and a pdf): the Edit image.
+      await posted('cEdit', 'edit next', [['Design', 'designerB'], ['Edit', 'editorA'], ['Post', 'sm', 'Published']]);
+      await version(await stepOf('cEdit', 'Design'), 'designerB', [{ url: 'https://drive.google.com/file/d/1DriveOnlyAbCdEf/view', name: 'drive' }, { url: 'uploads/2034/08/brief.pdf', mime: 'application/pdf', name: 'brief.pdf' }]);
+      await version(await stepOf('cEdit', 'Edit'), 'editorA', [img('edit-frame.png')]);
+      // No stored image: the YouTube thumbnail.
+      await posted('cYoutube', 'youtube', [['Edit', 'editorA'], ['Post', 'sm', 'Published']], 'https://youtube.com/shorts/dQw4w9WgXcQ');
+      // Nothing: null (branded cover).
+      await posted('cNone', 'none', [['Design', 'designerB'], ['Post', 'sm', 'Published']]);
+      // v1 approved without an image; the image is only in v2, sent back for changes: not used.
+      await posted('cRejected', 'rejected', [['Design', 'designerB'], ['Post', 'sm', 'Published']]);
+      await version(await stepOf('cRejected', 'Design'), 'designerB', [{ url: 'https://drive.google.com/file/d/1ApprovedV1AbCdEf/view', name: 'v1' }]);
+      await version(await stepOf('cRejected', 'Design'), 'designerB', [img('rejected.png')], { version: 2, status: 'changes_requested' });
+      // Handed over: the final step's owner handed it over.
+      await piece('cHanded', { prefix: 'PUBF', topic: 'Cover handed', type: 'Poster', steps: [['Design', 'designerB']], approvedOn: `${CM}-12` });
+      await version(await stepOf('cHanded', 'Design'), 'designerB', [img('poster.png')]);
+    }, 60000);
+
+    it('each item has postedBy { name, avatarUrl } and coverUrl, and no contact fields', async () => {
+      const items = await byTitle('admin');
+      const item = items['design first'];
+      expect(item.postedBy).toEqual({ name: `${TAG} posterD`, avatarUrl: '/uploads/avatars/avatar-posterd.png' });
+      expect(Object.keys(item.postedBy).sort()).toEqual(['avatarUrl', 'name']);
+      expect(items['edit next'].postedBy).toEqual({ name: `${TAG} sm`, avatarUrl: null });
+      const text = JSON.stringify(await list('admin', { month: CM, q: 'PUBF Cover' }));
+      expect(text).not.toMatch(/@pub-page-test|5550004444|"email"|"phone"|avatarStorageKey|storageKey/);
+      const handed = (await list('admin', { month: CM, q: 'PUBF Cover', tab: 'handed_over' })).items;
+      expect(handed.map((i) => [i.title, i.postedBy?.name])).toEqual([['PUBF Cover handed', `${TAG} designerB`]]);
+    });
+
+    it('coverUrl order: approved Design image, then approved Edit image, then the YouTube thumbnail, else null', async () => {
+      const items = await byTitle('admin');
+      expect(items['design first'].coverUrl).toBe('/uploads/2034/08/design-cover.png');
+      expect(items['edit next'].coverUrl).toBe('/uploads/2034/08/edit-frame.png');
+      expect(items.youtube.coverUrl).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+      expect(items.youtube.thumbnailUrl).toBe('https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg');
+      expect(items.none.coverUrl).toBeNull();
+      expect(items.rejected.coverUrl).toBeNull();
+      const [handed] = (await list('admin', { month: CM, q: 'PUBF Cover', tab: 'handed_over' })).items;
+      expect(handed.coverUrl).toBe('/uploads/2034/08/poster.png');
+      // The detail carries the same fields.
+      expect((await detail('admin', 'cDesign')).coverUrl).toBe('/uploads/2034/08/design-cover.png');
+    });
+
+    it('RBAC: a worker gets a stored cover only from a step whose output they may open', async () => {
+      // posterD owns Post (after Design): may open the approved Design output.
+      expect((await byTitle('posterD'))['design first'].coverUrl).toBe('/uploads/2034/08/design-cover.png');
+      // writerC owns Content (before Design): may not, so no stored cover (and no YouTube link here).
+      const writer = await byTitle('writerC');
+      expect(Object.keys(writer)).toEqual(['design first']);
+      expect(writer['design first'].coverUrl).toBeNull();
+      expect(writer['design first'].postedBy).toEqual({ name: `${TAG} posterD`, avatarUrl: '/uploads/avatars/avatar-posterd.png' });
+      expect((await detail('writerC', 'cDesign')).coverUrl).toBeNull();
+      // The file endpoint agrees: writerC cannot refresh the Design file, posterD can.
+      const refresh = (who) => request(app).post('/api/files/refresh').set('Authorization', `Bearer ${tokens[who]}`).send({ url: '/uploads/2034/08/design-cover.png' });
+      expect((await refresh('writerC')).status).toBe(404);
+      expect((await refresh('posterD')).status).toBe(200);
+      // Leadership sees every cover.
+      expect((await byTitle('creativeHead'))['edit next'].coverUrl).toBe('/uploads/2034/08/edit-frame.png');
     });
   });
 });

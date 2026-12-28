@@ -19,6 +19,14 @@ export interface PublishedItem {
   platform: LivePlatform | null;
   /** YouTube's public thumbnail, only for YouTube links. */
   thumbnailUrl: string | null;
+  /**
+   * The card picture: the approved Design output's first image, else the approved Edit output's,
+   * else the YouTube thumbnail, else null (branded cover). Stored files come signed, and only to
+   * someone who may open them.
+   */
+  coverUrl: string | null;
+  /** Who posted it (the Post step owner) or handed it over (the final step owner). No contact details. */
+  postedBy: { name: string; avatarUrl: string | null } | null;
   canEditLiveLink: boolean;
   workId: string | null;
 }
