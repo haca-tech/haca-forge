@@ -167,9 +167,9 @@ describe('1. Default planning view and hidden Progress view', () => {
     expect(screen.getAllByText(/workflow has no Shoot step/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('Not needed').length).toBeGreaterThanOrEqual(4);
     expect(screen.queryByText('N/A')).not.toBeInTheDocument();
-    // Its Design owner is missing.
-    expect(screen.getByRole('rowheader', { name: /Row 2: Admissions post.*Needs attention: Design owner/ })).toBeInTheDocument();
-    expect(screen.getByRole('rowheader', { name: /Row 1: Founder reel.*Needs attention: Shoot owner/ })).toBeInTheDocument();
+    // A missing owner is no longer a separate "Needs attention" badge: only the nine creation rules
+    // mark a row, with their message on the cell (CreationRules.test.tsx).
+    expect(screen.queryByText(/Needs attention/)).not.toBeInTheDocument();
   });
 });
 
@@ -243,14 +243,13 @@ describe('3. Calendar date selection', () => {
 });
 
 describe('4. Content and Design owners in the row panel', () => {
-  it('shows Content, Design and Posting steps for a design row, flags the missing Design owner, and saves the choice', async () => {
+  it('shows Content, Design and Posting steps for a design row, and saves the Design owner choice', async () => {
     saveHandler = (body) => okResponse([{ clientKey: body.rows[0].clientKey, rowId: 'r2', status: 'saved', cellErrors: {}, warnings: [], ignoredCells: [], row: staticRow }]);
     await renderGrid();
     fireEvent.click(screen.getByRole('button', { name: 'Row details: Admissions post' }));
     const panel = await screen.findByRole('dialog', { name: 'Admissions post' });
     const steps = within(panel).getByRole('group', { name: /Steps & Deadlines/ });
-    expect(within(steps).getByText('Needs attention')).toBeInTheDocument();
-    expect(within(steps).getByText(/Missing: Design owner/)).toBeInTheDocument();
+    expect(within(steps).queryByText('Needs attention')).not.toBeInTheDocument();
     expect(within(steps).getByLabelText('Content owner')).toHaveValue('p-writer');
     expect(within(steps).getByLabelText('Design deadline')).toHaveValue('2031-11-14');
     expect(within(steps).queryByLabelText('Script owner')).not.toBeInTheDocument();
@@ -278,7 +277,7 @@ describe('5. Add Row parity', () => {
     const panel = await screen.findByRole('dialog', { name: 'New row' });
     // Same required checks as the Add Row form.
     fireEvent.click(within(panel).getByRole('button', { name: 'Save row' }));
-    expect(within(panel).getByText('Posting date is required.')).toBeInTheDocument();
+    expect(within(panel).getByText('Select a valid posting date.')).toBeInTheDocument();
     expect(gridCalls()).toHaveLength(0);
     // No publish time: nothing uses it (the server keeps its 18:00 default).
     expect(within(panel).queryByLabelText(/publish time/i)).toBeNull();
@@ -294,11 +293,9 @@ describe('5. Add Row parity', () => {
     expect(within(panel).getByLabelText('Posting deadline')).toHaveValue('2031-11-20');
     await waitFor(() => expect(within(panel).getByLabelText('Script owner')).toHaveValue('p-writer'));
 
-    // The Add Row form's deadline rule: a step after the publish date blocks saving.
+    // A step after the publish date is allowed now (any gap and any order): no message.
     fireEvent.change(within(panel).getByLabelText('Edit deadline'), { target: { value: '2031-11-22' } });
-    fireEvent.click(within(panel).getByRole('button', { name: 'Save row' }));
-    expect(within(panel).getByText('Edit deadline is scheduled after posting date F.')).toBeInTheDocument();
-    expect(gridCalls()).toHaveLength(0);
+    expect(within(panel).queryByText(/after posting date/)).not.toBeInTheDocument();
 
     fireEvent.change(within(panel).getByLabelText('Edit deadline'), { target: { value: '2031-11-17' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Save row' }));
@@ -314,10 +311,11 @@ describe('5. Add Row parity', () => {
   it('the shared checks are the Add Row form checks', () => {
     const steps = setStepDueDate(buildDefaultSteps('Reel', true, true, '2031-11-20', people), 'Script', '2031-11-16');
     const { errors } = validateRowSteps({ steps, postingDate: '2031-11-20', type: 'Reel', needsShoot: true, sourceVideoLink: '', members: people });
-    // Script set after Shoot: the shared rule flags the step that comes out of order.
-    expect(errors.Shoot).toBe('Shoot deadline must be later than or equal to preceding stage deadline.');
+    // Script set after Shoot: any step order is allowed now.
+    expect(errors).toEqual({});
     const noShoot = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: '', members: people });
-    expect(noShoot.errors.sourceVideoLink).toMatch(/Edit only needs a source video link/);
+    // No source video link: allowed (the link is checked only when one is entered).
+    expect(noShoot.errors.sourceVideoLink).toBeUndefined();
     const notDrive = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: 'http://vimeo.com/1', members: people });
     expect(notDrive.errors.sourceVideoLink).toMatch(/https link/);
     const zoho = validateRowSteps({ steps: buildDefaultSteps('Reel', false, false, '2031-11-20', people), postingDate: '2031-11-20', type: 'Reel', needsShoot: false, sourceVideoLink: 'https://zoho.link/abc', members: people });
@@ -364,7 +362,7 @@ describe('6. Paste after the UI changes', () => {
     });
     fireEvent.click(within(dlg).getByRole('button', { name: 'Check rows' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await screen.findByText(/2 rows added to your working copy/)).toBeInTheDocument();
+    expect(await screen.findByText(/2 rows added to your working copy\. Columns not used: Script Status\./)).toBeInTheDocument();
     expect(screen.getByDisplayValue('Pasted one')).toBeInTheDocument();
     expect(screen.getByDisplayValue('Pasted two')).toBeInTheDocument();
     expect(gridCalls()).toHaveLength(0);
@@ -372,7 +370,9 @@ describe('6. Paste after the UI changes', () => {
     await waitFor(() => expect(calls.some((c) => c.url === '/api/calendar-plans/working-copy' && c.method === 'PUT')).toBe(true), { timeout: 3000 });
     const put = calls.filter((c) => c.url === '/api/calendar-plans/working-copy' && c.method === 'PUT').pop()!;
     expect(put.body.rows.map((r: any) => [r.origin, r.cells.topic])).toEqual([['paste', 'Pasted one'], ['paste', 'Pasted two']]);
-    expect(put.body.rows[0].cells).toMatchObject({ postingDate: '05/11/2031', type: 'Poster', scriptStatus: 'Done' });
+    expect(put.body.rows[0].cells).toMatchObject({ postingDate: '05/11/2031', type: 'Poster' });
+    // A read-only template column is not used (listed in the note), so it is not kept either.
+    expect(put.body.rows[0].cells.scriptStatus).toBeUndefined();
   });
 
   it('several Excel rows pasted on Topic are placed from that column', async () => {
@@ -413,7 +413,7 @@ describe('Grid basics kept from PG-2', () => {
     expect(screen.queryByLabelText('Posting Date, row 1')).not.toBeInTheDocument();
   });
 
-  it('owner options show load; an auto-picked owner shows its reason, and an over-limit pick a warning chip', async () => {
+  it('owner options show load; an auto-picked owner shows its reason, and no over-limit badge', async () => {
     workloadPeople = [
       { _id: 'p-editor', name: 'Ravi Editor', role: 'executive', jobRole: 'Video Editor', inProgress: 2, dueThisWeek: 5, limit: 4, band: 'Over', nextDue: null },
       { _id: 'p-writer', name: 'Asha Writer', role: 'executive', jobRole: 'Writer', inProgress: 0, dueThisWeek: 1, limit: 4, band: 'Available', nextDue: null },
@@ -430,8 +430,9 @@ describe('Grid basics kept from PG-2', () => {
     expect(closed.textContent).toBe('🔴 Ravi Editor');
     expect(closed.textContent).not.toMatch(/due this week/);
     const cell = select.parentElement!.parentElement!;
-    expect(within(cell).getByTestId('auto-chip')).toHaveAttribute('title', 'Suggested by autofill: Fewest due this week (4), 2 in progress. Pick a person to fix it.');
-    expect(within(cell).getByTestId('over-limit-chip')).toHaveAttribute('title', 'Over limit: Ravi has 5 due this week.');
+    expect(within(cell).getByTestId('auto-chip')).toHaveAttribute('title', 'Suggested by autofill: Fewest due this week (4), 2 in progress.');
+    // Workload is not a creation rule: no over-limit badge on the row.
+    expect(within(cell).queryByTestId('over-limit-chip')).not.toBeInTheDocument();
     workloadPeople = [];
   });
 

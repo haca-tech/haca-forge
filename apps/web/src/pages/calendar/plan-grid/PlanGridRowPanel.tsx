@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Trash2, CheckCircle2, MessageSquare, Send, AlertTriangle } from 'lucide-react';
+import { X, Trash2, CheckCircle2, MessageSquare, Send } from 'lucide-react';
 import {
   PRIORITIES,
   ROW_WORKFLOW_LABELS,
@@ -7,6 +7,7 @@ import {
   formatGridDate,
   getPipelineForContent,
   normalizePriority,
+  PLAN_ROW_MESSAGES,
   parseGridDate,
   workflowFlags,
   workflowFromFlags,
@@ -284,10 +285,10 @@ export const PlanGridRowPanel: React.FC<Props> = ({
     [editingApproved, validation, steps, initialSteps, form.postingDate, initial.postingDate, startedStages.join('|')]
   );
   const fieldErrors: Record<string, string> = {};
-  if (!form.postingDate) fieldErrors.postingDate = 'Posting date is required.';
+  if (!form.postingDate) fieldErrors.postingDate = PLAN_ROW_MESSAGES.postingDate;
   else if (stepErrors.postingDate) fieldErrors.postingDate = stepErrors.postingDate;
-  if (form.topic.trim().length < 2) fieldErrors.topic = 'Topic is required.';
-  if (!form.type) fieldErrors.type = 'Type is required.';
+  if (!form.topic.trim()) fieldErrors.topic = PLAN_ROW_MESSAGES.topic;
+  if (!form.type) fieldErrors.type = PLAN_ROW_MESSAGES.type;
   if (stepErrors.sourceVideoLink) fieldErrors.sourceVideoLink = stepErrors.sourceVideoLink;
 
   const save = () => {
@@ -336,7 +337,9 @@ export const PlanGridRowPanel: React.FC<Props> = ({
     onSave(cells);
   };
 
-  const err = (key: string) => (line.errors[key] || line.errors[`${key}Id`])?.join(' ') || (showErrors ? fieldErrors[key] : '') || '';
+  // The row's own problems (the grid's list) until the field is changed here; then this form's check.
+  const changedHere = (key: string) => key in initial && (form as Record<string, unknown>)[key] !== (initial as Record<string, unknown>)[key];
+  const err = (key: string) => (!changedHere(key) && (line.errors[key] || line.errors[`${key}Id`])?.join(' ')) || (showErrors || changedHere(key) ? fieldErrors[key] : '') || '';
   const field = (id: string, label: string, control: React.ReactNode, error?: string) => (
     <div className="space-y-1">
       <label htmlFor={id} className="block text-xs font-semibold text-ui-text">{label}</label>
@@ -351,7 +354,6 @@ export const PlanGridRowPanel: React.FC<Props> = ({
   const title = row?.topic || form.topic || 'New row';
   const stagesNow: StageKey[] = form.type ? (getPipelineForContent({ contentType: form.type, ...flags, customStages: form.type === 'Other' ? customStages : undefined }).stages as StageKey[]) : [];
   const notNeeded = allStepsOf(form.type).filter((st) => !stagesNow.includes(st));
-  const missing = steps.filter((s) => !s.ownerId || !s.dueDate).map((s) => `${STAGE_LABEL[s.stageKey]} ${!s.ownerId ? 'owner' : 'deadline'}`);
   const canSubmitRow = Boolean(onSubmitRow && editable && row && (row.rowStatus === 'draft' || row.rowStatus === 'changes_requested'));
 
   return (
@@ -575,18 +577,11 @@ export const PlanGridRowPanel: React.FC<Props> = ({
             ), err('brief'))}
           </fieldset>
 
-          <fieldset className="space-y-2" aria-describedby={missing.length ? 'row-steps-attention' : undefined}>
+          <fieldset className="space-y-2">
             <legend className="flex items-center gap-2 text-xs font-semibold text-ui-text">
               Steps &amp; Deadlines
-              {missing.length > 0 && <span className="status-chip status-changes text-[11px]">Needs attention</span>}
             </legend>
             <p className="text-xs text-ui-muted">Deadlines are worked out from the posting date. Change one to fix it (“Set by you”); “Use auto” puts it back.</p>
-            {missing.length > 0 && (
-              <p id="row-steps-attention" className="flex items-start gap-1 text-xs text-ui-ink status-tint status-changes rounded-ui-control px-2 py-1">
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                Missing: {missing.join(', ')}.{!row ? ' Owners left on Auto are assigned when the row is saved.' : ''}
-              </p>
-            )}
             {!stagesNow.length && <p className="text-sm text-ui-muted">Choose a type and posting date to see the steps.</p>}
             {notNeeded.length > 0 && (
               <p className="text-xs text-ui-muted">Not needed with this workflow: {notNeeded.map((st) => STAGE_LABEL[st]).join(', ')}.</p>
@@ -595,7 +590,10 @@ export const PlanGridRowPanel: React.FC<Props> = ({
               const ownerId = `row-owner-${s.stageKey}`;
               const dueId = `row-deadline-${s.stageKey}`;
               const locked = isStarted(s.stageKey);
-              const stepErr = (showErrors || s.dueDateSource === 'manual' || s.ownerSource === 'manual' ? stepErrors[s.stageKey] : '') || err(OWNER_FIELD_BY_STAGE[s.stageKey]) || err(`deadline.${s.stageKey}`);
+              const before = initialSteps.find((x) => x.stageKey === s.stageKey);
+              // Changed here: this form's check replaces the grid's message for the step.
+              const stepChanged = form.postingDate !== initial.postingDate || (before ? before.ownerId !== s.ownerId || before.dueDate !== s.dueDate : s.ownerSource === 'manual' || s.dueDateSource === 'manual');
+              const stepErr = (showErrors || stepChanged || s.dueDateSource === 'manual' || s.ownerSource === 'manual' ? stepErrors[s.stageKey] : '') || (!stepChanged ? err(OWNER_FIELD_BY_STAGE[s.stageKey]) || err(`deadline.${s.stageKey}`) : '');
               const stepErrId = `row-step-${s.stageKey}-error`;
               const options = people.filter((p) => p.workPreferences.includes(s.stageKey) || p._id === s.ownerId);
               return (
@@ -633,7 +631,6 @@ export const PlanGridRowPanel: React.FC<Props> = ({
                     )}
                   </div>
                   {stepErr && <p id={stepErrId} className="text-xs text-ui-ink status-tint status-changes rounded-ui-control px-2 py-1">{stepErr}</p>}
-                  {!stepErr && !locked && validation.warnings[s.stageKey] && <p className="text-xs text-ui-muted">{validation.warnings[s.stageKey]}</p>}
                 </div>
               );
             })}

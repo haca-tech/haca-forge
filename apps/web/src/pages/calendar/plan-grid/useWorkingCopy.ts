@@ -255,7 +255,7 @@ export function useWorkingCopy({ calendar, month, planId, userId, enabled }: { c
       form.append('calendar', calendar);
       form.append('month', month);
       if (planId) form.append('planId', planId);
-      const res = await apiFetch<{ data: { workingCopy: ServerCopy | null; added: number } }>(
+      const res = await apiFetch<{ data: { workingCopy: ServerCopy | null; added: number; upload?: { unusedColumns?: string[] } } }>(
         `/api/calendar-plans/working-copy/upload?${new URLSearchParams({ calendar, month }).toString()}`,
         { method: 'POST', body: form }
       );

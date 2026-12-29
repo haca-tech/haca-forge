@@ -232,18 +232,20 @@ describe('PG-1 plan grid', () => {
       expect(d.counts).toMatchObject({ total: 9, saved: 5, invalid: 4 });
 
       const by = Object.fromEntries(d.results.map((r) => [r.clientKey, r]));
-      // Workflow cells are never written; they are reported as ignored.
-      expect(by['paste-1'].ignoredCells).toEqual(expect.arrayContaining(['scriptStatus', 'approvalStatus', 'publishedDate', 'turnaroundDays']));
+      // Workflow cells are never written: their columns are listed once as not used (no row message).
+      expect(d.paste.unknownHeaders).toEqual(expect.arrayContaining(['Script Status', 'Approval Status', 'Published Date', 'Turnaround (Days)']));
+      expect(by['paste-1'].ignoredCells).toEqual([]);
       expect(by['paste-1'].row).toMatchObject({ type: 'Reel', scriptOwner: 'PG1 Writer', shootOwner: 'PG1 Shooter', editOwner: 'PG1 Editor', postingOwner: 'PG1 Poster', scriptStatus: '', approvalStatus: '', turnaroundDays: null, rowStatus: 'draft' });
       expect(by['paste-2'].row).toMatchObject({ type: 'Static Post', postingDate: '2031-11-16', scriptStatus: 'N/A' });
       expect(by['paste-3'].row.type).toBe('Carousel Post');
-      expect(by['paste-4'].cellErrors.postingDate[0]).toMatch(/could be 3 Apr 2031 or 4 Mar 2031/);
+      // An ambiguous date is not guessed (rule 1).
+      expect(by['paste-4'].cellErrors.postingDate).toEqual(['Select a valid posting date.']);
       // 05/11 in a November grid: only 5 Nov falls in the month, so it is accepted and shown as resolved.
       expect(by['paste-9'].resolved.postingDate).toEqual({ input: '05/11/2031', value: '2031-11-05', byMonth: true });
       expect(by['paste-2'].resolved.type).toEqual({ input: 'Poster', value: 'Static Post' });
-      expect(by['paste-5'].cellErrors.editOwner[0]).toMatch(/No active person is named exactly "Nobody Here"/);
-      expect(by['paste-6'].cellErrors.type[0]).toMatch(/Unknown type "Reelz"/);
-      expect(by['paste-7'].cellErrors.editOwner[0]).toMatch(/More than one active person/);
+      expect(by['paste-5'].cellErrors.editOwner).toEqual(['Select the owner from the list.']);
+      expect(by['paste-6'].cellErrors.type).toEqual(['Select a type.']);
+      expect(by['paste-7'].cellErrors.editOwner).toEqual(['Select the owner from the list.']);
       // Script Owner is the Script / Content column: on a design row it sets the Content owner.
       expect(by['paste-8'].cellErrors).toEqual({});
       expect(by['paste-8'].row).toMatchObject({ type: 'Static Post', contentOwner: 'PG1 Writer', scriptStatus: 'N/A' });
@@ -256,7 +258,7 @@ describe('PG-1 plan grid', () => {
       });
       expect(again.status).toBe(200);
       expect(again.body.data.planCreated).toBe(false);
-      expect(again.body.data.results[0].cellErrors.topic[0]).toMatch(/Duplicate row/);
+      expect(again.body.data.results[0].cellErrors.topic[0]).toMatch(/^This is a duplicate of row \d+\.$/);
       expect(await CalendarPlan.countDocuments({ calendar: 'ads', kind: 'monthly', periodStart: new Date('2031-11-01T00:00:00.000Z') })).toBe(1);
     });
 
@@ -302,12 +304,14 @@ describe('PG-1 plan grid', () => {
         ],
       });
       const by = Object.fromEntries(res.body.data.results.map((r) => [r.clientKey, r]));
-      expect(by.late.cellErrors['deadline.Edit'].join(' ')).toMatch(/after posting date/);
+      // A deadline after the posting date is allowed now.
+      expect(by.late.cellErrors['deadline.Edit']).toBeUndefined();
       // The one owner rule's reason (job role), the same as the owner dropdown.
     expect(by['shooter-as-editor'].cellErrors.editOwner.join(' ')).toMatch(/cannot own Edit steps/);
-      expect(by['no-topic'].cellErrors.topic[0]).toMatch(/Topic is required/);
+      expect(by['no-topic'].cellErrors.topic).toEqual(['Enter a topic.']);
+      // A date outside the month is allowed, with no warning.
       expect(by.outside.status).toBe('valid');
-      expect(by.outside.warnings.map((w) => w.code)).toContain('MONTH_MISMATCH');
+      expect(by.outside.warnings).toEqual([]);
     });
 
     it('a change to an approved row in the grid is an edit request (reason required); the row is unchanged', async () => {

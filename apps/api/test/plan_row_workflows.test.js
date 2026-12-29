@@ -219,13 +219,14 @@ describe('Row workflows', () => {
         { clientKey: 'd', cells: { postingDate: '2032-05-16', topic: 'WF Unknown', type: 'Reel', typeExact: true, workflow: 'Quick' } },
       ], { dryRun: true });
       const by = byKey(res);
-      expect(by.a.cellErrors.workflow[0]).toBe('Reel can\'t use "Design only". Use Full, Shoot + Edit, Edit only.');
-      expect(by.b.cellErrors.workflow[0]).toMatch(/Static Post can't use "Edit only". Use With content, Design only/);
+      // Rule 5: one message for any workflow the type does not have.
+      expect(by.a.cellErrors.workflow).toEqual(['Select a workflow for this type.']);
+      expect(by.b.cellErrors.workflow).toEqual(['Select a workflow for this type.']);
       expect(by.c.cellErrors).toEqual({});
-      expect(by.d.cellErrors.workflow[0]).toMatch(/Unknown workflow "Quick"/);
+      expect(by.d.cellErrors.workflow).toEqual(['Select a workflow for this type.']);
     });
 
-    it('Edit only needs a source video link that is an app upload or an https link', async () => {
+    it('Edit only may have no source video link; an entered one must be an app upload or an https link', async () => {
       const res = await saveRows(MONTH, [
         { clientKey: 'missing', cells: { postingDate: '2032-05-17', topic: 'WF No source', type: 'Reel', typeExact: true, workflow: 'Edit only' } },
         { clientKey: 'other', cells: { postingDate: '2032-05-18', topic: 'WF YouTube source', type: 'Reel', typeExact: true, workflow: 'Edit only', sourceVideoLink: 'http://youtube.com/watch?v=x' } },
@@ -234,7 +235,7 @@ describe('Row workflows', () => {
         { clientKey: 'docs', cells: { postingDate: '2032-05-20', topic: 'WF Docs source', type: 'Reel', typeExact: true, workflow: 'Edit only', sourceVideoLink: 'https://docs.google.com/document/d/x' } },
       ], { dryRun: true });
       const by = byKey(res);
-      expect(by.missing.cellErrors.sourceVideoLink[0]).toMatch(/Edit only needs a source video link/);
+      expect(by.missing.cellErrors).toEqual({});
       expect(by.other.cellErrors.sourceVideoLink[0]).toMatch(/https link/);
       expect(by.http.cellErrors.sourceVideoLink[0]).toMatch(/https link/);
       expect(by.docs.cellErrors).toEqual({});
@@ -291,7 +292,7 @@ describe('Row workflows', () => {
   describe('Excel upload', () => {
     const MONTH = '2032-06';
 
-    it('reads Workflow (blank = default), rejects bad pairs and bad source links, and Script Owner sets the Content owner on design rows', async () => {
+    it('reads Workflow (blank = default), rejects bad pairs and bad source links (none is fine), and Script Owner sets the Content owner on design rows', async () => {
       const file = await xlsx([
         { 'Posting Date': '2 Jun, 2032', Topic: 'WF Up blank', Type: 'Reel' },
         { 'Posting Date': '3 Jun, 2032', Topic: 'WF Up shoot edit', Type: 'Reel', Workflow: 'Shoot + Edit' },
@@ -309,12 +310,12 @@ describe('Row workflows', () => {
       expect(r[1].row).toMatchObject({ workflow: 'shoot_edit', stages: ['Shoot', 'Edit', 'Post'] });
       expect(r[2].row).toMatchObject({ workflow: 'edit_only', stages: ['Edit', 'Post'], sourceVideoLink: DRIVE });
       expect(r[3].row).toMatchObject({ workflow: 'design_only', stages: ['Design', 'Post'], designOwner: 'WF Designer' });
-      expect(r[4].cellErrors.workflow[0]).toMatch(/Reel can't use "Design only"/);
-      expect(r[5].cellErrors.sourceVideoLink[0]).toMatch(/Edit only needs a source video link/);
+      expect(r[4].cellErrors.workflow).toEqual(['Select a workflow for this type.']);
+      expect(r[5].cellErrors).toEqual({});
       expect(r[6].cellErrors.sourceVideoLink[0]).toMatch(/https link/);
       expect(r[7].cellErrors).toEqual({});
       expect(r[7].row).toMatchObject({ workflow: 'with_content', contentOwner: 'WF Writer', ownerIds: { Content: String(people.writer._id) } });
-      expect(res.body.data.counts).toMatchObject({ saved: 5, invalid: 3 });
+      expect(res.body.data.counts).toMatchObject({ saved: 6, invalid: 2 });
     });
 
     it('an older template without the Workflow column still uploads with the defaults', async () => {

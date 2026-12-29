@@ -38,7 +38,7 @@ describe('Row form checks use the shared rules', () => {
     const moved = applyPostingDateChange(steps, addDays(25));
     expect(moved.find((s) => s.stageKey === 'Script')?.dueDate).toBe(addDays(-1));
     const { errors } = validateRowSteps({ steps: moved, postingDate: addDays(25), type: 'Reel', needsShoot: true, sourceVideoLink: '' });
-    expect(errors.Script).toMatch(/^Script deadline .+ is in the past\.$/);
+    expect(errors.Script).toBe('The Script deadline is in the past.');
   });
 
   it('equal deadlines are allowed; work preferences never block an owner', () => {

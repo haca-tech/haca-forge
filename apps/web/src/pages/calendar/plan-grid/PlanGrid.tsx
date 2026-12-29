@@ -32,8 +32,8 @@ import { PlanGridPasteDialog } from './PlanGridPasteDialog';
 import { PlanGridReview } from './PlanGridReview';
 import { useMediaQuery } from './useMediaQuery';
 import { useWorkingCopy } from './useWorkingCopy';
-import { checkWorkingRows, type LiveResult } from './liveCheck';
-import { quickFixesFor, dateProblemOf, type QuickFix, type RowDates } from './quickFixes';
+import { checkWorkingRows, checkSavedRows, isCheckedSavedRow, type LiveResult } from './liveCheck';
+import { quickFixesFor, type QuickFix, type RowDates } from './quickFixes';
 import { todayKey, deliverableTypeLabel } from '@mmp/shared';
 import { useAuth } from '../../../context/AuthContext';
 import { BAND_DOT, ownerOptionLabel, useTeamWorkload } from '../../../lib/workload';
@@ -65,7 +65,7 @@ const readView = (): GridView => {
 };
 
 let lineSeq = 0;
-const newLine = (draft: GridCellInput = {}, errors: Record<string, string[]> = {}): GridLine => ({ key: `new-${++lineSeq}`, rowId: null, saved: null, draft, errors, warnings: [] });
+const newLine = (draft: GridCellInput = {}, errors: Record<string, string[]> = {}): GridLine => ({ key: `new-${Date.now().toString(36)}-${++lineSeq}`, rowId: null, saved: null, draft, errors, warnings: [] });
 const savedLine = (row: GridRow): GridLine => ({ key: row.rowId, rowId: row.rowId, saved: row, draft: {}, errors: {}, warnings: [] });
 const isBlank = (l: GridLine) =>
   !l.saved && Object.values(l.draft).every((v) => v === undefined || (typeof v === 'object' && v !== null ? !Object.keys(v as object).length : String(v).trim() === ''));
@@ -114,13 +114,10 @@ function stagesOf(line: GridLine): StageKey[] | null {
   return getPipelineForContent({ contentType: type, ...flags }).stages as StageKey[];
 }
 
-/** What is missing for a saved row's steps (Content/Design included): owner or deadline. */
-function attentionOf(row: GridRow | null): string[] {
-  if (!row) return [];
-  return row.stages.flatMap((s) => [
-    ...(!row.ownerIds[s] ? [`${STAGE_LABEL[s]} owner`] : []),
-    ...(!row.stepDeadlines[s] ? [`${STAGE_LABEL[s]} deadline`] : []),
-  ]);
+/** The neutral note after an upload or paste: the file's columns that were not used. */
+function unusedNote(cols: string[] | undefined): string {
+  const list = (cols || []).filter(Boolean);
+  return list.length ? ` Columns not used: ${list.join(', ')}.` : '';
 }
 
 /** Text value of a planning cell (draft wins over saved). */
@@ -231,6 +228,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn' | 'error' | 'info'; text: string } | null>(null);
+  // After a save or submit that failed: list every problem (row, column, message) until fixed.
+  const [showProblems, setShowProblems] = useState(false);
   const [savingKeys, setSavingKeys] = useState<Set<string>>(new Set());
   const [showProgress, setShowProgress] = useState(false);
   const [panelKey, setPanelKeyRaw] = useState<string | null>(null);
@@ -331,6 +330,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lines, wc.loaded, loading, identity, data?.permissions.canEdit]);
 
+  // The row number each line shows in the grid (saved lines are keyed by row id): named by the duplicate rule.
+  const gridRowByKey = useMemo(() => new Map(lines.map((l, i) => [l.key, i + 1])), [lines]);
   // Live checks with the shared rules (the same ones the API runs on save).
   const unsavedLines = useMemo(() => lines.filter((l) => !l.saved && !isBlank(l)), [lines]);
   const live = useMemo<Record<string, LiveResult>>(() => {
@@ -343,33 +344,49 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         ruleContext: data.ruleContext,
         month,
         calendar,
+        gridRowOf: (key) => gridRowByKey.get(key),
       });
     } catch {
       return {};
     }
-  }, [unsavedLines, lines, data, people, month, calendar]);
-  const errorsOf = (l: GridLine) => (!l.saved && live[l.key] ? live[l.key].errors : l.errors);
+  }, [unsavedLines, lines, gridRowByKey, data, people, month, calendar]);
+  // The plan's draft and sent-back rows, checked as Submit will check them (recalculated on every
+  // change and when the grid opens).
+  const savedChecks = useMemo<Record<string, Record<string, string[]>>>(() => {
+    if (!data?.ruleContext) return {};
+    try {
+      return checkSavedRows({ rows: lines.filter((l) => l.saved).map((l) => l.saved as GridRow), ruleContext: data.ruleContext, month, calendar, gridRowOf: (id) => gridRowByKey.get(id) });
+    } catch {
+      return {};
+    }
+  }, [lines, gridRowByKey, data, month, calendar]);
+  /**
+   * A row's problems by cell: the one list behind both the red status and the messages under the
+   * cells. Rows not yet in the plan: the live check. Saved rows: the last save's or submit's answer
+   * while it stands, else the live check of drafts and sent-back rows.
+   */
+  const errorsOf = (l: GridLine): Record<string, string[]> => {
+    if (!l.saved) return live[l.key]?.errors || {};
+    if (Object.keys(l.errors).length) return l.errors;
+    return isCheckedSavedRow(l.saved) ? savedChecks[l.saved.rowId] || {} : {};
+  };
+  const hasErrors = (l: GridLine) => Object.values(errorsOf(l)).some((m) => m.length > 0);
   const wcCounts = useMemo(() => {
     let ready = 0;
     let fix = 0;
-    let warn = 0;
     for (const l of unsavedLines) {
       const st = live[l.key]?.status;
       if (st === 'fix') fix += 1;
-      else if (st === 'warning') {
-        warn += 1;
-        ready += 1;
-      } else if (st === 'ready') ready += 1;
+      else if (st === 'ready') ready += 1;
     }
-    return { ready, fix, warn };
+    return { ready, fix };
   }, [unsavedLines, live]);
-  /** Ready / Needs fixes / Warning for a row not yet in the plan. */
+  /** Ready / Needs fixes for a row not yet in the plan. Red only with a message on the row. */
   const wcBadge = (l: GridLine): { label: string; tone: string } => {
     const st = live[l.key]?.status;
-    if (st === 'fix') return { label: 'Needs fixes', tone: 'status-changes' };
-    if (st === 'warning') return { label: 'Warning', tone: 'status-waiting' };
+    if (st === 'fix' && hasErrors(l)) return { label: 'Needs fixes', tone: 'status-changes' };
     if (st === 'ready') return { label: 'Ready', tone: 'status-approved' };
-    return { label: 'Unsaved', tone: 'status-changes' };
+    return { label: 'Unsaved', tone: 'status-not-started' };
   };
   // ── Quick fixes for past / too-close dates (working copy rows and the plan's draft rows) ──
   const today = data?.ruleContext?.today || todayKey();
@@ -399,18 +416,6 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const applyFix = async (l: GridLine, fix: QuickFix) => {
     if (fix.kind === 'remove') return removeLine(l);
     await commit(l, fix.cells as GridCellInput);
-  };
-  /** Draft plan rows whose dates have passed since they were saved (shown before Submit). */
-  const staleSaved = lines.filter((l) => {
-    const d = l.saved ? datesOf(l) : null;
-    const pr = d ? dateProblemOf(d, today) : null;
-    return pr === 'past' || pr === 'manual-past';
-  });
-  const fixAllStale = async () => {
-    for (const l of staleSaved) {
-      const fix = fixesFor(l).find((f) => f.kind !== 'remove');
-      if (fix) await applyFix(l, fix);
-    }
   };
   const bulkMove = () => {
     setLines((prev) =>
@@ -586,6 +591,22 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     ).data;
 
   const reportError = (err: unknown) => {
+    if (err instanceof ApiError && err.code === 'PLAN_SUBMISSION_BLOCKED' && Array.isArray(err.details?.problems)) {
+      // Each problem goes to its row and cell, and the list below the header shows them all.
+      const byRow = new Map<string, Record<string, string[]>>();
+      for (const pr of err.details.problems as Array<{ rowId: string | null; cell: string; message: string }>) {
+        if (!pr.rowId) continue;
+        const errs = byRow.get(pr.rowId) || {};
+        const list = (errs[pr.cell || 'row'] ||= []);
+        if (!list.includes(pr.message)) list.push(pr.message);
+        byRow.set(pr.rowId, errs);
+      }
+      setLines((prev) => prev.map((l) => (l.saved && byRow.has(l.saved.rowId) ? { ...l, errors: byRow.get(l.saved.rowId)! } : l)));
+      setShowProblems(true);
+      const n = (err.details.problems as unknown[]).length;
+      setNotice({ tone: 'error', text: `Not sent: ${n} ${n === 1 ? 'problem needs' : 'problems need'} fixing. Each is listed below; select one to go to its cell.` });
+      return;
+    }
     if (err instanceof ApiError && err.code === 'PLAN_SELECTION_REQUIRED') {
       setNotice({ tone: 'error', text: 'This month has more than one plan. Choose one above before editing.' });
     } else {
@@ -640,6 +661,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       afterSave(res);
       const ok = res.results[0]?.status === 'saved';
       if (ok) setNotice(null);
+      else setShowProblems(true);
       return ok;
     } catch (err) {
       reportError(err);
@@ -659,7 +681,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     setPreview({ source: 'paste', response, rows });
   };
   const checkPastedText = async (text: string) => {
-    const { cells } = pastedRowsToCells(parseClipboardTsv(text), 'postingDate');
+    const { cells, unknownHeaders } = pastedRowsToCells(parseClipboardTsv(text), 'postingDate');
     if (!cells.length) {
       setNotice({ tone: 'error', text: 'Nothing to paste: no rows were found.' });
       return;
@@ -669,7 +691,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     setLines((prev) => withTrailingBlank([...prev.filter((l) => !isBlank(l)), ...added]));
     setPasteOpen(false);
     setWcFilter('all');
-    setNotice({ tone: 'ok', text: `${added.length} ${added.length === 1 ? 'row' : 'rows'} added to your working copy. Fix the marked cells, then save the ready rows to the plan.` });
+    setNotice({ tone: 'info', text: `${added.length} ${added.length === 1 ? 'row' : 'rows'} added to your working copy.${unusedNote(unknownHeaders)}` });
   };
   const onPaste = async (e: React.ClipboardEvent<HTMLTableElement>) => {
     if (!canEdit) return;
@@ -746,7 +768,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     try {
       const res = await wc.upload(file);
       setWcFilter('all');
-      setNotice({ tone: 'ok', text: `${res.added} ${res.added === 1 ? 'row' : 'rows'} from ${file.name} added to your working copy. Fix the marked cells, then save the ready rows to the plan.` });
+      setNotice({ tone: 'info', text: `${res.added} ${res.added === 1 ? 'row' : 'rows'} from ${file.name} added to your working copy.${unusedNote(res.upload?.unusedColumns)}` });
     } catch (err) {
       reportError(err);
     } finally {
@@ -808,6 +830,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         tone: kept.length ? 'warn' : 'ok',
         text: `${saved} ${saved === 1 ? 'row' : 'rows'} saved to the plan as drafts.${kept.length ? ` ${kept.length} stayed in your working copy; the marked cells show why.` : ''}`,
       });
+      if (kept.length) setShowProblems(true);
       const byKey = new Map(kept.map((r) => [r.clientKey, r.cellErrors]));
       const remaining = (res.workingCopy?.rows || []).map((r): GridLine => ({ key: r.key, rowId: null, saved: null, draft: r.cells, errors: byKey.get(r.key) || {}, warnings: [], origin: r.origin }));
       await load(remaining);
@@ -830,13 +853,11 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const focusNextError = () => {
     const active = document.activeElement as HTMLElement | null;
     const from = Number(active?.closest?.('[data-line]')?.getAttribute('data-line') ?? -1);
-    const order = lines.map((l, i) => ({ l, i })).filter(({ l }) => Object.keys(errorsOf(l)).length > 0);
+    const order = lines.map((l, i) => ({ l, i })).filter(({ l }) => hasErrors(l));
     const next = order.find(({ i }) => i > from) || order[0];
     if (!next) return;
     if (wcFilter === 'ready') setWcFilter('all');
-    const field = Object.keys(errorsOf(next.l))[0] || 'postingDate';
-    const col = PLANNING_COLUMNS.find((c) => c.key === field || c.key === field.replace(/Id$/, '') || (c.kind === 'deadline' && field === `deadline.${c.stage}`));
-    setTimeout(() => focusCell(next.i, col?.key || 'postingDate'), 0);
+    goToProblem(next.i, Object.keys(errorsOf(next.l))[0] || 'postingDate');
   };
 
   // ── Submit, review & delete ──────────────────────────────────────────────
@@ -853,6 +874,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     setSubmitting(true);
     try {
       await apiFetch(`/api/calendar-plans/${plan._id}/submit`, { method: 'POST' });
+      setShowProblems(false);
       setNotice({ tone: 'ok', text: 'Sent to the Creative Manager for review.' });
       await load(keepUnsaved());
       onChanged?.();
@@ -1119,6 +1141,48 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   const focusCell = (lineIdx: number, colKey: string) => {
     tableRef.current?.querySelector<HTMLElement>(`[data-line="${lineIdx}"][data-col="${colKey}"]`)?.focus();
   };
+  /** The column that shows a problem's message in this view (null: shown with the row status). */
+  const cellOfField = (field: string): string | null => {
+    const f = field.replace(/Id$/, '');
+    if (f === 'postingDate' || f === 'topic' || f === 'type') return f;
+    if (f === 'workflow' || f === 'sourceVideoLink') return 'workflow';
+    const dl = /^deadline\.([A-Za-z]+)$/.exec(f);
+    const ownerStage = (Object.entries(OWNER_FIELD_BY_STAGE) as [string, string][]).find(([, v]) => v === f)?.[0];
+    const stage = dl?.[1] || ownerStage;
+    if (!stage) return null;
+    if (view === 'simple') return 'team';
+    return PLANNING_COLUMNS.find((c) => c.kind === (dl ? 'deadline' : 'owner') && (c.stage === stage || c.altStage === stage))?.key || null;
+  };
+  /** A problem's column, in words: "Edit deadline", "Posting owner", "Topic". */
+  const columnWords = (field: string): string => {
+    const f = field.replace(/Id$/, '');
+    const dl = /^deadline\.([A-Za-z]+)$/.exec(f);
+    if (dl) return `${STAGE_LABEL[dl[1] as StageKey] || dl[1]} deadline`;
+    const ownerStage = (Object.entries(OWNER_FIELD_BY_STAGE) as [string, string][]).find(([, v]) => v === f)?.[0];
+    if (ownerStage) return `${STAGE_LABEL[ownerStage as StageKey] || ownerStage} owner`;
+    if (f === 'sourceVideoLink') return 'Source video link';
+    return PLANNING_COLUMNS.find((c) => c.key === f)?.header || 'Row';
+  };
+  /** Go to the cell that shows a problem (the row panel on a phone, or when no cell shows it). */
+  const goToProblem = (lineIdx: number, field: string) => {
+    const line = lines[lineIdx];
+    if (!line) return;
+    if (wcFilter !== 'all') setWcFilter('all');
+    const col = cellOfField(field);
+    if (isPhone || !col) return setPanelKey(line.key);
+    setTimeout(() => {
+      const el = tableRef.current?.querySelector<HTMLElement>(`[data-line="${lineIdx}"][data-col="${col}"]`);
+      if (el) {
+        el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+        el.focus();
+      } else setPanelKey(line.key);
+    }, 0);
+  };
+  /** Messages no column shows in this view: they go with the row's status. */
+  const unplacedOf = (l: GridLine): string[] =>
+    Object.entries(errorsOf(l))
+      .filter(([f, m]) => m.length && !cellOfField(f))
+      .flatMap(([, m]) => m);
   const moveSideways = (from: HTMLElement, dir: 1 | -1) => {
     const all = Array.from(tableRef.current?.querySelectorAll<HTMLElement>('[data-cell]') || []);
     all[all.indexOf(from) + dir]?.focus();
@@ -1260,9 +1324,12 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         const due = pv?.deadlines[stage];
         if (!due) {
           return (
-            <span className="block px-2 text-sm text-ui-muted" title="Worked out from the posting date">
-              Auto
-            </span>
+            <>
+              <span className="block px-2 text-sm text-ui-muted" title="Worked out from the posting date">
+                Auto
+              </span>
+              {errNode}
+            </>
           );
         }
         const handSet = pv?.deadlineSource[stage] === 'manual';
@@ -1383,7 +1450,6 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       // Script / Content column sets the Content owner on design rows), so look under both.
       const liveHints = !line.saved ? live[line.key]?.hints || {} : {};
       const hints = [...(liveHints[field] || []), ...(String(col.key) !== field ? liveHints[String(col.key)] || [] : [])].filter((p, i, all) => all.findIndex((x) => x._id === p._id) === i);
-      const overLimit = line.saved?.ownerSources[stage]?.warning || '';
       // Same rule as the Add Row form: owners hold the step in their work preferences.
       const options = people.filter((p) => p.workPreferences.includes(stage) || p._id === value);
       const typedName = line.draft[field] !== undefined ? String(line.draft[field]) : '';
@@ -1408,13 +1474,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
               </span>
             </div>
             {value && source === 'suggested' && draftId === undefined && (
-              <span className="status-chip status-not-started text-[11px] shrink-0" title={`Suggested by autofill${why ? `: ${why}` : ''}. Pick a person to fix it.`} data-testid="auto-chip">
+              <span className="status-chip status-not-started text-[11px] shrink-0" title={`Suggested by autofill${why ? `: ${why}` : ''}.`} data-testid="auto-chip">
                 Auto
-              </span>
-            )}
-            {value && source === 'suggested' && draftId === undefined && overLimit && (
-              <span className="band-chip band-overloaded text-[11px] font-semibold px-1.5 py-0.5 shrink-0" title={overLimit} data-testid="over-limit-chip">
-                Over limit
               </span>
             )}
           </div>
@@ -1458,14 +1519,39 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   };
 
   /**
-   * Simple view: one line per row. Overlapping initials for the step owners, the span of step
-   * deadlines, and a "N missing" badge when a step has no owner or deadline. The full list is in the
+   * Simple view: one line per row. Overlapping initials for the step owners and the span of step
+   * deadlines; the owner and deadline problems of the row show under it. The full list is in the
    * accessible name and tooltip; the cell opens the row panel to change it.
    */
   const renderTeam = (line: GridLine, idx: number) => {
     const row = line.saved;
+    const teamErrs = Object.entries(errorsOf(line))
+      .filter(([f, m]) => m.length && cellOfField(f) === 'team')
+      .flatMap(([, m]) => m);
+    const teamErrId = `cell-${line.key}-team-err`;
+    const teamErrNode = teamErrs.length ? (
+      <span id={teamErrId} className="block mt-0.5 px-1 text-[11px] leading-snug text-ui-ink whitespace-normal">
+        <span aria-hidden="true">⚠ </span>
+        {teamErrs.join(' ')}
+      </span>
+    ) : null;
     if (!row) {
-      return <span className="block px-2 text-[13px] text-ui-muted">Set automatically when saved</span>;
+      return (
+        <>
+          <button
+            type="button"
+            data-cell
+            data-line={idx}
+            data-col="team"
+            onClick={() => setPanelKey(line.key)}
+            aria-describedby={teamErrs.length ? teamErrId : undefined}
+            className={`block w-full rounded-ui-control px-2 py-2 text-left text-[13px] text-ui-muted hover:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ui-ink${teamErrs.length ? ' ring-2 ring-inset ring-ui-coral' : ''}`}
+          >
+            Set automatically when saved
+          </button>
+          {teamErrNode}
+        </>
+      );
     }
     const shortDate = (iso: string) =>
       new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -1476,7 +1562,6 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
     });
     const dues = steps.map((t) => t.due).filter(Boolean).sort();
     const range = dues.length ? (dues[0] === dues[dues.length - 1] ? shortDate(dues[0]) : `${shortDate(dues[0])} – ${shortDate(dues[dues.length - 1])}`) : 'No deadlines';
-    const missing = steps.filter((t) => !t.name || !t.due).length;
     const summary = steps.map((t) => `${STAGE_LABEL[t.s]}: ${t.name || 'no owner'}${t.due ? `, due ${formatGridDate(t.due)}` : ', no deadline'}`).join('; ');
     const initials = (n: string) =>
       n
@@ -1486,22 +1571,24 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         .map((w) => w[0]!.toUpperCase())
         .join('');
     return (
+      <>
       <button
         type="button"
         data-cell
         data-line={idx}
         data-col="team"
         onClick={() => setPanelKey(line.key)}
+        aria-describedby={teamErrs.length ? teamErrId : undefined}
         title={summary.split('; ').join('\n')}
         aria-label={`Team and deadlines, row ${idx + 1}, ${row.topic}: ${summary}. ${canEditLine(line) ? 'Edit' : 'View'} in row details.`}
-        className="flex h-[38px] w-full items-center gap-2.5 rounded-[10px] border border-transparent px-2 text-left transition-colors hover:border-ui-line hover:bg-white focus:outline-none focus-visible:border-ui-ink focus-visible:bg-white"
+        className={`flex h-[38px] w-full items-center gap-2.5 rounded-[10px] border border-transparent px-2 text-left transition-colors hover:border-ui-line hover:bg-white focus:outline-none focus-visible:border-ui-ink focus-visible:bg-white${teamErrs.length ? ' ring-2 ring-inset ring-ui-coral' : ''}`}
       >
         <span className="flex shrink-0 -space-x-1.5" aria-hidden="true">
           {steps.map(({ s, name }) => (
             <span
               key={s}
               className={`flex h-6 w-6 items-center justify-center rounded-full text-[9px] font-bold ring-2 ring-white ${
-                name ? 'bg-ui-ink text-white' : 'border border-dashed border-ui-coral bg-white text-ui-coral'
+                name ? 'bg-ui-ink text-white' : 'border border-dashed border-ui-line bg-white text-ui-muted'
               }`}
             >
               {name ? initials(name) : '?'}
@@ -1509,12 +1596,9 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
           ))}
         </span>
         <span className="min-w-0 flex-1 truncate text-[13px] text-ui-text tabular-nums" aria-hidden="true">{range}</span>
-        {missing > 0 && (
-          <span className="status-chip status-changes shrink-0 px-2 py-0.5 text-[11px] font-semibold" aria-hidden="true">
-            {missing} missing
-          </span>
-        )}
       </button>
+      {teamErrNode}
+      </>
     );
   };
 
@@ -1554,7 +1638,12 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   };
   const isFrozen = (col: PlanCol) => layout.left[col.key] !== undefined;
 
-  const errorLines = lines.map((l, i) => ({ l, i })).filter(({ l }) => Object.keys(errorsOf(l)).length > 0 && (l.saved || !live[l.key]));
+  // Every problem, row by row: shown after a save or submit that failed, and always for the plan's
+  // own rows (the working copy has its own count and "Next error").
+  const problemList = lines
+    .map((l, i) => ({ l, i }))
+    .filter(({ l }) => !isBlank(l) && (showProblems || l.saved))
+    .flatMap(({ l, i }) => Object.entries(errorsOf(l)).flatMap(([field, msgs]) => msgs.map((message) => ({ l, i, field, message }))));
   const selectedPlan = data?.plans.find((p) => p._id === planId) || null;
   const calendarName = CALENDAR_LIST.find((c) => c.id === calendar)?.name || calendar;
 
@@ -1811,7 +1900,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             <p className="text-sm text-ui-ink">
               <span className="font-semibold">Working copy{wc.fileName ? ` · ${wc.fileName}` : ''}:</span>{' '}
               <span data-testid="wc-summary">
-                {wcCounts.ready} ready · {wcCounts.fix} need{wcCounts.fix === 1 ? 's' : ''} fixes · {wcCounts.warn} warning{wcCounts.warn === 1 ? '' : 's'}
+                {wcCounts.ready} ready · {wcCounts.fix} need{wcCounts.fix === 1 ? 's' : ''} fixes
               </span>
               <span className="block text-[11px] text-ui-muted">Not in the plan yet; not sent with Submit.</span>
             </p>
@@ -1859,19 +1948,6 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             )}
           </div>
         )}
-        {canEdit && staleSaved.length > 0 && (
-          <div className="status-tint status-waiting rounded-ui-control px-3 py-2 text-sm flex flex-wrap items-center gap-2" role="status" data-testid="stale-dates">
-            <span>
-              <span className="font-semibold">
-                {staleSaved.length} {staleSaved.length === 1 ? 'row now has' : 'rows now have'} dates in the past.
-              </span>{' '}
-              Fix {staleSaved.length === 1 ? 'it' : 'them'} before submitting; each row shows its fixes.
-            </span>
-            <button type="button" className="ui-btn ui-btn-secondary h-9 min-h-0 px-3" onClick={() => void fixAllStale()}>
-              Fix all: move to the earliest valid dates
-            </button>
-          </div>
-        )}
         {wc.state === 'offline' && unsavedLines.length > 0 && (
           <p role="status" className="status-tint status-waiting rounded-ui-control px-3 py-2 text-sm">
             You are offline or the server cannot be reached. Your working copy is kept on this device and will be saved when the connection returns.
@@ -1882,25 +1958,20 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
             {notice.text}
           </p>
         )}
-        {errorLines.length > 0 && (
-          <div className="status-tint status-changes rounded-ui-control px-3 py-2 text-sm">
+        {problemList.length > 0 && (
+          <div className="status-tint status-changes rounded-ui-control px-3 py-2 text-sm" role="region" aria-label="Problems to fix" data-testid="problem-list">
             <p className="font-semibold">
-              {errorLines.length} {errorLines.length === 1 ? 'row needs' : 'rows need'} fixing:
+              {problemList.length} {problemList.length === 1 ? 'problem needs' : 'problems need'} fixing:
             </p>
             <ul className="mt-1 flex flex-wrap gap-2">
-              {errorLines.map(({ l, i }) => {
-                const firstField = Object.keys(l.errors)[0];
-                const col = PLANNING_COLUMNS.find(
-                  (c) => c.key === firstField || c.key === firstField.replace(/Id$/, '') || (c.kind === 'deadline' && firstField === `deadline.${c.stage}`)
-                );
-                return (
-                  <li key={l.key}>
-                    <button type="button" className="ui-btn ui-btn-secondary h-11" onClick={() => (col && !isPhone ? focusCell(i, col.key) : setPanelKey(l.key))}>
-                      Row {i + 1}: {l.errors[firstField][0]}
-                    </button>
-                  </li>
-                );
-              })}
+              {problemList.slice(0, 60).map((pr) => (
+                <li key={`${pr.l.key}|${pr.field}|${pr.message}`}>
+                  <button type="button" className="ui-btn ui-btn-secondary h-11 text-left" onClick={() => goToProblem(pr.i, pr.field)}>
+                    Row {pr.i + 1} · {columnWords(pr.field)}: {pr.message}
+                  </button>
+                </li>
+              ))}
+              {problemList.length > 60 && <li className="self-center text-ui-muted">and {problemList.length - 60} more</li>}
             </ul>
           </div>
         )}
@@ -1937,7 +2008,6 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                 })
               : [];
             const errs = Object.entries(errorsOf(line));
-            const attention = attentionOf(row);
             const verb = canReview && row?.rowStatus === 'submitted' && !row?.ownRow ? 'Review row' : canReview && row?.pendingEdit?.status === 'pending' ? 'Review edit' : canEditLine(line) ? 'Edit row' : 'View row';
             return (
               <li key={line.key} className="glass-card rounded-ui-card p-4 space-y-2">
@@ -1950,7 +2020,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                     <h3 className="text-sm font-semibold text-ui-ink break-words">{row?.topic || String(line.draft.topic || 'Untitled')}</h3>
                   </div>
                   {status ? (
-                    <span className={`status-chip ${status.tone} text-[11px] shrink-0`}>{status.label}</span>
+                    <span className={`status-chip ${status.tone} text-[11px] shrink-0`}>{status.label}{hasErrors(line) ? ' · needs fixes' : ''}</span>
                   ) : (
                     <span className={`status-chip ${wcBadge(line).tone} text-[11px] shrink-0`}>{wcBadge(line).label}</span>
                   )}
@@ -1964,12 +2034,11 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                     ))}
                   </ul>
                 )}
-                {attention.length > 0 && <p className="text-xs text-ui-ink status-tint status-changes rounded-ui-control px-2 py-1">Needs attention: {attention.join(', ')}</p>}
                 {errs.length > 0 && (
                   <ul className="status-tint status-changes rounded-ui-control px-2 py-1 text-xs" aria-label={`Problems in row ${idx + 1}`}>
                     {errs.map(([f, m]) => (
                       <li key={f}>
-                        <span className="font-semibold">{PLANNING_COLUMNS.find((c) => c.key === f.replace(/Id$/, ''))?.header || f}:</span> {m.join(' ')}
+                        <span className="font-semibold">{columnWords(f)}:</span> {m.join(' ')}
                       </li>
                     ))}
                   </ul>
@@ -2081,7 +2150,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                   if (!line.saved && blank && !canEdit) return null;
                   if (!blank && hiddenByFilter(line)) return null;
                   if (showOnlyWaiting && !waitsForReview(line.saved)) return null;
-                  const attention = attentionOf(line.saved);
+                  const unplaced = blank ? [] : unplacedOf(line);
+                  const savedNeedsFix = Boolean(line.saved) && hasErrors(line);
                   return (
                     <tr key={line.key} className={saving ? 'opacity-70' : undefined}>
                       <th scope="row" className="sticky left-0 z-10 bg-ui-card border-b border-r border-ui-line px-2 text-left font-normal" style={cellStyle(null)}>
@@ -2112,7 +2182,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                               {status ? `, ${status.label}` : !blank ? `, ${wcBadge(line).label}` : ''}
                               {pendingEditBadge(line.saved) ? `, ${pendingEditBadge(line.saved)!.label}` : ''}
                               {line.saved?.planKind === 'individual' ? ', Individual work' : ''}
-                              {attention.length > 0 ? `, Needs attention: ${attention.join(', ')}` : ''}
+                              {savedNeedsFix ? ', Needs fixes' : ''}
                             </span>
                           </div>
                         ) : (
@@ -2149,10 +2219,10 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                               )}
                             </span>
                           )}
-                          {attention.length > 0 && (
-                            <span className="status-chip status-changes text-[11px]" title={`Needs attention: ${attention.join(', ')}`}>
-                              <span aria-hidden="true">⚠</span>
-                              <span className="sr-only">{`Needs attention: ${attention.join(', ')}`}</span>
+                          {savedNeedsFix && (
+                            <span className="status-chip status-changes text-[11px]" title="Needs fixes: the marked cells show why">
+                              {isCompact ? <span aria-hidden="true">!</span> : 'Needs fixes'}
+                              {isCompact && <span className="sr-only">Needs fixes</span>}
                             </span>
                           )}
                           {canReview && line.saved?.rowStatus === 'submitted' && line.saved.ownRow && (
@@ -2207,6 +2277,12 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                           )}
                         </div>
                         )}
+                        {view !== 'simple' && unplaced.length > 0 && (
+                          <span className="block px-1 pb-1 text-[11px] leading-snug text-ui-ink whitespace-normal" data-testid="row-messages">
+                            <span aria-hidden="true">⚠ </span>
+                            {unplaced.join(' ')}
+                          </span>
+                        )}
                       </th>
                       {columns.map((c) => (
                         <td key={c.key} className={`border-b border-r border-ui-line px-1 py-0.5 align-middle ${isFrozen(c) ? 'sticky z-10 bg-ui-card' : 'bg-white/40'}`} style={cellStyle(c)}>
@@ -2236,9 +2312,16 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
                                   Yours
                                 </span>
                               )}
+                              {savedNeedsFix && <span className="status-chip status-changes text-[11px]">Needs fixes</span>}
                               </span>
                               <EditedBadge counts={line.saved?.editCounts} topic={line.saved?.topic} onClick={() => setPanelKey(line.key)} />
                             </div>
+                            {unplaced.length > 0 && (
+                              <span className="block mt-0.5 text-[11px] leading-snug text-ui-ink whitespace-normal" data-testid="row-messages">
+                                <span aria-hidden="true">⚠ </span>
+                                {unplaced.join(' ')}
+                              </span>
+                            )}
                           </td>
                           <td className="border-b border-ui-line px-2 align-middle bg-white/40" style={{ minWidth: 96, width: 96 }}>
                             {!blank && (
@@ -2300,7 +2383,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       {panelLine && (
         <PlanGridRowPanel
           key={`${panelLine.key}:${panelVersion}`}
-          line={panelLine}
+          line={{ ...panelLine, errors: errorsOf(panelLine) }}
           planId={plan?._id}
           month={month}
           canEdit={canEditLine(panelLine)}

@@ -110,6 +110,6 @@ describe('Plan upload: unreadable files', () => {
     ws.getCell('A1').note = 'A normal header comment';
     const res = await upload(Buffer.from(await wb.xlsx.writeBuffer()));
     expect(res.status).toBe(200);
-    expect(res.body.data.upload).toEqual({ layout: 'grid', rowCount: 1 });
+    expect(res.body.data.upload).toMatchObject({ layout: 'grid', rowCount: 1 });
   });
 });

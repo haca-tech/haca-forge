@@ -159,9 +159,10 @@ describe('Phase 7 close-out', () => {
       expect(parseGridRowInput({ topic: `P7h import ${salt}`, type: 'Static Post', postingDate: '2031-11-20' }, null, []).draft.priority).toBe('Normal');
     });
 
-    it('the Excel upload rejects Low, Medium and High', async () => {
+    it('the Excel upload reads Low, Medium and High as Normal, with no error (creation rules)', async () => {
       const parsed = parseGridRowInput({ topic: `P7h import2 ${salt}`, type: 'Static Post', postingDate: '2031-11-20', priority: 'High' }, null, []);
-      expect(parsed.errors.priority.join(' ')).toMatch(/Priority must be Normal or Urgent/);
+      expect(parsed.errors.priority).toBeUndefined();
+      expect(parsed.draft.priority).toBe('Normal');
     });
 
     it('an existing Low/Medium/High record is left unchanged and shown as Normal', async () => {

@@ -1,7 +1,7 @@
 /**
- * One-click fixes for posting dates that are past or too close (docs/CALENDAR_PREPARATION.md):
- * move to the earliest valid date (today + one day per production step), use a shorter workflow
- * (offered only when it makes the date fit), or remove the row. The same fixes serve rows in the
+ * One-click fixes for dates in the past (docs/CALENDAR_PREPARATION.md): move the posting date to
+ * the earliest usual date (today + one day per production step), use automatic deadlines in place
+ * of past ones set by hand, or remove the row. A close posting date is allowed: no fix is offered. The same fixes serve rows in the
  * working copy and the plan's draft rows before Submit. Shared rules (@mmp/shared) decide.
  */
 import {
@@ -9,9 +9,6 @@ import {
   shorterWorkflowsFor,
   workflowFlags,
   workflowFromFlags,
-  rowPipeline,
-  minLeadDays,
-  daysBetweenKeys,
   formatDayKey,
   ROW_WORKFLOW_LABELS,
   type RowWorkflow,
@@ -34,8 +31,7 @@ export function dateProblemOf(row: RowDates, today: string): DateProblem {
   if (!row.type || !/^\d{4}-\d{2}-\d{2}$/.test(row.postingDate || '')) return null;
   if (row.postingDate < today) return 'past';
   if (Object.values(row.manualDeadlines || {}).some((d) => d && d < today)) return 'manual-past';
-  const need = minLeadDays(rowPipeline(row.type, row).stages as string[]);
-  return daysBetweenKeys(today, row.postingDate) < need ? 'tight' : null;
+  return null;
 }
 
 export interface QuickFix {

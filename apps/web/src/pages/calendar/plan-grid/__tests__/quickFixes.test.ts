@@ -14,14 +14,11 @@ describe('Quick fixes for dates', () => {
     ]);
   });
 
-  it('a tight schedule offers shorter workflows only when they fit', () => {
+  it('a close posting date is allowed: no problem and no fixes (the tight-schedule rule is gone)', () => {
     const tomorrow = { ...fullReel, postingDate: '2031-11-02' };
-    expect(dateProblemOf(tomorrow, TODAY)).toBe('tight');
-    expect(quickFixesFor(tomorrow, TODAY).map((f) => f.label)).toEqual(['Move to 4 Nov 2031', 'Use Edit only', 'Remove row']);
-    const twoDays = { ...fullReel, postingDate: '2031-11-03' };
-    expect(quickFixesFor(twoDays, TODAY).map((f) => f.label)).toEqual(['Move to 4 Nov 2031', 'Use Shoot + Edit', 'Use Edit only', 'Remove row']);
-    // Every design type offers Design only (d0624ab), Story included: a tight Story can drop Content.
-    expect(quickFixesFor({ type: 'Story', postingDate: '2031-11-02' }, TODAY).map((f) => f.kind)).toEqual(['move', 'workflow', 'remove']);
+    expect(dateProblemOf(tomorrow, TODAY)).toBeNull();
+    expect(quickFixesFor(tomorrow, TODAY)).toEqual([]);
+    expect(quickFixesFor({ type: 'Story', postingDate: '2031-11-02' }, TODAY)).toEqual([]);
   });
 
   it('a hand-set deadline that has passed: use automatic deadlines', () => {

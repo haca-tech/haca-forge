@@ -1,4 +1,5 @@
-// Shared fixture: every rule of docs/CALENDAR_PREPARATION.md's validation reference, with the codes
+// Shared fixture: the nine creation rules (docs/CALENDAR_RULES_AUDIT.md), and the old checks that
+// are now allowed, with the codes
 // the one validator (@mmp/shared validatePlanRows) must give. Run by the API tests and by the web
 // tests, so the browser and the API are checked against the same expectations.
 // Today is fixed at 2026-11-30 (IST); the plan is December 2026.
@@ -87,10 +88,10 @@ export const CASES = [
     warnings: [],
   },
   {
-    name: 'no brief at submit (and no topic to fill it from)',
+    name: 'no topic at submit (a brief is not required)',
     ctx: { isSubmitting: true },
     rows: [staticPost({ topic: '', brief: '' })],
-    errors: [['topic', 'MISSING_REQUIRED_FIELDS'], ['brief', 'MISSING_REQUIRED_FIELDS']],
+    errors: [['topic', 'MISSING_REQUIRED_FIELDS']],
     warnings: [],
   },
   { name: 'unknown type', rows: [staticPost({ type: 'Hologram', stagePlan: [] })], errors: [['type', 'UNKNOWN_TYPE']], warnings: [] },
@@ -98,8 +99,9 @@ export const CASES = [
     name: 'a past posting date is the one date error (its deadlines are not repeated)',
     rows: [staticPost({ postingDate: '2026-11-27', stagePlan: staticPost().stagePlan.map((s) => ({ ...s, dueDate: '2026-11-20' })) })],
     errors: [['postingDate', 'PAST_DATE']],
-    warnings: [['postingDate', 'MONTH_MISMATCH']],
+    warnings: [],
   },
+  { name: 'today is allowed for the posting date and the deadlines', rows: [staticPost({ postingDate: TODAY, stagePlan: staticPost().stagePlan.map((s) => ({ ...s, dueDate: TODAY })) })], errors: [], warnings: [] },
   {
     name: 'a deadline set by hand in the past',
     rows: [staticPost({ stagePlan: [{ ...staticPost().stagePlan[0], dueDate: '2026-11-29', dueDateSource: 'manual' }, ...staticPost().stagePlan.slice(1)] })],
@@ -107,35 +109,58 @@ export const CASES = [
     warnings: [],
   },
   {
-    name: 'a deadline after the posting date',
-    rows: [staticPost({ stagePlan: [staticPost().stagePlan[0], { ...staticPost().stagePlan[1], dueDate: '2026-12-21' }, staticPost().stagePlan[2]] })],
-    errors: [['stages.Design.dueDate', 'DEADLINE_AFTER_POSTING'], ['stages.Post.dueDate', 'OUT_OF_ORDER_DEADLINES']],
-    warnings: [['stages', 'TIGHT_CREATION_BUFFER']],
-  },
-  {
-    name: 'deadlines out of step order (equal is fine)',
-    rows: [
-      staticPost({ stagePlan: [{ ...staticPost().stagePlan[0], dueDate: '2026-12-19' }, { ...staticPost().stagePlan[1], dueDate: '2026-12-16' }, staticPost().stagePlan[2]] }),
-      staticPost({ topic: 'Equal dates', stagePlan: [{ ...staticPost().stagePlan[0], dueDate: '2026-12-18' }, ...staticPost().stagePlan.slice(1)] }),
-    ],
-    errors: [['stages.Design.dueDate', 'OUT_OF_ORDER_DEADLINES']],
+    name: 'a step without a deadline',
+    rows: [staticPost({ stagePlan: [{ ...staticPost().stagePlan[0], dueDate: null }, ...staticPost().stagePlan.slice(1)] })],
+    errors: [['stages.Content.dueDate', 'MISSING_REQUIRED_FIELDS']],
     warnings: [],
   },
-  { name: 'duplicate row', rows: [staticPost(), staticPost()], errors: [['topic', 'DUPLICATE_ROW']], warnings: [] },
-  { name: 'edit-only reel without a source link', rows: [reel({ sourceVideoLink: '' })], errors: [['sourceVideoLink', 'MISSING_SOURCE_VIDEO']], warnings: [] },
+  {
+    name: 'a deadline after the posting date is allowed',
+    rows: [staticPost({ stagePlan: [staticPost().stagePlan[0], { ...staticPost().stagePlan[1], dueDate: '2026-12-21' }, staticPost().stagePlan[2]] })],
+    errors: [],
+    warnings: [],
+  },
+  {
+    name: 'deadlines in any order, and on the same day, are allowed',
+    rows: [
+      staticPost({ stagePlan: [{ ...staticPost().stagePlan[0], dueDate: '2026-12-19' }, { ...staticPost().stagePlan[1], dueDate: '2026-12-16' }, staticPost().stagePlan[2]] }),
+      staticPost({ topic: 'Equal dates', stagePlan: staticPost().stagePlan.map((s) => ({ ...s, dueDate: '2026-12-20' })) }),
+    ],
+    errors: [],
+    warnings: [],
+  },
+  { name: 'duplicate row: the later one is marked on Topic', rows: [staticPost(), staticPost()], errors: [['topic', 'DUPLICATE_ROW']], warnings: [] },
+  { name: 'edit-only reel without a source link is allowed', rows: [reel({ sourceVideoLink: '' })], errors: [], warnings: [] },
   { name: 'edit-only reel with a link that is not https', rows: [reel({ sourceVideoLink: 'http://example.com/x.mp4' })], errors: [['sourceVideoLink', 'MISSING_SOURCE_VIDEO']], warnings: [] },
   { name: 'edit-only reel with a Zoho link', rows: [reel({ sourceVideoLink: 'https://zoho.link/abc' })], errors: [], warnings: [] },
-  { name: 'postable row without a posting owner', rows: [staticPost({ postingOwnerId: null })], errors: [['postingOwnerId', 'MISSING_POSTING_OWNER']], warnings: [] },
   {
-    name: 'a calendar with no poster: the Post step waits (warning)',
+    name: 'a step without an owner',
+    rows: [staticPost({ stagePlan: [staticPost().stagePlan[0], { ...staticPost().stagePlan[1], ownerId: null }, staticPost().stagePlan[2]] })],
+    errors: [['stages.Design.ownerId', 'MISSING_REQUIRED_FIELDS']],
+    warnings: [],
+  },
+  {
+    name: 'postable row without a posting owner',
+    rows: [staticPost({ postingOwnerId: null, stagePlan: staticPost().stagePlan.slice(0, 2).concat([{ stageKey: 'Post', ownerId: null, dueDate: '2026-12-20' }]) })],
+    errors: [['stages.Post.ownerId', 'MISSING_REQUIRED_FIELDS']],
+    warnings: [],
+  },
+  {
+    name: 'a calendar with no poster: the Post step may stay without an owner',
     rows: [staticPost({ calendar: 'other', postingOwnerId: null, stagePlan: staticPost().stagePlan.slice(0, 2).concat([{ stageKey: 'Post', ownerId: null, dueDate: '2026-12-20' }]) })],
     errors: [],
-    warnings: [['postingOwnerId', 'NO_ACTIVE_POSTER']],
+    warnings: [],
   },
   {
     name: 'posting owner who is not a poster on this calendar',
     rows: [staticPost({ postingOwnerId: P.smSales })],
-    errors: [['postingOwnerId', 'INVALID_STAGE_OWNER']],
+    errors: [['stages.Post.ownerId', 'INVALID_STAGE_OWNER']],
+    warnings: [],
+  },
+  {
+    name: 'an owner who is nobody on the list',
+    rows: [staticPost({ stagePlan: [{ ...staticPost().stagePlan[0], ownerId: '64b0000000000000000000ff' }, ...staticPost().stagePlan.slice(1)] })],
+    errors: [['stages.Content.ownerId', 'INVALID_STAGE_OWNER']],
     warnings: [],
   },
   {
@@ -148,27 +173,25 @@ export const CASES = [
     errors: [['stages.Content.ownerId', 'INVALID_STAGE_OWNER'], ['stages.Content.ownerId', 'INVALID_STAGE_OWNER'], ['stages.Edit.ownerId', 'INVALID_STAGE_OWNER']],
     warnings: [],
   },
-  { name: 'posting date outside the plan month', rows: [staticPost({ postingDate: '2027-01-02', stagePlan: [] })], errors: [], warnings: [['postingDate', 'MONTH_MISMATCH']] },
+  { name: 'posting date outside the plan month is allowed', rows: [staticPost({ postingDate: '2027-01-02' })], errors: [], warnings: [] },
   {
-    name: 'tight schedule: sooner than one day per production step',
+    name: 'a close posting date is allowed (no tight-schedule check)',
     rows: [staticPost({ postingDate: '2026-12-01', stagePlan: staticPost().stagePlan.map((s) => ({ ...s, dueDate: s.stageKey === 'Post' ? '2026-12-01' : '2026-11-30' })) })],
     errors: [],
-    warnings: [['postingDate', 'TIGHT_SCHEDULE']],
+    warnings: [],
   },
   {
-    name: 'tight creation buffer: the last production step on the posting day',
+    name: 'the last production step on the posting day is allowed',
     rows: [staticPost({ stagePlan: [staticPost().stagePlan[0], { ...staticPost().stagePlan[1], dueDate: '2026-12-20' }, staticPost().stagePlan[2]] })],
     errors: [],
-    warnings: [['stages', 'TIGHT_CREATION_BUFFER']],
+    warnings: [],
   },
   {
-    name: 'over the active step limit, in an upload',
+    name: 'an owner over the active step limit is allowed, in an upload too',
     ctx: { batch: true },
-    // The editor already has a step due 18 Dec and a limit of 1: an Edit due 20 Dec is over it.
     rows: [reel({ postingDate: '2026-12-22', stagePlan: [{ ...reel().stagePlan[0], dueDate: '2026-12-20' }, { ...reel().stagePlan[1], dueDate: '2026-12-22' }] })],
     errors: [],
-    warnings: [['stagePlan.ownerId', 'WORKLOAD_SATURATION']],
-    messageIncludes: 'including rows in this upload',
+    warnings: [],
   },
   {
     name: 'individual work has exactly one row; a submit needs rows',

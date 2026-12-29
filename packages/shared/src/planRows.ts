@@ -13,15 +13,12 @@ import {
   CALENDARS,
   DELIVERABLE_TYPE_KEYS,
   PLAN_GRID_COLUMNS,
-  ROW_WORKFLOW_LABELS,
   STAGE_DUE_OFFSETS,
   VALIDATION_ERROR_CODES,
-  VALIDATION_WARNING_CODES,
   defaultWorkflowFor,
   getPipelineForContent,
   istDateKey,
   isMonthKey,
-  isPostableWorkType,
   matchGridOwner,
   normalizeWorkType,
   parseGridDate,
@@ -29,7 +26,8 @@ import {
   parsePriorityInput,
   parseWorkflow,
   pickOwner,
-  sourceVideoLinkError,
+  isAllowedOutputUrl,
+  OUTPUT_URL_ERROR,
   withPlannedStep,
   workflowFlags,
   workflowFromFlags,
@@ -424,6 +422,55 @@ export function closeOwnerNames(raw: unknown, people: GridPerson[], limit = 3): 
 const str = (v: unknown) => (v === undefined || v === null ? "" : String(v).trim());
 const has = (obj: object, k: string) => Object.prototype.hasOwnProperty.call(obj, k);
 
+/**
+ * The only messages that can mark a plan row red or block its save, submit or resubmit while a
+ * calendar is created (docs/CALENDAR_RULES_AUDIT.md, "Creation rules"). Same words in the browser and
+ * the API. Two system checks stay outside this list: an unsafe source-video link, and the owner rule
+ * (a step's owner must be allowed to own it: a poster for Post, the job role for other steps), which
+ * step creation needs.
+ */
+/** A step as messages name it: the grid's column words (the Post step is "Posting"). */
+const stepWord = (step: string) => (step === "Post" ? "Posting" : step);
+
+export const PLAN_ROW_MESSAGES = {
+  postingDate: "Select a valid posting date.",
+  postingPast: "The posting date is in the past.",
+  topic: "Enter a topic.",
+  type: "Select a type.",
+  steps: "Select at least one step.",
+  workflow: "Select a workflow for this type.",
+  ownerFromList: "Select the owner from the list.",
+  owner: (step: string) => `Select an owner for ${stepWord(step)}.`,
+  inactive: (name: string) => `${name} is not an active worker. Select someone else.`,
+  deadline: (step: string) => `Select a valid deadline for ${stepWord(step)}.`,
+  deadlinePast: (step: string) => `The ${stepWord(step)} deadline is in the past.`,
+  duplicate: (row: number | string) => `This is a duplicate of row ${row}.`,
+} as const;
+
+/** Publish time 'HH:mm' (24-hour); empty or not a time becomes 18:00. "9:30" and "18:00:00" are read too. */
+export function normalizePublishTime(value: unknown): string {
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(str(value));
+  if (!m) return "18:00";
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return "18:00";
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
+
+/** Step dates a file may carry (template "Done Date" columns, or "Deadline" headers): the step each one plans. */
+const FILE_STEP_DATE_CELLS: Array<[string, string]> = [
+  ["scriptDoneDate", "Script"],
+  ["shootDoneDate", "Shoot"],
+  ["editDoneDate", "Edit"],
+];
+
+/** The row's own step for a step date: Script and Edit dates go to Content and Design on design rows. */
+function stepForDate(stageKey: string, stages: readonly string[]): string | null {
+  if (stages.includes(stageKey)) return stageKey;
+  const alt: Record<string, string> = { Script: "Content", Edit: "Design", Content: "Script", Design: "Edit" };
+  return alt[stageKey] && stages.includes(alt[stageKey]) ? alt[stageKey] : null;
+}
+
 function parseBool(v: unknown): boolean | null {
   if (typeof v === "boolean") return v;
   const s = str(v).toLowerCase();
@@ -492,7 +539,9 @@ export function parseGridRow(cells: Record<string, any>, existing: ExistingGridR
   const addError = (field: string, msg: string) => {
     (errors[field] ||= []).push(msg);
   };
-  const readOnly = PLAN_GRID_COLUMNS.filter((c) => !c.editable).map((c) => c.key as string);
+  // Read-only template columns are not plan fields; their step dates are (read below as deadlines).
+  const stepDateCells = new Set(FILE_STEP_DATE_CELLS.map(([k]) => k));
+  const readOnly = PLAN_GRID_COLUMNS.filter((c) => !c.editable && !stepDateCells.has(c.key as string)).map((c) => c.key as string);
   const ignoredCells = readOnly.filter((k) => has(cells, k) && str(cells[k]) !== "");
   const resolved: ParsedGridRow["resolved"] = {};
   const pick = (k: string, fallback: unknown) => (has(cells, k) ? cells[k] : fallback);
@@ -505,11 +554,11 @@ export function parseGridRow(cells: Record<string, any>, existing: ExistingGridR
       resolved.postingDate = { input: str(cells.postingDate), value: r.value, byMonth: Boolean(r.resolvedByMonth) };
     } else {
       postingDate = "";
-      addError("postingDate", r.error);
+      addError("postingDate", PLAN_ROW_MESSAGES.postingDate);
     }
   }
   const topic = str(pick("topic", existing?.topic));
-  if (topic.length < 2) addError("topic", "Topic is required.");
+  if (!topic) addError("topic", PLAN_ROW_MESSAGES.topic);
   let type = existing?.contentType || "";
   if (has(cells, "type") || !existing) {
     // typeExact: picked from the type list, so "Print Poster" and the other exact names stay as picked.
@@ -518,7 +567,7 @@ export function parseGridRow(cells: Record<string, any>, existing: ExistingGridR
     if (r.ok) type = r.value;
     else {
       type = "";
-      addError("type", r.error);
+      addError("type", PLAN_ROW_MESSAGES.type);
     }
   }
   // Workflow, stored as flags. New rows and blank cells get the type's default; a changed type
@@ -531,23 +580,24 @@ export function parseGridRow(cells: Record<string, any>, existing: ExistingGridR
   let needsContent = existing && !typeChanged ? existing.needsContent !== false : true;
   if (has(cells, "workflow")) {
     const r = parseWorkflow(type, cells.workflow);
-    if (!r.ok) addError("workflow", r.error);
-    else if (type) {
+    // A workflow the type does not have; a type without workflow choices ignores the cell.
+    if (!r.ok) {
+      if (type && workflowOptionsFor(type).length) addError("workflow", PLAN_ROW_MESSAGES.workflow);
+    } else if (type) {
       const f = workflowFlags(r.value || defaultWorkflowFor(type) || "with_content");
       needsScript = f.needsScript;
       needsShoot = f.needsShoot;
       needsContent = f.needsContent;
     }
   } else {
+    // Older files: Needs Script / Needs Shoot. A value that is not yes or no keeps the default.
     if (has(cells, "needsScript")) {
       const b = parseBool(cells.needsScript);
-      if (b === null) addError("needsScript", "Use Yes or No.");
-      else needsScript = b;
+      if (b !== null) needsScript = b;
     }
     if (has(cells, "needsShoot")) {
       const b = parseBool(cells.needsShoot);
-      if (b === null) addError("needsShoot", "Use Yes or No.");
-      else needsShoot = b;
+      if (b !== null) needsShoot = b;
     }
   }
   if (!isReel) {
@@ -563,12 +613,12 @@ export function parseGridRow(cells: Record<string, any>, existing: ExistingGridR
   if (type === "Other" && has(cells, "customStages")) {
     const raw = Array.isArray(cells.customStages) ? cells.customStages : [];
     const cleaned = VALID_CUSTOM_STAGES.filter((s) => raw.includes(s));
-    if (!cleaned.length) addError("customStages", "Select at least one workflow step.");
+    // The steps of an "Other" row are picked in its Workflow cell: the message shows there.
+    if (!cleaned.length) addError("workflow", PLAN_ROW_MESSAGES.steps);
     else customStages = cleaned;
   }
   const pipelineInfo = type ? rowPipeline(type, { needsScript, needsShoot, needsContent, customStages }) : null;
   const stages = (pipelineInfo?.stages || []) as string[];
-  const workflowLabelText = (ROW_WORKFLOW_LABELS as Record<string, string>)[workflowFromFlags(type, { needsScript, needsShoot, needsContent }) || ""] || "";
 
   // Owners (exact name, or the id picked from the list). Blank = suggested later. A name on a
   // step this row does not have is an error, not dropped.
@@ -583,54 +633,64 @@ export function parseGridRow(cells: Record<string, any>, existing: ExistingGridR
       if (has(cells, "contentOwner") || has(cells, "contentOwnerId")) continue;
       stageKey = "Content";
     }
+    // An owner for a step this row does not have is ignored (never saved).
+    if (pipelineInfo && !stages.includes(stageKey)) continue;
     let r: { ok: boolean; empty?: boolean; id?: string; name?: string; error?: string; ambiguous?: boolean };
     if (has(cells, idKey) && str(cells[idKey]) !== "") {
+      // Picked from the list: kept as picked; the validator says if that person is not active.
       const p = people.find((x) => String(x._id) === str(cells[idKey]));
-      r = p ? { ok: true, id: String(p._id), name: p.name } : { ok: false, error: "That person is not an active team member." };
+      r = { ok: true, id: str(cells[idKey]), name: p?.name || "" };
     } else {
       r = matchGridOwner(has(cells, field) ? cells[field] : "", people) as typeof r;
     }
     if (!r.ok) {
+      // A name that matches nobody, or more than one person: pick from the list (close names are offered).
       const close = r.ambiguous ? [] : closeOwnerNames(cells[field], people);
       if (close.length) hints[field] = close;
-      addError(field, close.length ? `${r.error} Did you mean ${close.map((p) => p.name).join(", ")}?` : (r.error as string));
+      addError(field, PLAN_ROW_MESSAGES.ownerFromList);
       continue;
     }
     if (r.empty) {
       owners[stageKey] = { clear: true };
       continue;
     }
-    if (pipelineInfo && !stages.includes(stageKey)) {
-      addError(field, workflowLabelText ? `${type} · ${workflowLabelText} has no ${stageKey} step. Change Workflow, or clear the name.` : `${type} has no ${stageKey} step.`);
-      continue;
-    }
     owners[stageKey] = { id: r.id, name: r.name };
   }
-  // Step deadlines (app field): { Script: '2 Nov, 2026', ... }
+  // Step deadlines: the app's field ({ Script: '2 Nov, 2026', ... }), and the step dates of an
+  // uploaded or pasted file (Script / Shoot / Edit "Done Date" or "Deadline" columns). On design rows
+  // Script dates go to Content and Edit dates to Design. A date for a step the row does not have is
+  // ignored. A date typed in the app wins over the file's for the same step.
   const deadlines: GridRowDraft["deadlines"] = {};
+  const stepDates: Array<[string, unknown]> = FILE_STEP_DATE_CELLS.filter(([k]) => has(cells, k) && str(cells[k]) !== "").map(([k, stageKey]) => [stageKey, cells[k]]);
   if (has(cells, "deadlines") && cells.deadlines && typeof cells.deadlines === "object") {
-    for (const [stageKey, raw] of Object.entries(cells.deadlines as Record<string, unknown>)) {
-      if (str(raw) === "") {
-        deadlines[stageKey] = { clear: true };
-        continue;
-      }
-      if (pipelineInfo && !stages.includes(stageKey)) {
-        addError(`deadline.${stageKey}`, `This row has no ${stageKey} step.`);
-        continue;
-      }
-      const r = parseGridDate(raw, { month });
-      if (r.ok) deadlines[stageKey] = { value: r.value };
-      else addError(`deadline.${stageKey}`, r.error);
+    stepDates.push(...Object.entries(cells.deadlines as Record<string, unknown>));
+  }
+  for (const [stageKey, raw] of stepDates) {
+    const target = pipelineInfo ? stepForDate(stageKey, stages) : stageKey;
+    if (!target) continue;
+    if (str(raw) === "") {
+      deadlines[target] = { clear: true };
+      continue;
+    }
+    const r = parseGridDate(raw, { month });
+    if (r.ok) deadlines[target] = { value: r.value };
+    else {
+      delete deadlines[target];
+      errors[`deadline.${target}`] = [PLAN_ROW_MESSAGES.deadline(target)];
     }
   }
-  const publishTime = str(pick("publishTime", existing?.postingTime || "18:00")) || "18:00";
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(publishTime)) addError("publishTime", "Use 24-hour time, e.g. 18:00.");
-  // Normal or Urgent only. A row whose stored older value (Low, Medium, High) is not being changed keeps it.
+  for (const k of Object.keys(errors)) {
+    const m = /^deadline\.(.+)$/.exec(k);
+    if (m && deadlines[m[1]]) delete errors[k]; // a later valid date for the step replaced a bad one
+  }
+  // Publish time: a valid 24-hour time; empty or anything else becomes 18:00.
+  const publishTime = normalizePublishTime(pick("publishTime", existing?.postingTime || "18:00"));
+  // Normal or Urgent; anything else becomes Normal. A stored older value (Low, Medium, High) that is
+  // not being changed is kept.
   const rawPriority = str(pick("priority", existing?.priority || "Normal")) || "Normal";
   const parsedPriority = parsePriorityInput(rawPriority);
   const keepsOld = Boolean(existing) && rawPriority === existing!.priority;
-  const priority = keepsOld ? rawPriority : parsedPriority || rawPriority;
-  if (!keepsOld && !parsedPriority) addError("priority", "Priority must be Normal or Urgent.");
+  const priority = keepsOld ? rawPriority : parsedPriority || "Normal";
   return {
     errors,
     hints,
@@ -760,6 +820,10 @@ export function needsOwnerSuggestion(draft: GridRowDraft, existing: ExistingGrid
 /** A row as the validator reads it. Dates may be 'YYYY-MM-DD', a Date or an ISO time. */
 export interface ValidatableRow {
   rowNumber?: number | string;
+  /** The row's number as the grid shows it (named in the duplicate message). Defaults to rowNumber. */
+  gridRow?: number;
+  /** Compared for duplicates only; no rule is checked on it (e.g. rows already submitted or approved). */
+  contextOnly?: boolean;
   topic?: string;
   type?: string;
   contentType?: string;
@@ -806,14 +870,26 @@ export interface ValidationContext extends OwnerRuleContext {
 export const periodOfMonth = (month: string) => monthKeys(month);
 
 /**
- * Every rule of docs/CALENDAR_PREPARATION.md's validation reference, for a set of rows (duplicates
- * and workload are across rows). Errors block saving (and submitting); warnings do not.
+ * The creation rules (docs/CALENDAR_RULES_AUDIT.md), for a set of rows: the only checks that can
+ * block saving, submitting or resubmitting a row. Errors only; nothing here warns.
+ *
+ *  1 posting date selected and real      2 posting date not in the past (today is fine, IST)
+ *  3 topic filled in                     4 type from the list (Other: at least one step, in parse)
+ *  5 workflow fits the type (in parse)   6 every step has an owner (none can post: Post may wait)
+ *  7 owners are active workers           8 every step has a real deadline
+ *  9 a step deadline is not in the past (skipped when rule 2 already shows on the row)
+ *
+ * Kept system checks: an unsafe source-video link (only when one is entered), and the owner rule
+ * (step creation drops an owner who may not own the step, so the worker would never get it).
+ * Owners and deadlines are auto-filled before this runs (suggestOwners / buildRowStagePlan).
  */
 export function validatePlanRows(rows: ValidatableRow[], ctx: ValidationContext): { isValid: boolean; errors: RowIssue[]; warnings: RowIssue[] } {
   const errors: RowIssue[] = [];
   const warnings: RowIssue[] = [];
   const today = ctx.today;
+  const M = PLAN_ROW_MESSAGES;
 
+  // Plan structure (not row rules): something to submit, and one row in an individual plan.
   if (ctx.isSubmitting && rows.length === 0) {
     errors.push({ rowNumber: 0, topic: "", field: "rows", code: "PLAN_EMPTY_ROWS", message: "Add at least one row" });
   }
@@ -821,152 +897,76 @@ export function validatePlanRows(rows: ValidatableRow[], ctx: ValidationContext)
     errors.push({ rowNumber: 0, topic: "", field: "rows", code: VALIDATION_ERROR_CODES.INDIVIDUAL_PLAN_ROW_LIMIT, message: `An individual plan must contain exactly one row (found ${rows.length}).` });
   }
 
-  const signatures = new Map<string, number | string>();
-  const plannedByPerson = new Map<string, Array<{ dueKey: string | null; rowNum: number | string; topic: string }>>();
-  const posterOn = (calendar: string) => Object.values(ctx.ownable[calendar] || {}).some((steps) => steps.includes("Post"));
+  // Rule 6 exception: a step nobody on the calendar can own (Post: nobody can post) waits unowned,
+  // with no message; the "needs an owner" alert handles it after approval.
+  const canOwnOn = (calendar: string, stageKey: string) => Object.values(ctx.ownable[calendar] || {}).some((steps) => steps.includes(stageKey));
+
+  // Duplicates: the later row (in the order given: grid order) names the earlier one.
+  const firstBySignature = new Map<string, number | string>();
 
   rows.forEach((row, idx) => {
     const rowNum = row.rowNumber ?? idx + 1;
     const topic = String(row.topic || "").trim();
     const rawType = String(row.type || row.contentType || "").trim();
     const calendar = row.calendar || ctx.calendar || "sm";
-    const err = (field: string, code: string, message: string, t = topic) => errors.push({ rowNumber: rowNum, topic: t, field, code, message });
-    const warn = (field: string, code: string, message: string) => warnings.push({ rowNumber: rowNum, topic, field, code, message });
+    const err = (field: string, code: string, message: string) => {
+      if (!row.contextOnly) errors.push({ rowNumber: rowNum, topic: topic || "Untitled", field, code, message });
+    };
 
+    // 1, 2: posting date.
     const postingKey = dateKeyOf(row.postingDate);
-    if (!postingKey) err("postingDate", VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, "Posting Date (F) is required.");
-    if (!topic) err("topic", VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, "Topic is required.", "Untitled");
-    if (!rawType) err("type", VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, "Deliverable type is required.");
+    if (!postingKey) err("postingDate", VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, M.postingDate);
+    const postingPast = Boolean(postingKey && postingKey < today);
+    if (postingPast) err("postingDate", VALIDATION_ERROR_CODES.PAST_DATE, M.postingPast);
 
-    const brief = String(row.brief || "").trim() || String(row.remarks || "").trim() || String(row.contentLink || "").trim() || (row.topic ? `Brief for ${row.topic}` : "");
-    if (ctx.isSubmitting && !brief) err("brief", VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, "Brief is required before submitting for review.");
+    // 3: topic.
+    if (!topic) err("topic", VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, M.topic);
 
+    // 4: type, from the list.
     const normType = normalizeWorkType(rawType);
     const matched = (DELIVERABLE_TYPE_KEYS as readonly string[]).find((t) => t.toLowerCase() === normType.toLowerCase() || t.toLowerCase() === rawType.toLowerCase());
-    if (rawType && !matched) err("type", VALIDATION_ERROR_CODES.UNKNOWN_TYPE, `Type "${rawType}" is not one of the 15 supported deliverable types.`);
-    const type = matched || normType || rawType;
+    if (!matched) err("type", rawType ? VALIDATION_ERROR_CODES.UNKNOWN_TYPE : VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, M.type);
 
-    // A posting date in the past is the row's one date error: its deadlines are not repeated.
-    const postingPast = Boolean(postingKey && postingKey < today);
-    if (postingPast) err("postingDate", VALIDATION_ERROR_CODES.PAST_DATE, `Posting date ${formatDayKey(postingKey!)} is in the past.`);
-
-    if (postingKey && ctx.period && (postingKey < ctx.period.startKey || postingKey > ctx.period.endKey)) {
-      warn("postingDate", VALIDATION_WARNING_CODES.MONTH_MISMATCH, `Posting date is outside the plan period (${ctx.period.startKey.slice(0, 7)}).`);
+    // 10: not a duplicate (same posting date, topic and type) of an earlier row in the plan.
+    if (postingKey && topic && matched) {
+      const sig = `${postingKey}|${topic.toLowerCase()}|${matched.toLowerCase()}`;
+      const first = firstBySignature.get(sig);
+      if (first !== undefined) err("topic", VALIDATION_ERROR_CODES.DUPLICATE_ROW, M.duplicate(first));
+      else if (first === undefined) firstBySignature.set(sig, row.gridRow ?? rowNum);
     }
+    if (row.contextOnly) return;
 
-    if (postingKey && topic && type) {
-      const sig = `${postingKey}|${topic.toLowerCase()}|${type.toLowerCase()}`;
-      if (signatures.has(sig)) err("topic", VALIDATION_ERROR_CODES.DUPLICATE_ROW, `Duplicate row with same posting date, topic, and type as Row ${signatures.get(sig)}.`);
-      else signatures.set(sig, rowNum);
-    }
+    // System check: an entered source-video link must be safe.
+    const link = typeof row.sourceVideoLink === "string" ? row.sourceVideoLink.trim() : "";
+    if (link && !isAllowedOutputUrl(link)) err("sourceVideoLink", VALIDATION_ERROR_CODES.MISSING_SOURCE_VIDEO, `Source video link: ${OUTPUT_URL_ERROR}`);
 
-    // Edit only reels need a source video (an app upload or a Google Drive / Docs link).
-    if (type.toLowerCase() === "reel" && !row.needsShoot) {
-      const linkError = sourceVideoLinkError("edit_only", row.sourceVideoLink);
-      if (linkError) err("sourceVideoLink", VALIDATION_ERROR_CODES.MISSING_SOURCE_VIDEO, linkError);
-    }
+    if (!matched) return;
+    const stages = rowPipeline(matched, row).stages as string[];
+    const planned = new Map((Array.isArray(row.stagePlan) ? row.stagePlan : []).map((s) => [s.stageKey, s]));
 
-    const stagesForType = type && matched ? (rowPipeline(type, row).stages as string[]) : [];
-
-    if (isPostableWorkType(type) || stagesForType.includes("Post")) {
-      const postingOwnerId = ownerIdOf(row.postingOwnerId);
-      if (!postingOwnerId && !posterOn(calendar)) {
-        warn("postingOwnerId", VALIDATION_WARNING_CODES.NO_ACTIVE_POSTER, "Nobody can post on this calendar yet. The Post step will wait for an owner.");
-      } else if (!postingOwnerId) {
-        err("postingOwnerId", VALIDATION_ERROR_CODES.MISSING_POSTING_OWNER, `Posting owner is required for postable type "${type}".`);
+    for (const stageKey of stages) {
+      const st = planned.get(stageKey);
+      // 6, 7: every step has an owner, an active worker (and, kept, one the owner rule allows).
+      const ownerField = `stages.${stageKey}.ownerId`;
+      const ownerId = stageKey === "Post" ? ownerIdOf(row.postingOwnerId) || ownerIdOf(st?.ownerId) : ownerIdOf(st?.ownerId);
+      if (!ownerId) {
+        if (canOwnOn(calendar, stageKey)) err(ownerField, VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, M.owner(stageKey));
       } else {
-        const issue = ownerProblemFor(postingOwnerId, "Post", calendar, ctx);
-        if (issue) err("postingOwnerId", VALIDATION_ERROR_CODES.INVALID_STAGE_OWNER, issue);
-      }
-    }
-
-    // Tight schedule: posting sooner than one day per production step (still allowed).
-    if (postingKey && !postingPast && stagesForType.length) {
-      const need = minLeadDays(stagesForType);
-      const have = daysBetweenKeys(today, postingKey);
-      if (have < need) {
-        const wf = (ROW_WORKFLOW_LABELS as Record<string, string>)[workflowFromFlags(type, row) || ""];
-        warn(
-          "postingDate",
-          VALIDATION_WARNING_CODES.TIGHT_SCHEDULE,
-          `Tight schedule: ${wf ? `${type} · ${wf}` : type} usually needs ${need} day${need === 1 ? "" : "s"}; this posts ${have === 0 ? "today" : `in ${have} day${have === 1 ? "" : "s"}`}.`
-        );
-      }
-    }
-
-    // Individual plans cannot be submitted without an owner assigned to every step.
-    if (ctx.isSubmitting && ctx.kind === "individual" && stagesForType.length) {
-      const stageMap = new Map((Array.isArray(row.stagePlan) ? row.stagePlan : []).map((s) => [s.stageKey, s]));
-      for (const stKey of stagesForType) {
-        if (stKey === "Post") {
-          const postOwner = ownerIdOf(row.postingOwnerId) || ownerIdOf(stageMap.get("Post")?.ownerId);
-          if (!postOwner && posterOn(calendar)) {
-            err("stages.Post.ownerId", VALIDATION_ERROR_CODES.MISSING_POSTING_OWNER, "Post owner is required before submitting an individual plan.");
-          }
-          continue;
-        }
-        const stOwner = ownerIdOf(stageMap.get(stKey)?.ownerId);
-        if (!stOwner) {
-          err(`stages.${stKey}.ownerId`, VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, `${stKey} owner is required before submitting an individual plan.`);
-        }
-      }
-    }
-
-    let prevKey: string | null = null;
-    let lastCreationKey: string | null = null;
-    for (const st of Array.isArray(row.stagePlan) ? row.stagePlan : []) {
-      const key = st.dueKey || dateKeyOf(st.dueDate);
-      const field = `stages.${st.stageKey}.dueDate`;
-      if (key && !postingPast) {
-        if (key < today) err(field, VALIDATION_ERROR_CODES.PAST_DATE, `${st.stageKey} deadline ${formatDayKey(key)} is in the past.`);
-        if (postingKey && key > postingKey) err(field, VALIDATION_ERROR_CODES.DEADLINE_AFTER_POSTING, `${st.stageKey} deadline is scheduled after posting date F.`);
-        if (prevKey && key < prevKey) err(field, VALIDATION_ERROR_CODES.OUT_OF_ORDER_DEADLINES, `${st.stageKey} deadline must be later than or equal to preceding stage deadline.`);
-      }
-      if (key) prevKey = key;
-      if (st.stageKey !== "Post") lastCreationKey = key;
-
-      const ownerId = ownerIdOf(st.ownerId);
-      if (ownerId) {
         const person = ctx.people[ownerId];
-        if (!person || (person.status || "active") !== "active") {
-          err(`stages.${st.stageKey}.ownerId`, VALIDATION_ERROR_CODES.INVALID_STAGE_OWNER, `Assigned owner for ${st.stageKey} is not an active team member.`);
-        } else {
-          const issue = ownerProblemFor(ownerId, st.stageKey, calendar, ctx);
-          if (issue) err(`stages.${st.stageKey}.ownerId`, VALIDATION_ERROR_CODES.INVALID_STAGE_OWNER, issue);
-          if (!row.stagesGenerated) {
-            const list = plannedByPerson.get(ownerId) || [];
-            list.push({ dueKey: key, rowNum, topic });
-            plannedByPerson.set(ownerId, list);
-          }
+        if (!person) err(ownerField, VALIDATION_ERROR_CODES.INVALID_STAGE_OWNER, M.ownerFromList);
+        else if ((person.status || "active") !== "active") err(ownerField, VALIDATION_ERROR_CODES.INVALID_STAGE_OWNER, M.inactive(person.name || "This person"));
+        else {
+          const issue = ownerProblemFor(ownerId, stageKey, calendar, ctx);
+          if (issue) err(ownerField, VALIDATION_ERROR_CODES.INVALID_STAGE_OWNER, issue);
         }
       }
-    }
-
-    if (postingKey && lastCreationKey && !postingPast) {
-      const buffer = daysBetweenKeys(lastCreationKey, postingKey);
-      if (buffer < 1) warn("stages", VALIDATION_WARNING_CODES.TIGHT_CREATION_BUFFER, `Tight buffer: final creation stage is due on or after F-1 (${buffer} days before posting).`);
+      // 8, 9: every step has a real deadline, not in the past (unless the posting date already is).
+      const dueField = `stages.${stageKey}.dueDate`;
+      const dueKey = st ? st.dueKey || dateKeyOf(st.dueDate) : null;
+      if (!dueKey) err(dueField, VALIDATION_ERROR_CODES.MISSING_REQUIRED_FIELDS, M.deadline(stageKey));
+      else if (!postingPast && dueKey < today) err(dueField, VALIDATION_ERROR_CODES.PAST_DATE, M.deadlinePast(stageKey));
     }
   });
-
-  // Over the active-step limit: one warning per person and week, from the shared owner rule.
-  if (plannedByPerson.size && ctx.candidates?.length) {
-    const byId = new Map(ctx.candidates.map((c) => [String(c.id), c]));
-    for (const [id, planned] of plannedByPerson) {
-      let candidate = byId.get(id);
-      if (!candidate) continue;
-      const seen = new Set<string>();
-      for (const p of [...planned].sort((a, b) => String(a.dueKey || "").localeCompare(String(b.dueKey || "")))) {
-        const due = dueIso(p.dueKey);
-        const pick = pickOwner([candidate], { targetDue: due, now: ctx.now });
-        if (pick?.warning && !seen.has(pick.warning)) {
-          seen.add(pick.warning);
-          const message = ctx.batch ? pick.warning.replace(/\.$/, ", including rows in this upload.") : pick.warning;
-          warnings.push({ rowNumber: p.rowNum, topic: p.topic, field: "stagePlan.ownerId", code: VALIDATION_WARNING_CODES.WORKLOAD_SATURATION, message });
-        }
-        candidate = withPlannedStep(candidate, due);
-      }
-    }
-  }
 
   return { isValid: errors.length === 0, errors, warnings };
 }

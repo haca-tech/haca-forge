@@ -30,3 +30,14 @@ export async function validatePlanAndRows({ plan = {}, rows = [], isSubmitting =
     now,
   });
 }
+
+/**
+ * A monthly plan's stored rows in grid order (posting date, then when added), each with the row
+ * number the grid shows (`gridRow`). The duplicate rule names the earlier row by that number.
+ */
+export function inGridOrder(rows = []) {
+  const time = (v) => (v ? new Date(v).getTime() || 0 : 0);
+  return [...rows]
+    .sort((a, b) => time(a.postingDate) - time(b.postingDate) || time(a.createdAt) - time(b.createdAt))
+    .map((r, i) => ({ ...r, gridRow: i + 1 }));
+}

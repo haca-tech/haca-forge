@@ -165,7 +165,6 @@ export function validateRowSteps({
 }): { errors: Record<string, string>; warnings: Record<string, string> } {
   const errors: Record<string, string> = {};
   const warnings: Record<string, string> = {};
-  for (const s of steps) if (!s.dueDate) errors[s.stageKey] = 'Deadline is required';
   const normType = normalizeWorkType(type || '');
   const row = {
     rowNumber: 1,
@@ -189,11 +188,7 @@ export function validateRowSteps({
     else if (e.field === 'sourceVideoLink') errors.sourceVideoLink = e.message;
     else if (e.field === 'postingDate') errors.postingDate = e.message;
   }
-  const lastCreation = [...steps].reverse().find((s) => s.stageKey !== 'Post');
-  for (const w of result.warnings) {
-    if (w.code === 'TIGHT_CREATION_BUFFER' && lastCreation) warnings[lastCreation.stageKey] = w.message;
-    else if (w.code === 'TIGHT_SCHEDULE') warnings.postingDate = w.message;
-  }
+  // Creation has no warnings (only the nine row rules can stop a row).
   return { errors, warnings };
 }
 
