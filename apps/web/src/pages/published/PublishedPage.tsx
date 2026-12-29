@@ -156,14 +156,16 @@ const DateText: React.FC<{ item: PublishedItem; tab: PublishedTab }> = ({ item, 
   );
 };
 
-// 1 column on a phone, 2 from 640px, 3 from 1024px, 4 from 1280px.
-const GRID = 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4';
+// Phase PC4: 1 column on a phone (the full width, inside the page gutter), 2 from 640px, 3 from
+// 1024px, 4 from 1280px, 5 from 1440px; from 640px each column at most 280px, 16px apart.
+export const GRID =
+  'grid grid-cols-1 sm:grid-cols-[repeat(2,minmax(0,280px))] lg:grid-cols-[repeat(3,minmax(0,280px))] xl:grid-cols-[repeat(4,minmax(0,280px))] min-[1440px]:grid-cols-[repeat(5,minmax(0,280px))] gap-4 justify-start';
 
 const SkeletonCards: React.FC = () => (
   <ul className={GRID} role="status" aria-busy="true" aria-label="Loading" data-testid="published-skeleton">
     {Array.from({ length: 8 }).map((_, i) => (
-      <li key={i} className="glass-card rounded-ui-card overflow-hidden">
-        <div className="animate-pulse aspect-[4/5] bg-ui-ink/[0.06]" />
+      <li key={i} className="rounded-xl border border-[#E4E4E7] bg-white overflow-hidden">
+        <div className="animate-pulse aspect-[3/4] bg-ui-ink/[0.06]" />
         <div className="p-3 space-y-2">
           <div className="animate-pulse h-3 w-1/2 rounded-full bg-ui-ink/[0.06]" />
           <div className="animate-pulse h-4 w-5/6 rounded-full bg-ui-ink/[0.06]" />
@@ -462,7 +464,7 @@ export const PublishedPage: React.FC = () => {
       )}
 
       {items.length > 0 && f.view === 'grid' && (
-        <ul className={`${GRID} items-start transition-opacity ${query.isFetching ? 'opacity-70' : ''}`} aria-label={`${TAB_LABEL[f.tab]} work`} data-testid="published-grid">
+        <ul className={`${GRID} transition-opacity ${query.isFetching ? 'opacity-70' : ''}`} aria-label={`${TAB_LABEL[f.tab]} work`} data-testid="published-grid">
           {items.map((item) => (
             <LiveCard key={item.id} item={item} tab={f.tab} onOpen={() => openItem(item.id)} />
           ))}

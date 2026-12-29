@@ -5777,3 +5777,56 @@ Remove-Item Env:MONGODB_URI
 - **Screenshots** (mocked API, real components): current month, past month, empty month, the carried-over line and the filtered Work list at 1440; the current and a past month at 390.
 - **Gate:** typecheck 0 errors; syntax check 0; web build clean (only the existing large-chunk warning); API 157 files / 2399 tests (was 156 / 2389); web 114 / 1039 (was 113 / 1030); 0 failed, 0 skipped.
 - **Branch:** `dashboard-monthly`, merged into `develop` with `--no-ff`.
+
+## Phase PC4 — standard cards (2026-12-29)
+
+- **Scope:** Published grid cards only: Instagram embeds no longer cropped, and smaller, standard cards with the text under the picture. Data, API, List view, filters, details panel, load rules, the flag and the fallbacks unchanged. No new dependencies.
+- **Instagram, no crop:** the whole embed page (header, media, footer) at its 400 px layout width, scaled to fit the media box (contain: `fitFor`, never cut, never shifted), centred on #F4F4F5 once loaded (the branded cover shows until then). `IG_CROP` and `cropFor` removed. Frame heights: the measured defaults (post 54 + 400 + 154 = 608 px, reel 54 + 500 + 154 = 708 px), then the embed page's own `MEASURE` height message (accepted only from `https://www.instagram.com` and only from that frame, bounded to 300–1400 px). Checked on the seeded samples: Instagram sends `MEASURE` 608 for the photo post and 708 for the reel, matching the defaults. Unchanged: `pointer-events: none`, lazy loading near the screen, at most 6 loading at once, the 8 s timeout, Data Saver / 2G.
+- **Cards:**
+  - Columns: 1 on a phone, 2 from 640 px, 3 from 1024 px, 4 from 1280 px, 5 from 1440 px; each column at most 280 px, 16 px gap; one column is centred on a phone. Cards in a row stretch to the same height, so their buttons line up.
+  - Media: a fixed 3:4 box on every card (stored image, YouTube and branded covers fill it with `object-fit: cover`; Instagram fits inside it).
+  - 12 px radius, 1 px #E4E4E7 border, no shadow; hover lifts 2 px on pointer devices under `motion-safe` (none with reduced motion); the image zoom is gone.
+  - Text under the picture in a white footer: title (14 px semibold, two lines at most), meta line (12 px grey, "SM Calendar · Posted 27 Dec"), then the posted-by avatar and first name on the left and "Open post" as a small outline button on the right (36 px tall with a fine pointer, 44 px on touch). The dark gradient overlay is gone. Type and platform chips stay on the picture (12 px, smaller padding).
+  - The loading skeleton uses the same card and 3:4 box.
+- **Measured** (headless Chrome, 1×; the seeded samples plus the dev database's Drive card and preview-only filler cards): columns 5 / 4 / 3 / 2 / 1 at 1440 / 1280 / 1024 / 640 / 390; media boxes 244×326 at 1440, 270×360 at 1280, 278×371 from 1024 down (all 3:4); Instagram fits 214×326 (post) and 184×326 (reel) at 1440, 244×371 and 210×371 at 1024 and below, every frame fully inside its box; no horizontal scroll. In headless Chrome a frame below the first screen is not painted in a full-page capture; scrolled into view it shows in full.
+- **Seed:** `scripts/dev-seed-instagram.js` with two public sample links (not in the repo or tests), `--undo` afterwards (0 rows left).
+- **Tests:** `InstagramPreview.test.tsx`: the whole frame fits a 3:4 box for posts and reels at three widths (contain: one side touches); the iframe has only `scale(...)` (no translate, no negative offset) in a centred box of its scaled size, inside a 280×373 box; the neutral background once loaded; `MEASURE` messages parsed and bounded, others ignored. `PublishedPage.test.tsx`: the five column steps and 280 px cap, gap 16 px, no `items-start`; every media box 3:4; card radius, border, 280 px cap and 2 px lift; title, meta, posted-by and "Open post" in the footer after the media box, never over it; no gradient; chips on the picture; the button 44 px on touch, 36 px with a fine pointer.
+- **Gate:** typecheck 0 errors; syntax check 0; web build clean (only the existing large-chunk warning); API 157 files / 2399 tests; web 114 / 1042 (was 1039); 0 failed, 0 skipped.
+- **Branch:** `published-cards-v2`, merged into `develop` with `--no-ff` (not pushed).
+- **Follow-up fixes (2026-12-29, on `develop`):** once a card's Instagram preview has loaded, the type and platform tags leave the picture (Instagram's own header shows the account) and the type starts the meta line ("Reel · SM Calendar · Posted 21 Dec"); cards whose preview has not loaded, timed out or is not Instagram keep their tags. Below 640 px a card takes the full width inside the existing 16 px page gutter (the 280 px cap applies from 640 px). Tests: tags and meta before and after a load and after a timeout; one full-width column and no 280 px cap on a phone. Gate: typecheck 0, syntax check 0, web build clean; API 157 files / 2399 tests; web 114 / 1044; 0 failed, 0 skipped.
+
+## Phase PR — Plan approval rework (2026-12-29)
+
+- **Scope:** the plan approval screen (reached from the Review Hub for plan rows; monthly and project plans in the plan grid, individual plans in the Plans tab) reworked in the Review Studio style. Same actions, payloads, `canDecide`, self-decision block, queue order and advance, "All done", conflict messages and `PLAN_REQUESTS_CHANGED` notifications. No new dependencies.
+- **API (read-only):** `GET /api/calendar-plans/:id/review` adds `plan.submittedAt` (ISO, `null` before the first submit), with the same access rules.
+- **Layout (desktop):**
+  - Top bar: Back to Review Hub, "Plan approvals", Prev / "N of M" / Next, and "Open the full plan" (its tooltip names the host view).
+  - Header: the plan name as the title (28 px); chips for plan kind, calendar and "N rows to decide" (amber); then "<code> · Requested by <name> · <submitted time>".
+  - Left column:
+    - "Move this plan" above the table.
+    - "Rows in this plan": a table with checkbox, Posting, Deliverable, Type, Workflow and Status, plus the count "N new · N approved · N sent back". The selected row is amber with a left bar, and clicking a row selects it.
+    - Row titles never show a raw link: a topic that is a web address falls back to "<Type> · <posting date>" and shows as a brief chip ("Google Doc brief", "Drive brief", "Link").
+    - "Selected row": posting date, type, workflow and calendar in four columns; the brief text (without the link) and a link card (kind · domain, the address, Open in a new tab with `noopener`, Copy link); "Workflow and owners" with one card per step (number, owner, due date, "starts after …"); one quiet blue line only when a check applies (a step due on the posting date, a step with no owner). Row history sits under it.
+  - Right column (400 px, sticky), "Your decision":
+    - For new rows: "N rows selected", one note ("Note · required to request changes", with "Applies to all selected rows. For different notes, select one row at a time."), Request changes and Approve N rows, then a quieter "Approve all N new rows" with one line on what approving does (shown only with two or more new rows).
+    - For edit, delete and move requests: who and when, the reason, the change table, the delete impact or the move calendars, the note, then Request changes and Approve edit / delete / move.
+    - Approvers who cannot decide an item see its blocked reason.
+  - Read-only roles get no decision column; the request's details show as a card in the left column.
+- **One note for new rows:** Request changes sends that note as the comment for every ticked row (same endpoint and payload shape, `changes: [{ rowId, comment }]`); the server's rule of one non-empty comment per row is unchanged. With an edit, delete or move open, ticking a new row opens that row.
+- **Phone (below 1024 px):**
+  - Top bar: Back, "Plan approval", "N of M". Then the header and Open the full plan.
+  - Rows as cards (checkbox, title, date · type · workflow, status). Then the selected row (2-column details, the brief card with Open brief / Copy link, steps as a vertical list, the info line), then the note and Approve all.
+  - A fixed bottom bar with Request changes and Approve, with safe-area padding. The note is 16 px, targets are 44 px, and nothing scrolls sideways.
+- **Tests:**
+  - API `h3_plan_review_mode.test.js`: the exact plan and top-level response keys, `submittedAt` for the creative manager, head, SM manager and admin; `null` for a draft; 403 for a worker.
+  - Web `PlanReviewMode.test.tsx` (35):
+    - The header, top bar, Prev / Next and Open the full plan.
+    - The table, counts, badges, checkboxes and highlight; the link-topic fallback, brief chip and helpers.
+    - The selected row's facts, steps and info line; the brief card (new tab, `noopener`, Copy).
+    - The decision column per kind, and the checkbox-driven "N selected".
+    - Contract tests: approve and request changes on an edit, approve and request changes on a move, approve delete then All done, approve ticked rows, approve all, send back with the shared note, `EDIT_REQUEST_CHANGED`, other errors, and the badge event.
+    - Read-only (no decision column), blocked reason, the approver's queue, links from the grid and the Plans tab.
+    - Phone: the sticky bar with the same payloads, nothing wider than 390 px.
+- **Screenshots** (mock data, headless Chrome at 1×, 1440 and 390): an individual plan with 1 row, a monthly plan with rows in mixed statuses, an edit request, and a read-only view. No sideways scroll at 390.
+- **Gate:** typecheck 0 errors; syntax check 0; web build clean (only the existing large-chunk warning); API 157 files / 2400 tests (was 2399); web 114 / 1055 (was 1044); 0 failed, 0 skipped.
+- **Branch:** `plan-review`, merged into `develop` with `--no-ff` (not pushed).

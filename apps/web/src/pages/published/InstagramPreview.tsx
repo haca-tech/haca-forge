@@ -3,9 +3,12 @@ import { INSTAGRAM_PREVIEW_ENABLED, isTrustedEmbedUrl, toEmbed } from '@mmp/shar
 
 /**
  * Instagram previews in the Published grid: Instagram's own embed page in an iframe, laid out at a
- * fixed 400 px, scaled and shifted so only the post's media fills the card's 4:5 media box (no
- * header, caption, likes or footer). Decorative only: no pointer events, out of the tab order and
- * hidden from screen readers; the card keeps its own title, alt text and actions.
+ * fixed 400 px and shown in full (header, media and footer; Phase PC4: no crop), scaled down to fit
+ * the card's media box (contain) and centred on a neutral #F4F4F5 background. The frame's height is
+ * the measured default for its kind until the embed page reports its own height (Instagram's
+ * "MEASURE" message to the parent page; only from www.instagram.com and only from this frame).
+ * Decorative only: no pointer events, out of the tab order and hidden from screen readers; the card
+ * keeps its own title, alt text and actions.
  *
  * Loads only near the screen (IntersectionObserver, 200 px margin, plus loading="lazy"), at most
  * IG_MAX_LOADING at once, never with Data Saver or on 2G. The branded cover underneath stays until
@@ -13,19 +16,21 @@ import { INSTAGRAM_PREVIEW_ENABLED, isTrustedEmbedUrl, toEmbed } from '@mmp/shar
  * IG_TIMEOUT_MS without a load the frame is removed and the cover stays.
  */
 
-/** Measured on the embed page at 400 px wide (docs/PROGRESS.md, Phase PC3). */
-export const IG_CROP = {
-  /** The width the embed is laid out at; the frame is tall enough for the media plus the header. */
-  frameWidth: 400,
-  frameHeight: 1000,
-  /** Account name and "View profile" above the media. */
-  header: 54,
-  /** A photo post's media box (1:1). */
-  postMedia: 400,
-  /** A reel's media frame, holding a 9:16 video with black bars at the sides. */
-  reelFrame: 500,
-  reelVideoWidth: (500 * 9) / 16,
+/**
+ * The embed page at 400 px wide (measured, docs/PROGRESS.md, Phase PC3): a 54 px header, the media
+ * (a 1:1 photo post 400 px; a reel's 400 x 500 frame) and about 154 px of footer.
+ */
+export const IG_FRAME = {
+  width: 400,
+  /** Default full heights until the page reports its own. */
+  postHeight: 54 + 400 + 154,
+  reelHeight: 54 + 500 + 154,
+  /** A reported height is used only within these bounds. */
+  minHeight: 300,
+  maxHeight: 1400,
 } as const;
+/** Behind the scaled frame (the space left at its sides or above and below). */
+export const IG_BACKGROUND = '#F4F4F5';
 export const IG_MAX_LOADING = 6;
 export const IG_TIMEOUT_MS = 8000;
 export const IG_ROOT_MARGIN = '200px';
@@ -45,19 +50,34 @@ export function instagramPreviewOf(url: string | null | undefined): InstagramPre
   return null;
 }
 
+/** The default full height of a kind's embed page at IG_FRAME.width. */
+export const frameHeightOf = (kind: InstagramPreviewInfo['kind']) => (kind === 'reel' ? IG_FRAME.reelHeight : IG_FRAME.postHeight);
+
 /**
- * Scale and shift for a media box W x H. A post fills the box height and is cropped at the sides
- * (a 4:5 photo loses a little top and bottom). A reel is scaled to the video's width, so the
- * black bars go, and centred vertically.
+ * Contain: the whole frameW x frameH frame scaled to fit a W x H box (never enlarged past the
+ * box, never cut), with its scaled size. The caller centres it.
  */
-export function cropFor(kind: InstagramPreviewInfo['kind'], W: number, H: number): { scale: number; x: number; y: number } {
-  const c = IG_CROP;
-  if (kind === 'post') {
-    const scale = H / c.postMedia;
-    return { scale, x: -(c.frameWidth * scale - W) / 2, y: -c.header * scale };
+export function fitFor(frameW: number, frameH: number, W: number, H: number): { scale: number; width: number; height: number } {
+  if (!(W > 0 && H > 0 && frameW > 0 && frameH > 0)) return { scale: 0, width: 0, height: 0 };
+  const scale = Math.min(W / frameW, H / frameH);
+  return { scale, width: frameW * scale, height: frameH * scale };
+}
+
+/** The height in Instagram's MEASURE message (a JSON string or an object), or null. */
+export function measuredHeightOf(data: unknown): number | null {
+  let msg: unknown = data;
+  if (typeof data === 'string') {
+    try {
+      msg = JSON.parse(data);
+    } catch {
+      return null;
+    }
   }
-  const scale = W / c.reelVideoWidth;
-  return { scale, x: -((c.frameWidth - c.reelVideoWidth) / 2) * scale, y: -(c.header + (c.reelFrame - H / scale) / 2) * scale };
+  const m = msg as { type?: unknown; details?: { height?: unknown } } | null;
+  if (!m || m.type !== 'MEASURE') return null;
+  const h = Number(m.details?.height);
+  if (!Number.isFinite(h)) return null;
+  return Math.min(IG_FRAME.maxHeight, Math.max(IG_FRAME.minHeight, Math.round(h)));
 }
 
 interface NetworkInformationLike {
@@ -110,6 +130,8 @@ type Phase = 'waiting' | 'loading' | 'loaded' | 'failed';
 
 export const InstagramPreview: React.FC<{ preview: InstagramPreviewInfo; onShown?: () => void }> = ({ preview, onShown }) => {
   const box = useRef<HTMLDivElement>(null);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [frameHeight, setFrameHeight] = useState<number>(frameHeightOf(preview.kind));
   const release = useRef<() => void>(() => {});
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [inView, setInView] = useState(false);
@@ -149,6 +171,17 @@ export const InstagramPreview: React.FC<{ preview: InstagramPreviewInfo; onShown
     };
   }, [inView]);
 
+  // The embed page reports its full height; only this frame's messages from Instagram count.
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== 'https://www.instagram.com' || !frame.current || e.source !== frame.current.contentWindow) return;
+      const h = measuredHeightOf(e.data);
+      if (h) setFrameHeight(h);
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, []);
+
   // The box size drives the scale.
   useEffect(() => {
     const el = box.current;
@@ -161,12 +194,22 @@ export const InstagramPreview: React.FC<{ preview: InstagramPreviewInfo; onShown
     return () => observer.disconnect();
   }, []);
 
-  const crop = cropFor(preview.kind, size.W, size.H);
+  const fit = fitFor(IG_FRAME.width, frameHeight, size.W, size.H);
   const shown = phase === 'loaded';
   return (
-    <div ref={box} className="absolute inset-0 overflow-hidden" data-testid="instagram-preview" data-state={phase} aria-hidden="true">
+    <div
+      ref={box}
+      className="absolute inset-0 flex items-center justify-center overflow-hidden"
+      style={shown ? { backgroundColor: IG_BACKGROUND } : undefined}
+      data-testid="instagram-preview"
+      data-state={phase}
+      aria-hidden="true"
+    >
       {(phase === 'loading' || phase === 'loaded') && (
+        // The scaled frame's own box, centred; the frame inside is scaled from its top-left corner.
+        <div className="relative shrink-0 overflow-hidden" style={{ width: fit.width, height: fit.height }} data-testid="instagram-fit">
         <iframe
+          ref={frame}
           src={preview.src}
           title=""
           aria-hidden="true"
@@ -175,8 +218,8 @@ export const InstagramPreview: React.FC<{ preview: InstagramPreviewInfo; onShown
           scrolling="no"
           sandbox="allow-scripts allow-same-origin"
           referrerPolicy="strict-origin-when-cross-origin"
-          width={IG_CROP.frameWidth}
-          height={IG_CROP.frameHeight}
+          width={IG_FRAME.width}
+          height={frameHeight}
           onLoad={() => {
             clearTimeout(timer.current);
             setPhase((p) => (p === 'loading' ? 'loaded' : p));
@@ -184,9 +227,10 @@ export const InstagramPreview: React.FC<{ preview: InstagramPreviewInfo; onShown
             onShown?.();
           }}
           className={`pointer-events-none absolute left-0 top-0 max-w-none origin-top-left border-0 motion-safe:transition-opacity motion-safe:duration-300 ${shown ? 'opacity-100' : 'opacity-0'}`}
-          style={{ transform: `translate(${crop.x}px, ${crop.y}px) scale(${crop.scale})` }}
+          style={{ transform: `scale(${fit.scale})` }}
           data-testid="instagram-iframe"
         />
+        </div>
       )}
     </div>
   );
