@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { PlanGrid } from './plan-grid/PlanGrid';
 import { PlanReviewMode } from './plan-review/PlanReviewMode';
 import { apiFetch } from '../../lib/api';
+import { planMonthKey } from '@mmp/shared';
 
 /** Link to the full-screen plan grid. Calendar, month and plan are in the URL so a reload keeps the place. */
 export function planGridHref(opts: { calendar?: string; month?: string; planId?: string } = {}): string {
@@ -12,6 +13,33 @@ export function planGridHref(opts: { calendar?: string; month?: string; planId?:
   if (opts.planId) q.set('plan', opts.planId);
   const s = q.toString();
   return `/calendar/plan-grid${s ? `?${s}` : ''}`;
+}
+
+/**
+ * The first month from `fromMonth` ('YYYY-MM') that has no monthly plan for `calendar`. Individual
+ * and cancelled plans do not count; a plan with no calendar is the SM Calendar's (as in the grid).
+ */
+export function nextFreeMonth(
+  plans: Array<{ kind?: string; calendar?: string | null; periodStart?: string | Date | null; status?: string }>,
+  calendar: string,
+  fromMonth: string
+): string {
+  const taken = new Set(
+    plans
+      .filter((p) => p.kind === 'monthly' && (p.calendar || 'sm') === calendar && p.periodStart && !/^cancelled$/i.test(p.status || ''))
+      .map((p) => planMonthKey(p.periodStart as string))
+  );
+  let [y, m] = fromMonth.split('-').map(Number);
+  for (let i = 0; i < 240; i++) {
+    const key = `${y}-${String(m).padStart(2, '0')}`;
+    if (!taken.has(key)) return key;
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return fromMonth;
 }
 
 /** The plan's own view in the Plans tab (individual plans have no grid of their own); `review` opens review mode (H3). */

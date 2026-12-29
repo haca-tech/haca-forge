@@ -1,6 +1,19 @@
 # HACA Team-Space — Conversion Progress
 
-**Current test count (after calendar creation rules):** API 2417 passing (158 files); web 1120 passing (117 files). Typecheck 0 errors; web build clean.
+**Current test count (after "Create new calendar"):** API 2417 passing (158 files); web 1130 passing (118 files). Typecheck 0 errors; web build clean.
+
+## "Create new calendar" button (Status: DONE; on `develop`)
+
+- **Where:** the Creative Calendar page header, next to "Add individual work", on every tab. It uses the same button classes (`ui-btn ui-btn-primary h-11`) and is shown to the same users (`calendar.plan`).
+- **What it does:** opens `/calendar/plan-grid` on:
+  - **Calendar:** the one chosen in the calendar filter, otherwise SM Calendar.
+  - **Month:** the first month from the current one (India time) with no monthly plan for that calendar. Individual and cancelled plans don't count; a plan with no calendar counts as SM, as in the grid.
+- **Data:** read from the existing plans list (`GET /api/calendar-plans?kind=monthly`). If it can't be read, the grid opens on the current month.
+- **Nothing is created on click.** The plan is still made only when the first valid row is saved. Changing Calendar or Month in the grid works as before, and a month that has a plan opens that plan.
+- **Mobile:** the two buttons wrap; each is 44px tall; no horizontal scroll at 390px wide.
+- **Unchanged:** "Open plan grid", the "New Plan" form, the "Individual Work" card and the dashboard link.
+- **Code:** `nextFreeMonth` in `pages/calendar/PlanGridPage.tsx`; the button in `pages/calendar/CalendarPage.tsx`.
+- **Tests:** `pages/calendar/__tests__/CreateNewCalendar.test.tsx` (10).
 
 ## Calendar creation: 10 row rules only (Status: DONE; on `develop`)
 
