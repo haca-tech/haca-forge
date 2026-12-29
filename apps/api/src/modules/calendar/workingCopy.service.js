@@ -102,7 +102,8 @@ export async function uploadToWorkingCopy({ buffer, mimetype = '', calendar = 's
     { calendar, month, planId, rows: [...(current?.rows || []), ...added], baseVersion: current ? current.version : undefined, fileName },
     user
   );
-  return { workingCopy, added: added.length, upload: { layout: parsed.layout, rowCount: rows.length } };
+  // Columns the plan does not use are named once, in a neutral note after the upload.
+  return { workingCopy, added: added.length, upload: { layout: parsed.layout, rowCount: rows.length, unusedColumns: parsed.unusedColumns || [] } };
 }
 
 /**

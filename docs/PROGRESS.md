@@ -1,6 +1,43 @@
 # HACA Team-Space — Conversion Progress
 
-**Current test count (after IST step-deadline timezone fix):** API 2035 passing (131 files); web 658 passing (81 files). Typecheck 0 errors; web build clean.
+**Current test count (after calendar creation rules):** API 2417 passing (158 files); web 1120 passing (117 files). Typecheck 0 errors; web build clean.
+
+## Calendar creation: 10 row rules only (Status: DONE; on `develop`)
+
+Full detail: `docs/CALENDAR_RULES_AUDIT.md` section 0.
+
+**Hidden "Needs fixes" on the January file.**
+- **Cause:** Excel time cells in Publish Time were read as `1899-12-30` and failed a publish-time rule. That field has no visible cell, so the error had nowhere to show.
+- **Why it came back:** the bad value was kept in the saved working copy, so the error returned on every reopen.
+- **Fix:** time cells are read as HH:mm with no timezone shift. An empty or invalid time becomes 18:00, and there is no publish-time rule any more.
+
+**Rules.**
+- Only 10 rules can mark a row red or block save/submit (posting date valid and not past, topic, type/steps, workflow, owner present, owner active and known, deadline valid and not past, not a duplicate of another row in the plan). Every other row rule, warning and badge is gone from creation.
+- Rules 33/34 (owner eligible for the step and the calendar) were kept, because approval drops ineligible owners.
+- Rule 6 exception: a step nobody on the calendar can own (Post included) is allowed with no message.
+
+**Screen.**
+- A row is red only when a message is visible on it: under the cell, in Simple view's "Team & deadlines" cell, and in the row panel.
+- Saved draft and sent-back rows are checked again when opened.
+- Failed save/submit/resubmit lists "Row N · Column: message", and each line goes to its cell.
+
+**Server.**
+- Save, submit and resubmit fill empty owners and deadlines first.
+- Submit checks only draft and sent-back rows.
+- Blocked submits return `details.problems` with the row and cell.
+
+**Upload and paste.**
+- Done Date and Deadline headers become step deadlines (design types: Script → Content, Edit → Design). File dates are kept.
+- One note lists the unused columns.
+
+**Fixed along the way:**
+- **Live check ignored picked steps:** it ignored the steps picked for "Other" rows.
+- **Approved-row edit requests:** a topic-only edit was refused when the stored step plan lacked a step.
+- **Key collision after reopening:** after a page reload, the empty new-row line could share a restored row's key. It showed that row's messages and hid one restored row.
+
+**Tests:**
+- New: `apps/web/.../CreationRules.test.ts` (47 tests, including the duplicate rule) and `apps/api/test/creation_rules.test.js` (13 tests, including the same file uploaded twice and old High/Medium/Low priorities kept on edit).
+- Existing tests that checked changed rules were updated; the list is in the review notes.
 
 ## IST Step Deadlines & Timezone Consistency (Status: COMPLETE; committed on `develop`)
 

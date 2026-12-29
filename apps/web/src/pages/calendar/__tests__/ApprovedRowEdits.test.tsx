@@ -284,7 +284,7 @@ describe('Monthly plan, plan grid: the SM Manager edits an approved row', () => 
     fireEvent.change(within(panel).getByLabelText('Edit deadline'), { target: { value: '2020-01-01' } });
     fireEvent.change(within(panel).getByLabelText('Reason for the change'), { target: { value: 'Trying an old date here' } });
     fireEvent.click(within(panel).getByRole('button', { name: 'Send edit for approval' }));
-    expect(await within(panel).findByText(/Edit deadline .* is in the past/)).toBeInTheDocument();
+    expect(await within(panel).findByText("The Edit deadline is in the past.")).toBeInTheDocument();
     expect(gridSaves()).toHaveLength(0);
   });
 

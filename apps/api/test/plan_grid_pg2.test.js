@@ -107,7 +107,7 @@ describe('PG-2 plan grid', () => {
       expect(PLAN_GRID_DISPLAY_COLUMNS.find((c) => c.key === 'turnaroundDays').help).toMatch(/row approval to publishing/);
     });
 
-    it('sets Content and Design owners on design rows and flags them on reels', async () => {
+    it('sets Content and Design owners on design rows; on reels they are ignored (never saved)', async () => {
       const res = await post({
         calendar: 'other',
         month: '2031-11',
@@ -119,12 +119,13 @@ describe('PG-2 plan grid', () => {
       });
       const by = Object.fromEntries(res.body.data.results.map((r) => [r.clientKey, r]));
       expect(by.static.status).toBe('valid');
-      expect(by.reel.cellErrors.contentOwner[0]).toMatch(/Reel · Full has no Content step/);
+      expect(by.reel.cellErrors.contentOwner).toBeUndefined();
+      expect(by.reel.status).toBe('valid');
     });
   });
 
   describe('reels', () => {
-    it('defaults to Script + Shoot and flags owners on steps the variant does not have', async () => {
+    it('defaults to Script + Shoot; owners for steps the variant does not have are ignored', async () => {
       const res = await post({
         calendar: 'other',
         month: '2031-11',
@@ -137,15 +138,15 @@ describe('PG-2 plan grid', () => {
       });
       const by = Object.fromEntries(res.body.data.results.map((r) => [r.clientKey, r]));
       expect(by.default.status).toBe('valid');
-      expect(by.noscript.cellErrors.scriptOwner[0]).toMatch(/Reel · Shoot \+ Edit has no Script step/);
-      expect(by.noshoot.cellErrors.shootOwner[0]).toMatch(/Reel · Edit only has no Shoot step/);
+      expect(by.noscript.cellErrors.scriptOwner).toBeUndefined();
+      expect(by.noshoot.cellErrors.shootOwner).toBeUndefined();
     });
   });
 
   describe('owners picked from the list', () => {
     it('tells two people with the same name apart by id', async () => {
       const typed = await post({ calendar: 'other', month: '2031-11', dryRun: true, rows: [{ cells: { postingDate: '17 Nov, 2031', topic: 'PG2 Twin typed', type: 'Reel', editOwner: 'PG2 Twin' } }] });
-      expect(typed.body.data.results[0].cellErrors.editOwner[0]).toMatch(/More than one active person/);
+      expect(typed.body.data.results[0].cellErrors.editOwner).toEqual(['Select the owner from the list.']);
       const picked = await post({ calendar: 'other', month: '2031-11', dryRun: true, rows: [{ cells: { postingDate: '17 Nov, 2031', topic: 'PG2 Twin picked', type: 'Reel', editOwnerId: String(people.twin2._id) } }] });
       expect(picked.body.data.results[0].status).toBe('valid');
     });
@@ -194,13 +195,15 @@ describe('PG-2 plan grid', () => {
       const preview = await send(true);
       expect(preview.status).toBe(200);
       const d = preview.body.data;
-      expect(d.upload).toEqual({ layout: 'grid', rowCount: 3 });
+      // The template's read-only columns are listed once as not used.
+      expect(d.upload).toMatchObject({ layout: 'grid', rowCount: 3 });
+      expect(d.upload.unusedColumns).toEqual(expect.arrayContaining(['Script Status', 'Approval Status', 'Turnaround (Days)']));
       expect(d.plan).toBeNull();
       const [reel, stat, twin] = d.results;
       expect(reel.resolved.postingDate).toEqual({ input: '04/12/2031', value: '2031-12-04', byMonth: true });
       expect(stat.status).toBe('valid');
       expect(stat.resolved.type).toEqual({ input: 'Poster', value: 'Static Post' });
-      expect(twin.cellErrors.editOwner[0]).toMatch(/More than one active person/);
+      expect(twin.cellErrors.editOwner).toEqual(['Select the owner from the list.']);
 
       const saved = await send(false);
       expect(saved.status).toBe(201);

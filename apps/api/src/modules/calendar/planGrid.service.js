@@ -61,7 +61,7 @@ import { Submission } from '../submissions/model.js';
 import { Person } from '../people/model.js';
 import { logActivity } from '../activity/service.js';
 import { autofillRowPlan, buildAutofillContext } from './autofill.service.js';
-import { validatePlanAndRows } from './validation.js';
+import { validatePlanAndRows, inGridOrder } from './validation.js';
 import { buildRuleContext } from './ruleContext.js';
 import { createPlan, getDefaultPlanTitle, removeGeneratedStages, generateStagesForApprovedRow } from './plan.service.js';
 import { reassignStage, changeStageDeadline } from './contentPiece.service.js';
@@ -551,9 +551,9 @@ function checkApprovedEdit(approved, draft, stagePlan, result, cells = {}) {
     if (!regenerate && shift && w && !w.started && !typedDeadline && old?.dueDate) {
       st.dueDate = keyToStoredDate(addDaysToKey(dateKeyOf(old.dueDate), shift));
     }
-    if (!old) continue;
-    const ownerSame = String(st.ownerId || '') === String(old.ownerId || '');
-    const dueSame = dateKeyOf(st.dueDate) === dateKeyOf(old.dueDate);
+    // A step missing from the stored plan had no owner or deadline: leaving it empty is no change.
+    const ownerSame = String(st.ownerId || '') === String(old?.ownerId || '');
+    const dueSame = dateKeyOf(st.dueDate) === dateKeyOf(old?.dueDate);
     if (ownerSame) unchangedFields.add(`stages.${st.stageKey}.ownerId`);
     if (dueSame) unchangedFields.add(`stages.${st.stageKey}.dueDate`);
     if (st.stageKey === 'Post' && ownerSame) unchangedFields.add('postingOwnerId');
@@ -1006,12 +1006,20 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly', appl
 
   // One validation pass with the existing rules. Untouched plan rows go first as context
   // so a pasted duplicate is flagged on the new row, not the saved one.
+  // They are compared for duplicates only, each with the row number the grid shows; new rows follow.
   const updatedIds = new Set(built.filter((b) => b.existing).map((b) => String(b.existing._id)));
-  const context = existingRows.filter((r) => !updatedIds.has(String(r._id))).map((r, i) => ({ ...r, rowNumber: `ctx-${i}` }));
+  const ordered = inGridOrder(existingRows);
+  const gridRowById = new Map(ordered.map((r) => [String(r._id), r.gridRow]));
+  const context = ordered.filter((r) => !updatedIds.has(String(r._id))).map((r, i) => ({ ...r, rowNumber: `ctx-${i}`, contextOnly: true }));
+  const incoming = built.map((b, i) => ({
+    ...b.doc,
+    rowNumber: `in-${i}`,
+    gridRow: b.existing ? gridRowById.get(String(b.existing._id)) : ordered.length + i + 1,
+  }));
   const { periodStart, periodEnd } = monthPeriod(month);
   const validation = await validatePlanAndRows({
     plan: { kind: 'monthly', periodStart, periodEnd },
-    rows: [...context, ...built.map((b, i) => ({ ...b.doc, rowNumber: `in-${i}` }))],
+    rows: [...context, ...incoming].sort((a, b) => a.gridRow - b.gridRow),
     isSubmitting: false,
     // A preview or several rows at once: the over-limit warning says it counts them.
     batch: Boolean(body.dryRun) || inputs.length > 1,
@@ -1024,6 +1032,8 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly', appl
     const r = b.result;
     // An approved row's unchanged dates and owners are history (a past deadline, a posted date).
     if (b.approvedEdit?.unchangedFields.has(e.field)) continue;
+    // The duplicate rule is for creating rows: an approved row's edit request is not checked for it.
+    if (b.approvedEdit && e.code === 'DUPLICATE_ROW') continue;
     {
       // The posting owner and the Post step owner share one cell: one message, not two.
       const list = (r.cellErrors[mapValidationField(e.field)] ||= []);
@@ -1184,7 +1194,7 @@ export async function uploadGridFile({ buffer, mimetype = '', calendar = 'sm', m
   }
   const { parsed, rows } = await fileToGridRows(buffer, mimetype);
   const result = await saveGridRows({ calendar, month, planId, dryRun, rows }, user);
-  return { ...result, upload: { layout: parsed.layout, rowCount: rows.length } };
+  return { ...result, upload: { layout: parsed.layout, rowCount: rows.length, unusedColumns: parsed.unusedColumns || [] } };
 }
 
 export const __test = { findMonthPlans, mapValidationField, ymdInAppTz };

@@ -1,8 +1,8 @@
 /**
  * Live checks for rows not yet in the plan (the working copy), in the browser, with the same shared
  * rules the API runs when they are saved (@mmp/shared parseGridRow, suggestOwners,
- * buildRowStagePlan, validatePlanRows). The plan's saved rows are context: duplicates and workload
- * count them, but their own problems are not reported here.
+ * buildRowStagePlan, validatePlanRows). The plan's saved rows are context for owner suggestions;
+ * saved rows that can still be submitted are checked with checkSavedRows.
  */
 import {
   parseGridRow,
@@ -12,6 +12,7 @@ import {
   validatePlanRows,
   plannedStepsOf,
   periodOfMonth,
+  PLAN_ROW_MESSAGES,
   isPostableWorkType,
   workflowFromFlags,
   type RowWorkflow,
@@ -35,13 +36,18 @@ export interface LivePreview {
 }
 
 export interface LiveResult {
-  /** Errors by grid field (postingDate, type, editOwner, deadline.Edit, sourceVideoLink, …). */
+  /**
+   * Errors by grid field (postingDate, topic, type, workflow, editOwner, deadline.Edit,
+   * sourceVideoLink). The only list: a row is red exactly when this has a message, and each
+   * message shows on its cell.
+   */
   errors: Record<string, string[]>;
+  /** Always empty: creation has no warnings (kept for the callers' shape). */
   warnings: { field: string; code: string; message: string }[];
   /** Close names for owner cells that matched nobody. */
   hints: Record<string, { _id: string; name: string }[]>;
   preview: LivePreview | null;
-  status: 'ready' | 'warning' | 'fix';
+  status: 'ready' | 'fix';
 }
 
 /** The API's mapping from a validation field to the grid cell that shows it. */
@@ -80,6 +86,8 @@ export function checkWorkingRows(opts: {
   ruleContext: RuleContext;
   month: string;
   calendar: string;
+  /** The row number the grid shows for a line (saved rows by row id, unsaved ones by key). */
+  gridRowOf?: (key: string) => number | undefined;
 }): Record<string, LiveResult> {
   const { ruleContext: ctx, month, calendar } = opts;
   const ownable = ctx.ownable[calendar] || {};
@@ -124,6 +132,7 @@ export function checkWorkingRows(opts: {
         needsScript: d.needsScript,
         needsShoot: d.needsShoot,
         needsContent: d.needsContent,
+        customStages: d.customStages,
         sourceVideoLink: d.sourceVideoLink,
         brief: d.brief || `Brief for ${d.topic}`,
         postingOwnerId: d.pipelineInfo.hasPostStage ? post?.ownerId || firstPoster : null,
@@ -144,9 +153,14 @@ export function checkWorkingRows(opts: {
     });
   }
 
-  const context = savedRows.map(savedAsValidatable);
-  const checked = built.map((b, i) => (b.row ? { ...b.row, rowNumber: `in-${i}` } : null)).filter(Boolean) as ValidatableRow[];
-  const validation = validatePlanRows([...context, ...checked], {
+  // Saved rows are compared for duplicates only; every row carries its grid number, in grid order.
+  const gridRow = (key: string, fallback: number) => opts.gridRowOf?.(key) ?? fallback;
+  const context = savedRows.map((r, i) => ({ ...savedAsValidatable(r, i), gridRow: gridRow(r.rowId, i + 1), contextOnly: true }));
+  const checked = built
+    .map((b, i) => (b.row ? { ...b.row, rowNumber: `in-${i}`, gridRow: gridRow(b.key, savedRows.length + i + 1) } : null))
+    .filter(Boolean) as ValidatableRow[];
+  const ordered = [...context, ...checked].sort((a, b) => (a.gridRow ?? 0) - (b.gridRow ?? 0));
+  const validation = validatePlanRows(ordered, {
     ...ctx,
     today: ctx.today,
     period: periodOfMonth(month),
@@ -160,21 +174,22 @@ export function checkWorkingRows(opts: {
   built.forEach((b, i) => {
     const errors: Record<string, string[]> = {};
     for (const [f, list] of Object.entries(b.parsed.errors)) errors[f] = [...list];
-    const warnings: LiveResult['warnings'] = [];
+    // Without a type or posting date the steps are unknown; the posting date can still be past.
+    const d = b.parsed.draft;
+    if (!b.row && d.postingDate && d.postingDate < ctx.today) (errors.postingDate ||= []).push(PLAN_ROW_MESSAGES.postingPast);
     for (const e of validation.errors) {
       if (e.rowNumber !== `in-${i}`) continue;
       const f = cellFieldOf(e.field);
       const list = (errors[f] ||= []);
       if (!list.includes(e.message)) list.push(e.message);
     }
-    for (const w of validation.warnings) if (w.rowNumber === `in-${i}`) warnings.push({ field: cellFieldOf(w.field), code: w.code, message: w.message });
-    const hasErrors = Object.keys(errors).length > 0;
+    for (const f of Object.keys(errors)) if (!errors[f].length) delete errors[f];
     out[b.key] = {
       errors,
-      warnings,
+      warnings: [],
       hints: b.parsed.hints,
       preview: b.preview,
-      status: hasErrors ? 'fix' : warnings.length ? 'warning' : 'ready',
+      status: Object.keys(errors).length ? 'fix' : 'ready',
     };
   });
   return out;
@@ -182,3 +197,65 @@ export function checkWorkingRows(opts: {
 
 /** Postable rows need a posting owner: true when the type has a Post step. */
 export const hasPostStep = (type: string) => isPostableWorkType(type);
+
+/** Saved rows that a submit or resubmit still sends: drafts and rows sent back. */
+export const isCheckedSavedRow = (row: GridRow) => row.editable && (row.rowStatus === 'draft' || row.rowStatus === 'changes_requested');
+
+/**
+ * The creation rules on the plan's saved draft and sent-back rows, as submit will check them:
+ * after the same fill-ins (automatic deadlines spread again from today, the calendar's poster on an
+ * empty Post step). Errors by row id, then by grid field, like checkWorkingRows.
+ */
+export function checkSavedRows(opts: {
+  rows: GridRow[];
+  ruleContext: RuleContext;
+  month: string;
+  calendar: string;
+  /** The row number the grid shows for a saved row (by row id). Default: its place in `rows`. */
+  gridRowOf?: (rowId: string) => number | undefined;
+}): Record<string, Record<string, string[]>> {
+  const { ruleContext: ctx, calendar } = opts;
+  const ownable = ctx.ownable[calendar] || {};
+  const firstPoster = Object.keys(ownable).find((id) => (ownable[id] || []).includes('Post')) || null;
+  if (!opts.rows.some(isCheckedSavedRow)) return {};
+  // The plan's other rows (waiting, approved) are compared for duplicates only.
+  const monthly = opts.rows.map((r, i) => ({ r, gridRow: opts.gridRowOf?.(r.rowId) ?? i + 1 })).filter(({ r }) => r.planKind !== 'individual' || isCheckedSavedRow(r));
+  const context: ValidatableRow[] = monthly
+    .filter(({ r }) => !isCheckedSavedRow(r))
+    .map(({ r, gridRow }) => ({ ...savedAsValidatable(r, gridRow), rowNumber: `ctx-${r.rowId}`, gridRow, contextOnly: true }));
+  const gridRowById = new Map(monthly.map(({ r, gridRow }) => [r.rowId, gridRow]));
+  const rows = opts.rows.filter(isCheckedSavedRow);
+  const checked: ValidatableRow[] = rows.map((r) => {
+    const info = r.postingDate && r.stages?.length ? { stages: r.stages, pipeline: r.pipeline, hasPostStage: r.stages.includes('Post') } : null;
+    const auto = info && r.planKind !== 'individual' ? autoDeadlineKeys(r.postingDate, info as never, ctx.today) : {};
+    return {
+      rowNumber: r.rowId,
+      gridRow: gridRowById.get(r.rowId),
+      topic: r.topic,
+      type: r.type,
+      postingDate: r.postingDate,
+      calendar,
+      needsScript: r.needsScript,
+      needsShoot: r.needsShoot,
+      needsContent: r.needsContent !== false,
+      customStages: r.customStages,
+      sourceVideoLink: r.sourceVideoLink,
+      postingOwnerId: r.ownerIds?.Post || (r.planKind !== 'individual' && r.stages?.includes('Post') ? firstPoster : null),
+      stagePlan: (r.stages || []).map((s) => ({
+        stageKey: s,
+        ownerId: r.ownerIds?.[s] || null,
+        dueKey: (r.ownerSources?.[s]?.deadline !== 'manual' && (auto as Record<string, string>)[s]) || r.stepDeadlines?.[s] || undefined,
+      })),
+    } as ValidatableRow;
+  });
+  const ordered = [...context, ...checked].sort((a, b) => (a.gridRow ?? 0) - (b.gridRow ?? 0));
+  const validation = validatePlanRows(ordered, { ...ctx, today: ctx.today, period: periodOfMonth(opts.month), kind: 'monthly', calendar, now: `${ctx.today}T12:00:00+05:30` });
+  const out: Record<string, Record<string, string[]>> = {};
+  for (const e of validation.errors) {
+    if (!e.rowNumber) continue;
+    const errs = (out[String(e.rowNumber)] ||= {});
+    const list = (errs[cellFieldOf(e.field)] ||= []);
+    if (!list.includes(e.message)) list.push(e.message);
+  }
+  return out;
+}

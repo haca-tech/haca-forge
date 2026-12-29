@@ -222,7 +222,12 @@ export function looksLikeCsv(buffer, mimetype = '') {
 /** Plain text for an ExcelJS cell value. Excel dates (UTC midnight) become YYYY-MM-DD. */
 export function cellText(val) {
   if (val === null || val === undefined) return '';
-  if (val instanceof Date) return isNaN(val.getTime()) ? '' : val.toISOString().slice(0, 10);
+  if (val instanceof Date) {
+    if (isNaN(val.getTime())) return '';
+    // A time-only Excel cell is a Date on Excel's day zero (30 Dec 1899): its time, not that day.
+    if (val.getUTCFullYear() < 1900) return cellTime(val);
+    return val.toISOString().slice(0, 10);
+  }
   if (typeof val === 'object') {
     if (Array.isArray(val.richText)) return val.richText.map((t) => t.text).join('');
     if (val.text !== undefined) return cellText(val.text);
@@ -231,6 +236,22 @@ export function cellText(val) {
     return '';
   }
   return String(val);
+}
+
+/**
+ * A publish-time cell as 'HH:mm'. ExcelJS gives Excel times as UTC Dates (and a plain number as the
+ * fraction of a day), so the time is read in UTC: no IST shift. Text is passed on as written (the
+ * shared parser turns anything that is not a time into 18:00).
+ */
+export function cellTime(val) {
+  const pad = (n) => String(n).padStart(2, '0');
+  if (val instanceof Date) return isNaN(val.getTime()) ? '' : `${pad(val.getUTCHours())}:${pad(val.getUTCMinutes())}`;
+  if (typeof val === 'number' && val >= 0 && val < 1) {
+    const minutes = Math.round(val * 24 * 60) % (24 * 60);
+    return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+  }
+  if (val && typeof val === 'object' && !Array.isArray(val) && val.result !== undefined) return cellTime(val.result);
+  return cellText(val);
 }
 
 export const UNREADABLE_FILE_MESSAGE =
@@ -277,6 +298,59 @@ const LEGACY_DEADLINE_STAGE = {
   designDeadline: 'Design',
 };
 
+/** The field an older-layout (23-column) header holds, or null when the plan does not use it. */
+function legacyFieldForHeader(header) {
+  const val = String(header || '').trim().toLowerCase();
+  if (val.includes('posting date') || val === 'date' || val.includes('publish date') || val.includes('needed-by')) return 'postingDate';
+  else if (val.includes('posting time') || val === 'time' || val.includes('publish time')) return 'postingTime';
+  else if (val.includes('topic') || val.includes('title')) return 'topic';
+  else if (val === 'type' || val.includes('content type') || val.includes('format')) return 'contentType';
+  else if (val.includes('program') || val.includes('event')) return 'programOrEvent';
+  else if (val.includes('brief')) return 'brief';
+  else if (val.includes('reference link') || val.includes('ref link')) return 'referenceLink';
+  else if (val.includes('priority')) return 'priority';
+  else if (val.includes('posting owner') || val.includes('post owner')) return 'postingOwner';
+  // Step dates: "Script Done Date" and "Script Deadline" headers are both the step's deadline.
+  else if (val.includes('content done')) return 'contentDeadline';
+  else if (val.includes('script done')) return 'scriptDeadline';
+  else if (val.includes('shoot done')) return 'shootDeadline';
+  else if (val.includes('edit done')) return 'editDeadline';
+  else if (val.includes('design done')) return 'designDeadline';
+  else if (val.includes('content owner')) return 'contentOwner';
+  else if (val.includes('content deadline')) return 'contentDeadline';
+  else if (val.includes('script owner')) return 'scriptOwner';
+  else if (val.includes('script deadline')) return 'scriptDeadline';
+  else if (val.includes('needs script') || val === 'script') return 'needsScript';
+  else if (val.includes('needs shoot') || val === 'shoot') return 'needsShoot';
+  else if (val.includes('shoot owner')) return 'shootOwner';
+  else if (val.includes('shoot deadline')) return 'shootDeadline';
+  else if (val.includes('edit owner')) return 'editOwner';
+  else if (val.includes('edit deadline')) return 'editDeadline';
+  else if (val.includes('design owner')) return 'designOwner';
+  else if (val.includes('design deadline')) return 'designDeadline';
+  else if (val.includes('source video') || val.includes('video link')) return 'sourceVideoLink';
+  else if (val.includes('content link') || val.includes('drive')) return 'contentLink';
+  else if (val.includes('remark') || val.includes('note')) return 'remarks';
+  return null;
+}
+
+/** Headers of an older-layout file that the plan does not use (listed after the upload). */
+async function legacyUnusedColumns(buffer, mimetype = '') {
+  const sheet = await loadFirstWorksheet(buffer, mimetype);
+  if (!sheet) return [];
+  const out = [];
+  sheet.getRow(1).eachCell((cell) => {
+    const h = cellText(cell.value).trim();
+    if (h && !legacyFieldForHeader(h)) out.push(h);
+  });
+  return out;
+}
+
+/** Template columns that are not plan fields (progress, approval, publishing); step dates are used. */
+const UNUSED_TEMPLATE_KEYS = new Set(
+  PLAN_GRID_COLUMNS.filter((c) => !c.editable && !['scriptDoneDate', 'shootDoneDate', 'editDoneDate'].includes(c.key)).map((c) => c.key)
+);
+
 /**
  * Read an uploaded plan file into grid cell maps.
  * - New layout (18 Excel columns + optional Content/Design Owner): owners by exact name.
@@ -292,19 +366,25 @@ export async function parseBufferToGridInput(buffer, mimetype = '') {
   });
 
   if (isNewPlanLayout(headers.filter(Boolean))) {
-    const keyByCol = headers.map((h) => (h ? planGridColumnForHeader(h) : null));
+    // The template's progress columns (status, approval, published, turnaround) are not plan
+    // fields: like unknown headers they are listed as not used. Step dates are used (as deadlines).
+    const keyByCol = headers.map((h) => {
+      const key = h ? planGridColumnForHeader(h) : null;
+      return key && !UNUSED_TEMPLATE_KEYS.has(key) ? key : null;
+    });
+    const unusedColumns = headers.filter((h, col) => h && !keyByCol[col]);
     const rows = [];
     sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
       if (rowNumber === 1) return;
       const cells = {};
       row.eachCell({ includeEmpty: false }, (cell, col) => {
         const key = keyByCol[col];
-        const text = cellText(cell.value).trim();
+        const text = (key === 'publishTime' ? cellTime(cell.value) : cellText(cell.value)).trim();
         if (key && text) cells[key] = text;
       });
       if (Object.keys(cells).length) rows.push({ rowIndex: rowNumber, cells });
     });
-    return { layout: 'grid', rows };
+    return { layout: 'grid', rows, unusedColumns };
   }
 
   const legacy = await parseBufferToRows(buffer, mimetype);
@@ -317,7 +397,7 @@ export async function parseBufferToGridInput(buffer, mimetype = '') {
     set('postingDate', r.postingDate);
     set('topic', r.topic);
     set('type', r.contentType);
-    set('publishTime', r.postingTime);
+    { const t = cellTime(r.postingTime).trim(); if (t) cells.publishTime = t; }
     set('programOrEvent', r.programOrEvent);
     set('brief', r.brief);
     set('referenceLink', r.referenceLink);
@@ -341,7 +421,7 @@ export async function parseBufferToGridInput(buffer, mimetype = '') {
     if (Object.keys(deadlines).length) cells.deadlines = deadlines;
     return { rowIndex: r.rowIndex, cells };
   });
-  return { layout: 'legacy', rows };
+  return { layout: 'legacy', rows, unusedColumns: await legacyUnusedColumns(buffer, mimetype) };
 }
 
 /**
@@ -358,31 +438,8 @@ export async function parseBufferToRows(buffer, mimetype = '') {
     if (rowNumber === 1) {
       // Map column headers
       row.eachCell((cell, colNumber) => {
-        const val = String(cell.value || '').trim().toLowerCase();
-        if (val.includes('posting date') || val === 'date' || val.includes('publish date') || val.includes('needed-by')) headerMap[colNumber] = 'postingDate';
-        else if (val.includes('posting time') || val === 'time' || val.includes('publish time')) headerMap[colNumber] = 'postingTime';
-        else if (val.includes('topic') || val.includes('title')) headerMap[colNumber] = 'topic';
-        else if (val === 'type' || val.includes('content type') || val.includes('format')) headerMap[colNumber] = 'contentType';
-        else if (val.includes('program') || val.includes('event')) headerMap[colNumber] = 'programOrEvent';
-        else if (val.includes('brief')) headerMap[colNumber] = 'brief';
-        else if (val.includes('reference link') || val.includes('ref link')) headerMap[colNumber] = 'referenceLink';
-        else if (val.includes('priority')) headerMap[colNumber] = 'priority';
-        else if (val.includes('posting owner') || val.includes('post owner')) headerMap[colNumber] = 'postingOwner';
-        else if (val.includes('content owner')) headerMap[colNumber] = 'contentOwner';
-        else if (val.includes('content deadline')) headerMap[colNumber] = 'contentDeadline';
-        else if (val.includes('script owner')) headerMap[colNumber] = 'scriptOwner';
-        else if (val.includes('script deadline')) headerMap[colNumber] = 'scriptDeadline';
-        else if (val.includes('needs script') || val === 'script') headerMap[colNumber] = 'needsScript';
-        else if (val.includes('needs shoot') || val === 'shoot') headerMap[colNumber] = 'needsShoot';
-        else if (val.includes('shoot owner')) headerMap[colNumber] = 'shootOwner';
-        else if (val.includes('shoot deadline')) headerMap[colNumber] = 'shootDeadline';
-        else if (val.includes('edit owner')) headerMap[colNumber] = 'editOwner';
-        else if (val.includes('edit deadline')) headerMap[colNumber] = 'editDeadline';
-        else if (val.includes('design owner')) headerMap[colNumber] = 'designOwner';
-        else if (val.includes('design deadline')) headerMap[colNumber] = 'designDeadline';
-        else if (val.includes('source video') || val.includes('video link')) headerMap[colNumber] = 'sourceVideoLink';
-        else if (val.includes('content link') || val.includes('drive')) headerMap[colNumber] = 'contentLink';
-        else if (val.includes('remark') || val.includes('note')) headerMap[colNumber] = 'remarks';
+        const field = legacyFieldForHeader(cell.value);
+        if (field) headerMap[colNumber] = field;
       });
       return;
     }

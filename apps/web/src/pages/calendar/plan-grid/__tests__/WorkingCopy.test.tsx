@@ -6,6 +6,7 @@ import '@testing-library/jest-dom';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { PlanGrid } from '../PlanGrid';
+import { ApiError } from '../../../../lib/api';
 import type { GridData, RuleContext } from '../types';
 
 // These tests wait on real autosave timers (~800 ms): a busy machine needs more than the default 5 s.
@@ -16,6 +17,7 @@ let gridResponse: GridData;
 let workingCopyGet: any = null;
 let putMode: 'ok' | 'offline' = 'ok';
 let saveReadyHandler: (body: any) => any = () => ({});
+let submitHandler: ((url: string) => any) | null = null;
 
 vi.mock('../../../../context/AuthContext', () => ({ useAuth: () => ({ user: { id: 'u-sm', role: 'sm_manager', name: 'Sana' }, hasPermission: () => true }) }));
 vi.mock('../../../../lib/api', async () => {
@@ -37,6 +39,7 @@ vi.mock('../../../../lib/api', async () => {
       const body = opts.body instanceof FormData ? Object.fromEntries(opts.body.entries()) : opts.body ? JSON.parse(opts.body) : undefined;
       calls.push({ url, method, body });
       if (url.startsWith('/api/calendar-plans/grid?')) return { data: gridResponse };
+      if (url.endsWith('/submit') && submitHandler) return submitHandler(url);
       if (url.startsWith('/api/calendar-plans/working-copy/save-ready')) return { data: saveReadyHandler(body) };
       if (url.startsWith('/api/calendar-plans/working-copy')) {
         if (method === 'GET') return { data: workingCopyGet };
@@ -57,11 +60,12 @@ const people = [
   { _id: 'p-riya', name: 'Riya Krishnan', role: 'executive', workPreferences: ['Edit'] },
   { _id: 'p-designer', name: 'Dia Designer', role: 'executive', workPreferences: ['Design'] },
   { _id: 'p-sm', name: 'Sana SM', role: 'sm_manager', workPreferences: ['Post'] },
+  { _id: 'p-shoot', name: 'Kiran Shoot', role: 'executive', workPreferences: ['Shoot'] },
 ];
 const ruleContext: RuleContext = {
   today: '2031-11-01',
   people: Object.fromEntries(people.map((p) => [p._id, { name: p.name, status: 'active', role: p.role, jobRole: '', workPreferences: [] }])),
-  ownable: { sm: { 'p-writer': ['Script', 'Content'], 'p-editor': ['Edit'], 'p-riya': ['Edit'], 'p-designer': ['Design'], 'p-sm': ['Post'] } },
+  ownable: { sm: { 'p-writer': ['Script', 'Content'], 'p-editor': ['Edit'], 'p-riya': ['Edit'], 'p-designer': ['Design'], 'p-sm': ['Post'], 'p-shoot': ['Shoot'] } },
   candidates: people.map((p) => ({ id: p._id, name: p.name, role: p.role, workPreferences: [], steps: [] })),
 };
 const grid = (over: Partial<GridData> = {}): GridData => ({
@@ -86,6 +90,7 @@ beforeEach(() => {
   store.clear();
   workingCopyGet = null;
   putMode = 'ok';
+  submitHandler = null;
   gridResponse = grid();
   vi.stubGlobal('localStorage', {
     getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
@@ -121,8 +126,8 @@ describe('Working copy: live checks', () => {
   it('rows are checked as they change, without the server; badges and the summary follow', async () => {
     await renderGrid();
     await paste('Posting Date\tTopic\tType\r\n28 Oct, 2031\tPast post\tStatic Post\r\n20 Nov, 2031\tGood post\tStatic Post');
-    expect(summary()).toBe('1 ready · 1 needs fixes · 0 warnings');
-    expect(screen.getByText('Posting date 28 Oct 2031 is in the past.')).toBeInTheDocument();
+    expect(summary()).toBe('1 ready · 1 needs fixes');
+    expect(screen.getByText('The posting date is in the past.')).toBeInTheDocument();
     expect(screen.getAllByText('Needs fixes').length).toBeGreaterThan(0);
     // Fix the date: the error and the badge clear at once.
     const before = calls.length;
@@ -130,7 +135,7 @@ describe('Working copy: live checks', () => {
       fireEvent.change(screen.getAllByLabelText(/^Posting Date, row 1/)[0], { target: { value: '2031-11-21' } });
       fireEvent.blur(screen.getAllByLabelText(/^Posting Date, row 1/)[0]);
     });
-    await waitFor(() => expect(summary()).toBe('2 ready · 0 need fixes · 0 warnings'));
+    await waitFor(() => expect(summary()).toBe('2 ready · 0 need fixes'));
     expect(screen.queryByText(/is in the past/)).not.toBeInTheDocument();
     expect(calls.slice(before).some((c) => c.url.includes('/grid/rows'))).toBe(false);
   });
@@ -138,22 +143,23 @@ describe('Working copy: live checks', () => {
   it('automatic deadlines are shown, never before today, and follow date, type and workflow changes', async () => {
     await renderGrid();
     await paste('Posting Date\tTopic\tType\r\n3 Nov, 2031\tSoon reel\tReel');
-    // A full reel two days out: spread from today, a tight-schedule warning, no error.
-    expect(summary()).toBe('1 ready · 0 need fixes · 1 warning');
+    // A full reel two days out: spread from today; a close date is allowed (no warning, no error).
+    expect(summary()).toBe('1 ready · 0 need fixes');
     expect(screen.getByLabelText(/^Script \/ Content deadline, row 1.*automatic/i)).toHaveValue('2031-11-01');
     expect(screen.getAllByTestId('auto-deadline-chip').length).toBeGreaterThan(0);
-    // Workflow change: Edit only needs a source link; the steps follow.
+    // Workflow change: the steps follow; Edit only no longer needs a source link.
     fireEvent.change(screen.getByLabelText(/^Workflow, row 1/i), { target: { value: 'edit_only' } });
-    await waitFor(() => expect(summary()).toBe('0 ready · 1 needs fixes · 0 warnings'));
-    expect(screen.getAllByText(/Edit only needs a source video link/).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.queryByLabelText(/^Script \/ Content deadline, row 1/i)).not.toBeInTheDocument());
+    expect(summary()).toBe('1 ready · 0 need fixes');
+    expect(screen.queryByText(/source video link/)).not.toBeInTheDocument();
   });
 
   it('a hand-picked owner is kept when the date changes; unknown names get clickable close matches', async () => {
     await renderGrid();
     await paste('Posting Date\tTopic\tType\tEdit Owner\r\n20 Nov, 2031\tNamed reel\tReel\tRiya K');
-    expect(screen.getByText(/No active person is named exactly "Riya K"\. Did you mean Riya Krishnan\?/)).toBeInTheDocument();
+    expect(screen.getByText('Select the owner from the list.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Use Riya Krishnan' }));
-    await waitFor(() => expect(screen.queryByText(/Did you mean/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Select the owner from the list.')).not.toBeInTheDocument());
     await act(async () => {
       fireEvent.change(screen.getAllByLabelText(/^Posting Date, row 1/)[0], { target: { value: '2031-11-25' } });
       fireEvent.blur(screen.getAllByLabelText(/^Posting Date, row 1/)[0]);
@@ -237,15 +243,13 @@ describe('Working copy: save ready rows', () => {
 });
 
 describe('Quick fixes in the grid', () => {
-  it('per row: move a past date, use a shorter workflow, remove', async () => {
+  it('per row: move a past date; a close date has no fixes (it is allowed)', async () => {
     await renderGrid();
     await paste('Posting Date\tTopic\tType\r\n28 Oct, 2031\tPast row\tStory\r\n2 Nov, 2031\tTomorrow reel\tReel\r\n20 Nov, 2031\tUnwanted\tStory');
-    expect(summary()).toBe('2 ready · 1 needs fixes · 1 warning');
+    expect(summary()).toBe('2 ready · 1 needs fixes');
+    expect(screen.queryByRole('group', { name: 'Quick fixes for row Tomorrow reel' })).not.toBeInTheDocument();
     fireEvent.click(within(screen.getByRole('group', { name: 'Quick fixes for row Past row' })).getByRole('button', { name: 'Move to 3 Nov 2031' }));
-    await waitFor(() => expect(summary()).toBe('3 ready · 0 need fixes · 1 warning'));
-    fireEvent.click(within(screen.getByRole('group', { name: 'Quick fixes for row Tomorrow reel' })).getByRole('button', { name: 'Use Edit only' }));
-    // Edit only needs a source link: the fix is applied, the row now asks for the link.
-    await waitFor(() => expect(screen.getAllByText(/Edit only needs a source video link/).length).toBeGreaterThan(0));
+    await waitFor(() => expect(summary()).toBe('3 ready · 0 need fixes'));
     expect(screen.getByDisplayValue('Unwanted')).toBeInTheDocument();
   });
 
@@ -255,14 +259,14 @@ describe('Quick fixes in the grid', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Select rows with date problems' }));
     expect(screen.getByText('2 selected')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Move selected to earliest valid dates' }));
-    await waitFor(() => expect(summary()).toBe('3 ready · 0 need fixes · 0 warnings'));
+    await waitFor(() => expect(summary()).toBe('3 ready · 0 need fixes'));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Fine' }));
     fireEvent.click(screen.getByRole('button', { name: 'Remove selected' }));
     await waitFor(() => expect(screen.queryByDisplayValue('Fine')).not.toBeInTheDocument());
     expect(screen.getByDisplayValue('Old one')).toBeInTheDocument();
   });
 
-  it('before Submit: draft rows whose dates have passed are counted, and fixed in one click', async () => {
+  it('before Submit: a draft row whose date has passed shows the message on its cell, and its fix', async () => {
     const draft = (rowId: string, postingDate: string, topic: string) => ({
       rowId, rowStatus: 'draft', editable: true, postingDate, topic, type: 'Story', scriptStatus: 'N/A', scriptDoneDate: '', scriptOwner: '', shootStatus: 'N/A', shootDoneDate: '',
       shootOwner: '', editStatus: 'N/A', editDoneDate: '', editOwner: '', approvalStatus: '', approvalDate: '', publishedDate: '', postingOwner: 'Sana SM', turnaroundDays: null,
@@ -272,8 +276,15 @@ describe('Quick fixes in the grid', () => {
     });
     gridResponse = grid({ rows: [draft('r1', '2031-10-30', 'Saved last week') as any, draft('r2', '2031-11-25', 'Still fine') as any] });
     await renderGrid();
-    expect(await screen.findByTestId('stale-dates')).toHaveTextContent('1 row now has dates in the past.');
-    fireEvent.click(screen.getByRole('button', { name: 'Fix all: move to the earliest valid dates' }));
+    // Checked again when the grid opens: the message is on the Posting Date cell, the row is marked.
+    const cell = await screen.findByLabelText(/^Posting Date, row 1, Saved last week/);
+    expect(cell).toHaveAttribute('aria-invalid', 'true');
+    expect(document.getElementById(cell.getAttribute('aria-describedby')!)).toHaveTextContent('The posting date is in the past.');
+    expect(screen.getByRole('rowheader', { name: /Saved last week.*Needs fixes/ })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: /Still fine/ }).textContent).not.toMatch(/Needs fixes/);
+    // The problem list names the row and column.
+    expect(within(screen.getByTestId('problem-list')).getByRole('button', { name: 'Row 1 · Posting Date: The posting date is in the past.' })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Quick fixes for row Saved last week' })).getByRole('button', { name: 'Move to 3 Nov 2031' }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/calendar-plans/grid/rows')).toBe(true));
     const sent = calls.find((c) => c.url === '/api/calendar-plans/grid/rows')!.body.rows[0];
     expect(sent).toMatchObject({ rowId: 'r1', cells: { postingDate: '2031-11-03' } });
@@ -284,9 +295,9 @@ describe('Working copy: found in the browser check', () => {
   it('a close name typed in Script / Content on a design row offers its "Use <name>" button', async () => {
     await renderGrid();
     await paste('Posting Date\tTopic\tType\tScript Owner\r\n20 Nov, 2031\tDesign named\tStatic Post\tAsha W');
-    expect(screen.getByText(/Did you mean Asha Writer\?/)).toBeInTheDocument();
+    expect(screen.getByText('Select the owner from the list.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Use Asha Writer' }));
-    await waitFor(() => expect(screen.queryByText(/Did you mean/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Select the owner from the list.')).not.toBeInTheDocument());
   });
 
   it('a grid load that answers after the working copy joined never drops it (no empty autosave)', async () => {
@@ -310,5 +321,93 @@ describe('Working copy: found in the browser check', () => {
     expect(screen.getByDisplayValue('Must survive')).toBeInTheDocument();
     expect(puts().every((p) => p.body.rows.length > 0)).toBe(true);
     api.mockImplementation(original);
+  });
+});
+
+describe('Creation rules on screen: a red row always shows why', () => {
+  const draft = (rowId: string, postingDate: string, topic: string, over: Record<string, unknown> = {}) => ({
+    rowId, rowStatus: 'draft', editable: true, postingDate, topic, type: 'Story', scriptStatus: 'N/A', scriptDoneDate: '', scriptOwner: '', shootStatus: 'N/A', shootDoneDate: '',
+    shootOwner: '', editStatus: 'N/A', editDoneDate: '', editOwner: '', approvalStatus: '', approvalDate: '', publishedDate: '', postingOwner: 'Sana SM', turnaroundDays: null,
+    remarks: '', brief: 'b', publishTime: '18:00', contentLink: '', reviewFeedback: '', stepDeadlines: { Content: postingDate, Design: postingDate, Post: postingDate },
+    ownerSources: {}, ownerIds: { Content: 'p-writer', Design: 'p-designer', Post: 'p-sm' }, contentOwner: '', designOwner: '', contentStatus: '', designStatus: '',
+    needsScript: false, needsShoot: false, needsContent: true, programOrEvent: '', referenceLink: '', priority: 'Normal', sourceVideoLink: '', pipeline: 'design', stages: ['Content', 'Design', 'Post'],
+    ...over,
+  });
+  /** Every row marked "Needs fixes" has at least one message visible on it, in this view. */
+  const everyRedRowShowsWhy = () => {
+    for (const rh of screen.getAllByRole('rowheader')) {
+      const tr = rh.closest('tr')!;
+      const red = within(tr).queryAllByText('Needs fixes').length > 0 || /Needs fixes/.test(rh.textContent || '');
+      const shown = tr.textContent!.includes('⚠');
+      expect({ row: rh.textContent, red, shown: red ? shown : true }).toEqual({ row: rh.textContent, red, shown: true });
+    }
+  };
+
+  it('Simple view: owner and deadline problems show in the Team & deadlines cell, unsaved rows too; fixing clears the red at once', async () => {
+    store.set('planGrid.view', 'simple');
+    await renderGrid();
+    await paste('Posting Date\tTopic\tType\tEdit Owner\tScript Deadline\r\n20 Nov, 2031\tNamed reel\tReel\tNobody Known\t2031-10-20\r\n21 Nov, 2031\tFine reel\tReel\t\t');
+    expect(summary()).toBe('1 ready · 1 needs fixes');
+    const team = screen.getAllByText(/Select the owner from the list\. The Script deadline is in the past\./);
+    expect(team.length).toBe(1);
+    everyRedRowShowsWhy();
+    // Detailed view: the same messages under their own cells.
+    fireEvent.click(screen.getByRole('button', { name: /Detailed/ }));
+    expect(await screen.findByText('Select the owner from the list.')).toBeInTheDocument();
+    expect(screen.getByText('The Script deadline is in the past.')).toBeInTheDocument();
+    everyRedRowShowsWhy();
+    // Fix the deadline cell: that message goes at once; the owner one stays until fixed.
+    await act(async () => {
+      const cell = screen.getByLabelText(/^Script \/ Content Deadline, row 1/);
+      fireEvent.change(cell, { target: { value: '2031-11-10' } });
+      fireEvent.blur(cell);
+    });
+    await waitFor(() => expect(screen.queryByText('The Script deadline is in the past.')).not.toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText(/^Edit Owner, row 1/), { target: { value: 'p-riya' } });
+    await waitFor(() => expect(summary()).toBe('2 ready · 0 need fixes'));
+    expect(screen.queryAllByText('Needs fixes').filter((el) => el.classList.contains('status-chip'))).toHaveLength(0);
+    expect(screen.queryByText(/⚠/)).not.toBeInTheDocument();
+  });
+
+  it('a failed submit lists each problem with its row and column; selecting one goes to the cell', async () => {
+    gridResponse = grid({ rows: [draft('r1', '2031-11-20', 'Fine one') as any, draft('r2', '2031-11-22', 'Server says no') as any] });
+    submitHandler = () => {
+      throw new ApiError('Cannot submit plan: …', 'PLAN_SUBMISSION_BLOCKED', 400, {
+        problems: [{ rowId: 'r2', topic: 'Server says no', field: 'stages.Design.ownerId', cell: 'designOwner', message: 'Dia Designer is not an active worker. Select someone else.' }],
+      });
+    };
+    await renderGrid();
+    await screen.findByLabelText(/^Posting Date, row 2, Server says no/);
+    fireEvent.click(screen.getByRole('button', { name: /Submit for review/ }));
+    expect(await screen.findByText(/Not sent: 1 problem needs fixing/)).toBeInTheDocument();
+    const item = within(screen.getByTestId('problem-list')).getByRole('button', { name: 'Row 2 · Design owner: Dia Designer is not an active worker. Select someone else.' });
+    // The message is also under the cell, and the row is marked.
+    expect(screen.getByLabelText(/^Design Owner, row 2/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('rowheader', { name: /Server says no.*Needs fixes/ })).toBeInTheDocument();
+    everyRedRowShowsWhy();
+    fireEvent.click(item);
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/^Design Owner, row 2/)));
+  });
+
+  it('after a page reload, the empty new-row line never shares a restored row\'s messages', async () => {
+    // A fresh page load starts the line counter again; rows kept from an earlier visit carry keys
+    // like "new-1", which must not match the empty line made on this load.
+    vi.resetModules();
+    const { PlanGrid: FreshGrid } = await import('../PlanGrid');
+    workingCopyGet = { version: 2, fileName: '', planId: 'plan1', rows: [1, 2, 3].map((n) => ({ key: `new-${n}`, cells: { postingDate: '2031-10-20', topic: '', type: '' }, origin: 'typed' })) };
+    render(<FreshGrid initialCalendar="sm" initialMonth="2031-11" initialPlanId="plan1" onClose={() => {}} />);
+    await screen.findByRole('region', { name: 'Working copy' });
+    await waitFor(() => expect(summary()).toBe('0 ready · 3 need fixes'));
+    expect(screen.getAllByText('The posting date is in the past.')).toHaveLength(3);
+    expect(screen.getAllByText('Enter a topic.')).toHaveLength(3);
+    everyRedRowShowsWhy();
+  });
+
+  it('a draft row opened later is checked again (no old status kept)', async () => {
+    gridResponse = grid({ rows: [draft('r1', '2031-11-20', 'Fine one') as any] });
+    await renderGrid();
+    await screen.findByLabelText(/^Posting Date, row 1, Fine one/);
+    expect(screen.queryByText('Needs fixes')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('problem-list')).not.toBeInTheDocument();
   });
 });

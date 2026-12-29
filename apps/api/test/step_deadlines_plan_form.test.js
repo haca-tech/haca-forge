@@ -183,7 +183,7 @@ describe('STEP DEADLINES IN THE PLAN ROW FORM SUITE', () => {
       });
     });
 
-    it('rejects Reel without shoot when sourceVideoLink is missing', async () => {
+    it('accepts an Edit only Reel without a source video link (only an entered link is checked)', async () => {
       const futureDate = new Date();
       futureDate.setDate(futureDate.getDate() + 14);
 
@@ -204,12 +204,10 @@ describe('STEP DEADLINES IN THE PLAN ROW FORM SUITE', () => {
           ],
         });
 
-      expect(res.status).toBe(400);
-      expect(res.body.code).toBe('PLAN_VALIDATION_FAILED');
-      expect(res.body.error.details.some((e) => e.code === 'MISSING_SOURCE_VIDEO')).toBe(true);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
     });
 
-    it('rejects step deadline scheduled after posting date (Deadline > F)', async () => {
+    it('accepts a step deadline after the posting date (any gap is allowed)', async () => {
       const futureDate = new Date();
       futureDate.setDate(futureDate.getDate() + 10);
       const postingDateStr = futureDate.toISOString().slice(0, 10);
@@ -250,12 +248,10 @@ describe('STEP DEADLINES IN THE PLAN ROW FORM SUITE', () => {
           ],
         });
 
-      expect(res.status).toBe(400);
-      expect(res.body.code).toBe('PLAN_VALIDATION_FAILED');
-      expect(res.body.error.details.some((e) => e.code === 'DEADLINE_AFTER_POSTING')).toBe(true);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
     });
 
-    it('rejects out-of-order stage deadlines (e.g. Edit deadline earlier than Shoot deadline)', async () => {
+    it('accepts stage deadlines in any order (e.g. Edit before Shoot)', async () => {
       const futureDate = new Date();
       futureDate.setDate(futureDate.getDate() + 12);
       const postingDateStr = futureDate.toISOString().slice(0, 10);
@@ -299,9 +295,7 @@ describe('STEP DEADLINES IN THE PLAN ROW FORM SUITE', () => {
           ],
         });
 
-      expect(res.status).toBe(400);
-      expect(res.body.code).toBe('PLAN_VALIDATION_FAILED');
-      expect(res.body.error.details.some((e) => e.code === 'OUT_OF_ORDER_DEADLINES')).toBe(true);
+      expect(res.status, JSON.stringify(res.body)).toBe(201);
     });
 
     it('accepts valid Reel row with full step deadlines and owners', async () => {
@@ -362,9 +356,8 @@ describe('STEP DEADLINES IN THE PLAN ROW FORM SUITE', () => {
         });
 
       expect(res.status).toBe(201);
-      expect(res.body.data.rows.length).toBe(1);
-
-      const savedRow = res.body.data.rows[0];
+      // The plan also holds the rows the tests above added (they are allowed now).
+      const savedRow = res.body.data.rows.find((r) => r.topic === 'StepDeadlinesTest Valid Full Reel');
       expect(savedRow.topic).toBe('StepDeadlinesTest Valid Full Reel');
       expect(savedRow.stagePlan.length).toBe(4);
       const savedPosterId = typeof savedRow.postingOwnerId === 'object' && savedRow.postingOwnerId !== null

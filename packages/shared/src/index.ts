@@ -4023,6 +4023,16 @@ HEADER_TO_COLUMN.set("event", "programOrEvent");
 HEADER_TO_COLUMN.set("publish time (24h)", "publishTime");
 HEADER_TO_COLUMN.set("turnaround", "turnaroundDays");
 HEADER_TO_COLUMN.set("turnaround days", "turnaroundDays");
+// Step dates under "Deadline" headers (older files, pasted sheets): read like the Done Date columns,
+// as the steps' planned deadlines (Content and Design dates go to those steps on design rows).
+for (const [h, key] of [
+  ["script deadline", "scriptDoneDate"],
+  ["content deadline", "scriptDoneDate"],
+  ["script / content deadline", "scriptDoneDate"],
+  ["shoot deadline", "shootDoneDate"],
+  ["edit deadline", "editDoneDate"],
+  ["design deadline", "editDoneDate"],
+] as const) HEADER_TO_COLUMN.set(h, key);
 
 /** Column key for a grid/template header, or null if it is not one. */
 export function planGridColumnForHeader(header: string): PlanGridColumnKey | null {
@@ -4114,10 +4124,14 @@ export function pastedRowsToCells(
   const unknownHeaders: string[] = [];
   let body = rows;
   if (headerDetected) {
+    // Columns the plan does not use: unknown headers, and the template's progress columns (status,
+    // approval, published, turnaround). Step dates ("Done Date" / "Deadline") are used.
+    const used = new Set<string>(["scriptDoneDate", "shootDoneDate", "editDoneDate"]);
+    const readOnly = new Set<string>(PLAN_GRID_COLUMNS.filter((c) => !c.editable && !used.has(c.key)).map((c) => c.key));
     keys = first.map((h) => {
       const k = planGridColumnForHeader(h);
-      if (!k && h.trim()) unknownHeaders.push(h.trim());
-      return k;
+      if ((!k || readOnly.has(k)) && h.trim()) unknownHeaders.push(h.trim());
+      return k && !readOnly.has(k) ? k : null;
     });
     body = rows.slice(1);
   } else if (PLAN_GRID_EXTRA_COLUMNS.some((c) => c.key === startColumn)) {

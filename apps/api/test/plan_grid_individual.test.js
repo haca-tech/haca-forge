@@ -52,7 +52,8 @@ describe('Plan grid lists individual work', () => {
     expect(monthly.status).toBe(201);
     const monthlyPlanId = monthly.body.data.plan._id;
 
-    // Individual work without step owners cannot be submitted.
+    // Individual work without step owners: they are filled at submit (rule 6: fill empty owners
+    // first), so it is sent.
     const unownedIndiv = await request(app)
       .post('/api/calendar-plans')
       .set(as('sm'))
@@ -65,9 +66,10 @@ describe('Plan grid lists individual work', () => {
         rows: [{ topic: 'PGI unowned post', type: 'Static Post', postingDate: '2032-02-11', brief: 'One-off.', needsScript: false, needsShoot: false }],
       });
     expect(unownedIndiv.status).toBe(201);
-    const blockedRes = await request(app).post(`/api/calendar-plans/${unownedIndiv.body.data._id}/submit`).set(as('sm'));
-    expect(blockedRes.status).toBe(400);
-    expect(blockedRes.body.error.code).toBe('PLAN_SUBMISSION_BLOCKED');
+    const filledRes = await request(app).post(`/api/calendar-plans/${unownedIndiv.body.data._id}/submit`).set(as('sm'));
+    expect(filledRes.status, JSON.stringify(filledRes.body)).toBe(200);
+    const filledRow = await ContentPiece.findOne({ planId: unownedIndiv.body.data._id }).lean();
+    expect(filledRow.stagePlan.filter((s) => s.stageKey !== 'Post').every((s) => s.ownerId && s.dueDate)).toBe(true);
 
     // Individual work, created with all step owners & dates assigned.
     const indiv = await request(app)

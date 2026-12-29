@@ -110,6 +110,8 @@ describe('Deadlines and auto owners', () => {
     await ContentPiece.updateOne({ _id: stale._id }, { $set: { rowStatus: 'draft', 'stagePlan.0.dueDate': keyToStoredDate(addDaysKey(today, -1)), 'stagePlan.0.dueDateSource': 'manual' } });
     const blocked = await request(app).post(`/api/calendar-plans/${plan._id}/submit`).set(as('sm'));
     expect(blocked.status).toBe(400);
-    expect(blocked.body.error?.message || JSON.stringify(blocked.body)).toMatch(/Content deadline .+ is in the past/);
+    expect(blocked.body.error?.message || JSON.stringify(blocked.body)).toMatch(/The Content deadline is in the past\./);
+    // Each problem names its row and cell, so the grid can go to it.
+    expect(blocked.body.error.details.problems).toEqual([{ rowId: String(stale._id), topic: `${TAG} saved last week`, field: 'stages.Content.dueDate', cell: 'deadline.Content', message: 'The Content deadline is in the past.' }]);
   });
 });

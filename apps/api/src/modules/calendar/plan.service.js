@@ -46,8 +46,9 @@ import {
   isStepStarted,
 } from '@mmp/shared';
 import { recommendAssignee } from '../assignment/service.js';
-import { validatePlanAndRows } from './validation.js';
+import { validatePlanAndRows, inGridOrder } from './validation.js';
 import { ownerProblem } from '../workItems/ownerRule.js';
+import { autofillRowPlan, buildAutofillContext } from './autofill.service.js';
 import * as access from '../../lib/accessResolver.js';
 import { hasPermission, isSuperuser, plannerRoles } from '../../lib/roleAccess.js';
 import { assertPlanEditor, requireReason, storeRowEditRequest, requestPlanMove, requested } from './editRequest.service.js';
@@ -63,6 +64,42 @@ function plannedStepsAsIstDays(stagePlan) {
       ...(key ? { dueDate: istDateKeyToDate(key), dueDateSource: sp?.dueDateSource || 'manual' } : {}),
       ...(sp?.ownerId ? { ownerSource: sp?.ownerSource || 'manual' } : {}),
     };
+  });
+}
+
+const plainStep = (s) => (s && typeof s.toObject === 'function' ? s.toObject() : { ...s });
+
+/**
+ * Creation rules 6 and 8: empty owners and deadlines are filled before a row is checked (the same
+ * suggestions as the grid's autofill). A value already set (by hand, from a file or saved) is never
+ * replaced; steps the row does not have are dropped. Returns the step plan, or null when nothing
+ * was missing.
+ */
+async function fillEmptySteps(row, calendar, contextRef) {
+  const normType = normalizeWorkType(row.type || row.contentType || '');
+  const postingKey = dateKeyOf(row.postingDate);
+  if (!normType || !postingKey) return null;
+  const flags = { needsScript: Boolean(row.needsScript), needsShoot: Boolean(row.needsShoot), needsContent: row.needsContent !== false, customStages: Array.isArray(row.customStages) && row.customStages.length ? [...row.customStages] : null };
+  const info = rowPipeline(normType, flags);
+  const current = new Map((row.stagePlan || []).map((s) => [s.stageKey, plainStep(s)]));
+  const ownerOf = (k) => (k === 'Post' ? row.postingOwnerId || current.get(k)?.ownerId : current.get(k)?.ownerId);
+  const missing = info.stages.filter((k) => !ownerOf(k) || !dateKeyOf(current.get(k)?.dueDate));
+  if (!missing.length) return null;
+  contextRef.ctx ||= await buildAutofillContext({ calendar });
+  const af = await autofillRowPlan({ type: normType, postingDate: postingKey, ...flags, calendar, context: contextRef.ctx });
+  const byStage = new Map(af.stages.map((s) => [s.stageKey, s]));
+  return info.stages.map((k) => {
+    const s = current.get(k) || { stageKey: k };
+    const a = byStage.get(k);
+    if (!ownerOf(k) && a?.ownerId) {
+      s.ownerId = a.ownerId;
+      s.ownerSource = 'suggested';
+    }
+    if (!dateKeyOf(s.dueDate) && a?.dueDate) {
+      s.dueDate = a.dueDate;
+      s.dueDateSource = 'auto';
+    }
+    return s;
   });
 }
 
@@ -585,10 +622,23 @@ export async function addRowsToPlan(id, rows, user) {
   const defaultPoster = (await access.postersFor(plan)).defaultPoster;
   const defaultPosterId = defaultPoster?._id ? String(defaultPoster._id) : null;
 
-  // Validate incoming rows
+  // Rules 6 and 8: empty owners and deadlines are filled first (a value given is kept).
+  const fillCtx = {};
+  rows = await Promise.all(
+    rows.map(async (r) => {
+      const rawType = r.type || r.contentType || 'Static Post';
+      const lower = rawType.toLowerCase();
+      const flags = lower === 'reel a' ? { needsScript: true, needsShoot: true } : lower === 'reel b' ? { needsScript: false, needsShoot: true } : lower === 'reel c' ? { needsScript: false, needsShoot: false } : {};
+      const filled = await fillEmptySteps({ ...r, ...flags, type: rawType, stagePlan: plannedStepsAsIstDays(r.stagePlan) }, plan.calendar || 'sm', fillCtx);
+      return filled ? { ...r, stagePlan: filled } : r;
+    })
+  );
+
+  // Validate incoming rows (the plan's rows are compared for duplicates only; new rows follow them).
+  const planRows = plan.kind === 'individual' ? [] : inGridOrder(await ContentPiece.find({ planId: plan._id }).select('postingDate createdAt topic contentType calendar').lean());
   const validation = await validatePlanAndRows({
     plan,
-    rows: rows.map((r) => {
+    rows: [...planRows.map((r) => ({ ...r, type: r.contentType, rowNumber: `ctx-${r.gridRow}`, contextOnly: true }))].concat(rows.map((r, i) => {
       const rawType = r.type || r.contentType || 'Static Post';
       const normType = normalizeWorkType(rawType);
       let needsScript = Boolean(r.needsScript);
@@ -631,8 +681,9 @@ export async function addRowsToPlan(id, rows, user) {
         ...(customStages ? { customStages } : {}),
         brief: derivedBrief,
         postingOwnerId,
+        gridRow: planRows.length + i + 1,
       };
-    }),
+    })),
     isSubmitting: false,
   });
 
@@ -1046,6 +1097,25 @@ export async function submitRow(planId, rowId, user) {
       (piece.topic ? `Brief for ${piece.topic}` : 'Deliverable brief');
   }
 
+  // Resubmit: the same fill-ins and the same creation rules as a plan submit.
+  const defaultPoster = (await access.postersFor(plan)).defaultPoster;
+  healRowForSubmit(piece, plan, defaultPoster?._id ? String(defaultPoster._id) : null);
+  const filled = await fillEmptySteps(piece, plan.calendar || 'sm', {});
+  if (filled) {
+    piece.stagePlan = filled;
+    piece.markModified('stagePlan');
+  }
+  // The plan's other rows are compared for duplicates only, in grid order.
+  const others = plan.kind === 'individual' ? [] : await ContentPiece.find({ planId: plan._id, _id: { $ne: piece._id } }).select('postingDate createdAt topic contentType calendar').lean();
+  const validation = await validatePlanAndRows({
+    plan: plan.toObject(),
+    rows: inGridOrder([...others.map((r) => ({ ...r, type: r.contentType, contextOnly: true })), { ...piece.toObject(), rowNumber: String(piece._id) }]),
+    isSubmitting: true,
+  });
+  if (!validation.isValid) {
+    throw submissionBlocked('Cannot resubmit row', validation);
+  }
+
   const wasSentBack = piece.rowStatus === 'changes_requested';
   piece.rowStatus = 'submitted';
   piece.submittedById = user._id || user.userId;
@@ -1088,6 +1158,108 @@ export async function submitRow(planId, rowId, user) {
  * Moves draft and changes_requested rows to 'submitted'
  * Notifies all Creative Managers
  */
+/**
+ * The fill-ins a row gets before submit or resubmit: the type spelled as in the list, a brief,
+ * the calendar, automatic deadlines spread again from today (deadlines set by hand or read from a
+ * file are never moved) and the calendar's default poster. Returns true when the row changed.
+ */
+function healRowForSubmit(row, plan, defaultPosterId) {
+  let changed = false;
+  const rawType = (row.type || row.contentType || '').trim();
+  const norm = normalizeWorkType(rawType);
+
+  if (norm && norm !== row.type) {
+    row.type = norm;
+    changed = true;
+  }
+  if (norm && norm !== row.contentType) {
+    row.contentType = norm;
+    changed = true;
+  }
+
+  if (rawType.toLowerCase() === 'reel a') {
+    row.needsScript = true;
+    row.needsShoot = true;
+    changed = true;
+  } else if (rawType.toLowerCase() === 'reel b') {
+    row.needsScript = false;
+    row.needsShoot = true;
+    changed = true;
+  } else if (rawType.toLowerCase() === 'reel c') {
+    row.needsScript = false;
+    row.needsShoot = false;
+    changed = true;
+  }
+  // An Edit only reel stays Edit only, with or without a source video link (no longer required).
+
+  if (!row.brief || !String(row.brief).trim()) {
+    row.brief =
+      (row.remarks && String(row.remarks).trim()) ||
+      (row.contentLink && String(row.contentLink).trim()) ||
+      (row.topic ? `Brief for ${row.topic}` : 'Deliverable brief');
+    changed = true;
+  }
+
+  if (!row.calendar) {
+    row.calendar = plan.calendar || 'sm';
+    changed = true;
+  }
+  // Automatic deadlines that have passed since the row was saved are spread again from today
+  // (never before today); deadlines set by hand are never moved. Individual plans keep their
+  // planned dates as saved.
+  const postingKey = dateKeyOf(row.postingDate);
+  if (plan.kind !== 'individual' && postingKey && row.rowStatus !== 'approved' && !row.stagesGenerated && Array.isArray(row.stagePlan) && row.stagePlan.length) {
+    const auto = autoDeadlineKeys(postingKey, rowPipeline(norm || rawType, row), todayKey());
+    for (const st of row.stagePlan) {
+      if (st.dueDateSource === 'manual' || !auto[st.stageKey]) continue;
+      if (dateKeyOf(st.dueDate) !== auto[st.stageKey]) {
+        st.dueDate = keyToStoredDate(auto[st.stageKey]);
+        changed = true;
+      }
+    }
+    if (changed) row.markModified('stagePlan');
+  }
+
+  const effectiveType = norm || rawType;
+  if (
+    plan.kind !== 'individual' &&
+    isPostableWorkType(effectiveType) &&
+    !row.postingOwnerId &&
+    defaultPosterId &&
+    mongoose.isValidObjectId(defaultPosterId)
+  ) {
+    row.postingOwnerId = defaultPosterId;
+    changed = true;
+  }
+
+  return changed;
+}
+
+/**
+ * A submit or resubmit stopped by the creation rules: one message, and every problem with its row
+ * (rowId) and the grid cell it belongs to, so the grid can list them and go to each cell.
+ */
+function submissionBlocked(prefix, validation) {
+  const error = new Error(`${prefix}: ${validation.errors.map((e) => e.message).join('; ')}`);
+  error.statusCode = 400;
+  error.code = 'PLAN_SUBMISSION_BLOCKED';
+  error.validationErrors = validation.errors.map((e) => ({ ...e, rowId: /^[a-f0-9]{24}$/i.test(String(e.rowNumber)) ? String(e.rowNumber) : null, cell: cellFieldOfIssue(e.field) }));
+  error.validationWarnings = validation.warnings;
+  error.details = { problems: error.validationErrors.map(({ rowId, topic, field, cell, message }) => ({ rowId, topic, field, cell, message })) };
+  return error;
+}
+
+const OWNER_FIELD_BY_STAGE = { Script: 'scriptOwner', Content: 'contentOwner', Shoot: 'shootOwner', Edit: 'editOwner', Design: 'designOwner', Post: 'postingOwner' };
+
+/** The grid cell a validation field shows on (owner and deadline fields go to their step's cell). */
+function cellFieldOfIssue(field) {
+  if (!field) return 'row';
+  if (field === 'postingOwnerId') return 'postingOwner';
+  const m = /^stages\.([A-Za-z]+)\.(ownerId|dueDate)$/.exec(field);
+  if (m) return m[2] === 'ownerId' ? OWNER_FIELD_BY_STAGE[m[1]] || 'row' : `deadline.${m[1]}`;
+  return field;
+}
+
 export async function submitPlan(id, user) {
   const plan = await CalendarPlan.findById(id);
   if (!plan) {
@@ -1102,83 +1274,18 @@ export async function submitPlan(id, user) {
   const defaultPosterId = defaultPoster?._id ? String(defaultPoster._id) : null;
 
   const existingRows = await ContentPiece.find({ planId: plan._id });
+  const fillCtx = {};
   for (const row of existingRows) {
-    let changed = false;
-    const rawType = (row.type || row.contentType || '').trim();
-    const norm = normalizeWorkType(rawType);
-
-    if (norm && norm !== row.type) {
-      row.type = norm;
-      changed = true;
-    }
-    if (norm && norm !== row.contentType) {
-      row.contentType = norm;
-      changed = true;
-    }
-
-    if (rawType.toLowerCase() === 'reel a') {
-      row.needsScript = true;
-      row.needsShoot = true;
-      changed = true;
-    } else if (rawType.toLowerCase() === 'reel b') {
-      row.needsScript = false;
-      row.needsShoot = true;
-      changed = true;
-    } else if (rawType.toLowerCase() === 'reel c') {
-      row.needsScript = false;
-      row.needsShoot = false;
-      changed = true;
-    } else if (norm === 'Reel' && !row.needsShoot && !row.sourceVideoLink) {
-      row.needsShoot = true;
-      if (row.needsScript === undefined) {
-        row.needsScript = true;
+    let changed = healRowForSubmit(row, plan, defaultPosterId);
+    if (['draft', 'changes_requested'].includes(row.rowStatus) && !row.stagesGenerated) {
+      const filled = await fillEmptySteps(row, plan.calendar || 'sm', fillCtx);
+      if (filled) {
+        row.stagePlan = filled;
+        row.markModified('stagePlan');
+        changed = true;
       }
-      changed = true;
     }
-
-    if (!row.brief || !String(row.brief).trim()) {
-      row.brief =
-        (row.remarks && String(row.remarks).trim()) ||
-        (row.contentLink && String(row.contentLink).trim()) ||
-        (row.topic ? `Brief for ${row.topic}` : 'Deliverable brief');
-      changed = true;
-    }
-
-    if (!row.calendar) {
-      row.calendar = plan.calendar || 'sm';
-      changed = true;
-    }
-    // Automatic deadlines that have passed since the row was saved are spread again from today
-    // (never before today); deadlines set by hand are never moved. Individual plans keep their
-    // planned dates as saved.
-    const postingKey = dateKeyOf(row.postingDate);
-    if (plan.kind !== 'individual' && postingKey && row.rowStatus !== 'approved' && !row.stagesGenerated && Array.isArray(row.stagePlan) && row.stagePlan.length) {
-      const auto = autoDeadlineKeys(postingKey, rowPipeline(norm || rawType, row), todayKey());
-      for (const st of row.stagePlan) {
-        if (st.dueDateSource === 'manual' || !auto[st.stageKey]) continue;
-        if (dateKeyOf(st.dueDate) !== auto[st.stageKey]) {
-          st.dueDate = keyToStoredDate(auto[st.stageKey]);
-          changed = true;
-        }
-      }
-      if (changed) row.markModified('stagePlan');
-    }
-
-    const effectiveType = norm || rawType;
-    if (
-      plan.kind !== 'individual' &&
-      isPostableWorkType(effectiveType) &&
-      !row.postingOwnerId &&
-      defaultPosterId &&
-      mongoose.isValidObjectId(defaultPosterId)
-    ) {
-      row.postingOwnerId = defaultPosterId;
-      changed = true;
-    }
-
-    if (changed) {
-      await row.save();
-    }
+    if (changed) await row.save();
   }
 
   const rows = await ContentPiece.find({ planId: plan._id }).lean();
@@ -1188,21 +1295,22 @@ export async function submitPlan(id, user) {
     error.code = 'PLAN_EMPTY_ROWS';
     throw error;
   }
-  const validation = await validatePlanAndRows({
-    plan,
-    rows,
-    isSubmitting: true,
-  });
+  // Only the rows this submit sends (drafts and rows sent back) are checked: rows already waiting
+  // or approved are not checked again against today. An individual plan is checked whole (one row).
+  const sending = plan.kind === 'individual' ? rows : rows.filter((r) => ['draft', 'changes_requested'].includes(r.rowStatus));
+  const sendingIds = new Set(sending.map((r) => String(r._id)));
+  const validation = sending.length
+    ? await validatePlanAndRows({
+        plan,
+        // rowNumber = the row's id, so each problem leads back to its row and cell. In grid order:
+        // the other rows (waiting, approved) are compared for duplicates only.
+        rows: (plan.kind === 'individual' ? sending : inGridOrder(rows)).map((r) => ({ ...r, rowNumber: String(r._id), contextOnly: !sendingIds.has(String(r._id)) })),
+        isSubmitting: true,
+      })
+    : { isValid: true, errors: [], warnings: [] };
 
   if (!validation.isValid) {
-    const error = new Error(
-      `Cannot submit plan: ${validation.errors.map((e) => e.message).join('; ')}`
-    );
-    error.statusCode = 400;
-    error.code = 'PLAN_SUBMISSION_BLOCKED';
-    error.validationErrors = validation.errors;
-    error.validationWarnings = validation.warnings;
-    throw error;
+    throw submissionBlocked('Cannot submit plan', validation);
   }
 
   plan.submissionWarnings = validation.warnings || [];

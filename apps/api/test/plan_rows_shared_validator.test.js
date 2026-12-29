@@ -76,19 +76,20 @@ describe('IST "today" and the off-by-one', () => {
     expect(out[0]).toEqual(['2026-12-01', '2026-11-27', '2026-11-27', JSON.stringify({ startKey: '2026-12-01', endKey: '2026-12-31' })]);
   });
 
-  it('a December plan made on 30 Nov: its period is 1–31 Dec; a 30 Nov posting is outside it', () => {
+  it('a December plan made on 30 Nov: its period is 1–31 Dec; a 30 Nov posting outside it is allowed', () => {
     const { periodStart, periodEnd } = monthPeriod('2026-12');
     const ctx = { ...CONTEXT, today: '2026-11-30', period: periodKeysOf(periodStart, periodEnd) };
     const row = (postingDate) => ({ topic: `Row ${postingDate}`, type: 'Story', postingDate, postingOwnerId: Object.keys(CONTEXT.ownable.sm)[0], stagePlan: [] });
     const res = validatePlanRows([row('2026-12-01'), row('2026-12-31'), row('2026-11-30')], ctx);
-    expect(res.warnings.filter((w) => w.code === 'MONTH_MISMATCH').map((w) => w.topic)).toEqual(['Row 2026-11-30']);
+    // The month check is gone: no warning for a date outside the plan's month.
+    expect(res.warnings).toEqual([]);
     // An older plan saved at IST midnight reads the same.
     expect(periodKeysOf(new Date('2026-11-30T18:30:00Z'), new Date('2026-12-30T18:30:00Z'))).toEqual({ startKey: '2026-12-01', endKey: '2026-12-31' });
   });
 
-  it('messages print the day the user typed', () => {
+  it('a past posting date (an Excel date cell) has the rule 2 message', () => {
     const res = validatePlanRows([{ topic: 'Past', type: 'Story', postingDate: new Date('2026-11-27T00:00:00Z'), stagePlan: [] }], { ...CONTEXT });
-    expect(res.errors.find((e) => e.code === 'PAST_DATE').message).toBe('Posting date 27 Nov 2026 is in the past.');
+    expect(res.errors.find((e) => e.code === 'PAST_DATE').message).toBe('The posting date is in the past.');
   });
 });
 
@@ -159,7 +160,7 @@ describe('The grid through the API', () => {
   }, 60000);
   afterAll(cleanup, 60000);
 
-  it('a past posting date gives one error, with the typed day; automatic deadlines are never past; close names are suggested', async () => {
+  it('a past posting date gives one error; automatic deadlines are never past; close names are offered', async () => {
     const past = addDaysKey(todayKey(), -3);
     const soon = addDaysKey(todayKey(), 2);
     const res = await request(app)
@@ -177,10 +178,10 @@ describe('The grid through the API', () => {
       });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     const [r1, r2, r3] = res.body.data.results;
-    expect(r1.cellErrors).toEqual({ postingDate: [`Posting date ${formatDayKey(past)} is in the past.`] });
-    expect(r2.status).toBe('valid'); // a full reel 2 days out: deadlines spread from today, a warning only
-    expect(r2.warnings.map((w) => w.code)).toContain('TIGHT_SCHEDULE');
-    expect(r3.cellErrors.editOwner[0]).toMatch(/Did you mean SV Riya Krishnan\?$/);
+    expect(r1.cellErrors).toEqual({ postingDate: ['The posting date is in the past.'] });
+    expect(r2.status).toBe('valid'); // a full reel 2 days out: deadlines spread from today, no warning
+    expect(r2.warnings).toEqual([]);
+    expect(r3.cellErrors.editOwner).toEqual(['Select the owner from the list.']);
     expect(r3.hints.editOwner.map((p) => p.name)).toEqual(['SV Riya Krishnan']);
   });
 });
