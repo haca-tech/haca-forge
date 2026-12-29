@@ -6,11 +6,14 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PublishedPage } from '../PublishedPage';
 import type { PublishedItem, PublishedList } from '../publishedKit';
 import {
-  IG_CROP,
+  IG_BACKGROUND,
+  IG_FRAME,
   IG_MAX_LOADING,
   IG_ROOT_MARGIN,
   IG_TIMEOUT_MS,
-  cropFor,
+  fitFor,
+  frameHeightOf,
+  measuredHeightOf,
   instagramPreviewOf,
   instagramPreviewsAllowed,
   resetInstagramPreviewSlots,
@@ -139,19 +142,28 @@ describe('Instagram links: shortcode parsing', () => {
     }
   });
 
-  it('the crop: a post fills the box height (sides cropped); a reel is scaled to the video width (bars cropped)', () => {
-    const W = 324;
-    const H = 405;
-    const post = cropFor('post', W, H);
-    expect(post.scale).toBeCloseTo(H / IG_CROP.postMedia);
-    expect(post.y).toBeCloseTo(-IG_CROP.header * post.scale); // the header is above the box
-    expect(post.x).toBeCloseTo(-(IG_CROP.frameWidth * post.scale - W) / 2); // centred
-    const reel = cropFor('reel', W, H);
-    expect(reel.scale * IG_CROP.reelVideoWidth).toBeCloseTo(W); // the video fills the width
-    expect(reel.x).toBeCloseTo(-((IG_CROP.frameWidth - IG_CROP.reelVideoWidth) / 2) * reel.scale);
-    // The media frame covers the box top to bottom.
-    expect(reel.y + IG_CROP.header * reel.scale).toBeLessThanOrEqual(0);
-    expect(reel.y + (IG_CROP.header + IG_CROP.reelFrame) * reel.scale).toBeGreaterThanOrEqual(H);
+  it('no crop: the whole frame (header, media, footer) is scaled to fit the 3:4 box', () => {
+    for (const [W, H] of [[210, 280], [280, 373], [358, 477]]) {
+      for (const kind of ['post', 'reel'] as const) {
+        const fh = frameHeightOf(kind);
+        const fit = fitFor(IG_FRAME.width, fh, W, H);
+        expect(fit.width).toBeLessThanOrEqual(W + 1e-9);
+        expect(fit.height).toBeLessThanOrEqual(H + 1e-9);
+        // Contain: one side touches the box.
+        expect(Math.max(fit.width / W, fit.height / H)).toBeCloseTo(1);
+        expect(fit.scale).toBeCloseTo(Math.min(W / IG_FRAME.width, H / fh));
+      }
+    }
+    expect(frameHeightOf('post')).toBe(54 + 400 + 154);
+    expect(frameHeightOf('reel')).toBe(54 + 500 + 154);
+    expect(fitFor(400, 608, 0, 0).scale).toBe(0);
+  });
+
+  it("Instagram's own height report: MEASURE messages only, within bounds", () => {
+    expect(measuredHeightOf(JSON.stringify({ type: 'MEASURE', details: { height: 742.4 } }))).toBe(742);
+    expect(measuredHeightOf({ type: 'MEASURE', details: { height: 50 } })).toBe(IG_FRAME.minHeight);
+    expect(measuredHeightOf({ type: 'MEASURE', details: { height: 99999 } })).toBe(IG_FRAME.maxHeight);
+    for (const bad of ['nope', '{"type":"OTHER","details":{"height":500}}', { type: 'MEASURE' }, null, 42]) expect(measuredHeightOf(bad)).toBeNull();
   });
 });
 
@@ -171,14 +183,46 @@ describe('Instagram previews on the grid', () => {
     expect(f).toHaveAttribute('loading', 'lazy');
     expect(f).toHaveAttribute('tabindex', '-1');
     expect(f).toHaveAttribute('aria-hidden', 'true');
-    expect(f).toHaveAttribute('width', String(IG_CROP.frameWidth));
+    expect(f).toHaveAttribute('width', String(IG_FRAME.width));
+    expect(f).toHaveAttribute('height', String(frameHeightOf('reel')));
+    // No crop: only a scale, no shift; the frame sits in a centred box of its scaled size.
+    expect(f.style.transform).toMatch(/^scale\([\d.]+\)$/);
+    expect(f.style.transform).not.toMatch(/translate/);
+    expect(f.parentElement).toHaveAttribute('data-testid', 'instagram-fit');
     expect(f.className).toContain('pointer-events-none');
     expect(f.className).toContain('opacity-0'); // not shown before its load event
     fireEvent.load(f);
     expect(f.className).toContain('opacity-100');
+    // Loaded: the neutral background shows around the frame.
+    expect(boxes()[0].style.backgroundColor).toBe('rgb(244, 244, 245)');
+    expect(IG_BACKGROUND).toBe('#F4F4F5');
     expect(f.className).toContain('motion-safe:transition-opacity'); // no fade with reduced motion
     // The card keeps its own name and image text.
     expect(within(cards()[0]).getByRole('button', { name: 'Details: Post 1' })).toBeInTheDocument();
+  });
+
+  it('the frame fits inside the media box (a 280 x 373 box): scaled, centred, nothing outside', async () => {
+    const w = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(280);
+    const h = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(373);
+    try {
+      show();
+      await screen.findByText('Post 1');
+      bringIntoView([boxes()[0]]);
+      const f = frames()[0] as HTMLIFrameElement;
+      const fitBox = f.parentElement as HTMLElement;
+      const scale = Number(/scale\(([\d.]+)\)/.exec(f.style.transform)![1]);
+      const width = parseFloat(fitBox.style.width);
+      const height = parseFloat(fitBox.style.height);
+      expect(width).toBeLessThanOrEqual(280);
+      expect(height).toBeLessThanOrEqual(373);
+      expect(width).toBeCloseTo(IG_FRAME.width * scale);
+      expect(height).toBeCloseTo(frameHeightOf('reel') * scale);
+      expect(boxes()[0].className).toContain('items-center');
+      expect(boxes()[0].className).toContain('justify-center');
+    } finally {
+      w.mockRestore();
+      h.mockRestore();
+    }
   });
 
   it('never more than 6 loading at once; a load frees a slot for the next', async () => {

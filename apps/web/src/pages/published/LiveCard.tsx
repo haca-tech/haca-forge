@@ -7,20 +7,21 @@ import { safeHref } from './EmbedFrame';
 import { PLATFORM_LABEL, dateLine, typeIconOf, type PublishedItem, type PublishedTab } from './publishedKit';
 
 /**
- * The Published grid card ("live card"): the picture fills the card, with the type and platform on
- * top and the title, one meta line, who posted it and one action over a dark gradient at the bottom.
+ * The Published grid card (Phase PC4: a smaller, standard card). A fixed 3:4 media box on top, so
+ * rows line up, with the type and platform chips on it; a plain white footer underneath with the
+ * title, one meta line, who posted it and one action. No text over the picture.
  * The picture, in order: the list's stored cover (the approved Design image, then the approved Edit
- * image), then for an Instagram link Instagram's own post image (InstagramPreview, over the branded
- * cover until it loads), then YouTube's thumbnail, then the branded cover. A stored picture that
- * fails to load moves on to the next. Every card is 4:5 on every screen, cropped with object-fit: cover, so rows line
- * up. No stats: the page has no views or likes and shows none.
+ * image), then for an Instagram link Instagram's own embed shown in full and scaled to fit
+ * (InstagramPreview, over the branded cover until it loads), then YouTube's thumbnail, then the
+ * branded cover. Pictures fill the box (object-fit: cover); a stored picture that fails to load
+ * moves on to the next. No stats: the page has no views or likes and shows none.
  * Clicking the card opens the details panel; the button opens the live post, or the details when
- * there is no live link (handed-over work). Hover (pointer devices only): a 4px lift, a stronger
- * shadow and a 1.03 image zoom; the movement is under motion-safe, so reduced motion gets none.
+ * there is no live link (handed-over work). Hover (pointer devices only): a 2 px lift, none with
+ * reduced motion.
  */
 
 /** Every card, every type, every screen size. */
-export const CARD_ASPECT = 'aspect-[4/5]';
+export const CARD_ASPECT = 'aspect-[3/4]';
 
 /** The first word of a name ("Asha Varma" → "Asha"). */
 export const firstNameOf = (name: string) => name.trim().split(/\s+/)[0] || name;
@@ -61,7 +62,7 @@ const BrandedCover: React.FC<{ item: PublishedItem }> = ({ item }) => {
   return (
     <div className="absolute inset-0 bg-[#18181B]" data-testid="branded-cover">
       <TilePattern id={`tiles-${item.id}`} />
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 pb-32 text-white">
+      <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-white">
         <Icon className="h-10 w-10" aria-hidden="true" />
         <span className="text-sm font-semibold text-center line-clamp-2">{item.typeLabel || item.type}</span>
       </div>
@@ -69,7 +70,7 @@ const BrandedCover: React.FC<{ item: PublishedItem }> = ({ item }) => {
   );
 };
 
-const chipClass = 'inline-flex items-center gap-1 rounded-full bg-white/90 px-2.5 py-1 text-xs font-semibold text-ui-ink shadow-sm';
+const chipClass = 'inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-xs font-semibold text-ui-ink shadow-sm';
 
 export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen: () => void }> = ({ item, tab, onOpen }) => {
   // The pictures to try in order; a failed one moves on to the next, then to the branded cover.
@@ -83,15 +84,16 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
   const href = tab === 'posted' ? safeHref(item.liveUrl) : null;
   const PlatformIcon = item.platform ? PLATFORM_ICON[item.platform] : null;
   const meta = `${item.calendarName} · ${dateLine(item, tab).text}`;
+  // A small outline button: 36 px tall with a fine pointer, 44 px on touch.
   const actionClass =
-    'pointer-events-auto relative z-30 inline-flex h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold text-ui-ink shadow-sm hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-black';
+    'pointer-events-auto relative z-30 inline-flex h-11 [@media(pointer:fine)]:h-9 shrink-0 items-center gap-1 rounded-full border border-[#E4E4E7] bg-white px-3 text-[13px] font-semibold text-ui-ink hover:bg-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink focus-visible:ring-offset-2';
   return (
     <li
-      className={`group relative isolate min-w-0 overflow-hidden rounded-2xl border border-ui-line bg-[#18181B] shadow-[0_1px_2px_rgba(11,11,13,0.06)] transition-[transform,box-shadow] duration-200 ease-out [@media(hover:hover)_and_(pointer:fine)]:hover:shadow-[0_14px_30px_rgba(11,11,13,0.18)] motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-1 focus-within:ring-2 focus-within:ring-ui-ink focus-within:ring-offset-2`}
+      className="group relative isolate flex w-full max-w-[280px] min-w-0 flex-col overflow-hidden rounded-xl border border-[#E4E4E7] bg-white transition-transform duration-200 ease-out motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 focus-within:ring-2 focus-within:ring-ui-ink focus-within:ring-offset-2"
       data-testid="published-card"
       data-media={media}
     >
-      <div className={`relative w-full ${CARD_ASPECT}`} data-testid="card-media">
+      <div className={`relative w-full shrink-0 overflow-hidden bg-[#18181B] ${CARD_ASPECT}`} data-testid="card-media">
         {image ? (
           <img
             key={image}
@@ -100,7 +102,7 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
             loading="lazy"
             decoding="async"
             onError={() => setFailed((n) => n + 1)}
-            className={`absolute inset-0 h-full w-full object-cover transition-transform duration-200 ease-out motion-safe:[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.03]`}
+            className="absolute inset-0 h-full w-full object-cover"
             data-testid="card-image"
           />
         ) : (
@@ -109,44 +111,40 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
             {instagram && <InstagramPreview preview={instagram} />}
           </>
         )}
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2">
+          <span className={chipClass} data-testid="type-chip">
+            {item.typeLabel || item.type}
+          </span>
+          {item.platform && PlatformIcon && (
+            <span className={chipClass} data-testid="platform-chip">
+              <PlatformIcon className="h-3 w-3" aria-hidden="true" />
+              {PLATFORM_LABEL[item.platform]}
+            </span>
+          )}
+        </div>
       </div>
 
       {/* The whole card opens the details; the action button sits above it. */}
       <button
         type="button"
         onClick={onOpen}
-        className="absolute inset-0 z-10 rounded-2xl focus-visible:outline-none"
+        className="absolute inset-0 z-10 rounded-xl focus-visible:outline-none"
         aria-label={`Details: ${item.title}`}
         data-testid="card-open"
       />
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-3">
-        <span className={chipClass} data-testid="type-chip">
-          {item.typeLabel || item.type}
-        </span>
-        {item.platform && PlatformIcon && (
-          <span className={chipClass} data-testid="platform-chip">
-            <PlatformIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            {PLATFORM_LABEL[item.platform]}
-          </span>
-        )}
-      </div>
-
-      <div
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-1 px-4 pb-4 pt-16 text-white bg-[linear-gradient(to_bottom,rgba(0,0,0,0)_0%,rgba(0,0,0,0.35)_15%,rgba(0,0,0,0.6)_32%,rgba(0,0,0,0.72)_100%)]"
-        data-testid="card-overlay"
-      >
-        <h2 className="text-base font-semibold leading-snug break-words line-clamp-2" title={item.title}>
+      <div className="pointer-events-none relative z-20 flex flex-1 flex-col gap-1 bg-white p-3" data-testid="card-footer">
+        <h2 className="text-sm font-semibold leading-snug text-ui-ink break-words line-clamp-2" title={item.title}>
           {item.title}
         </h2>
-        <p className="min-w-0 text-[13px] leading-5 text-white/90 truncate" data-testid="card-meta">
+        <p className="min-w-0 text-xs leading-4 text-ui-muted truncate" data-testid="card-meta">
           {meta}
         </p>
-        <div className="mt-2 flex items-center justify-between gap-2">
+        <div className="mt-auto flex items-center justify-between gap-2 pt-2">
           {by ? (
-            <span className="flex min-w-0 items-center gap-2 text-[13px] font-medium text-white" data-testid="posted-by">
+            <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-ui-text" data-testid="posted-by">
               <span aria-hidden="true" className="inline-flex">
-                <Avatar url={by.avatarUrl} name={by.name} size="sm" className="ring-2 ring-white/70" />
+                <Avatar url={by.avatarUrl} name={by.name} size="sm" />
               </span>
               <span className="truncate">
                 <span className="sr-only">{tab === 'posted' ? 'Posted by ' : 'Handed over by '}</span>
@@ -158,7 +156,7 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
           )}
           {href ? (
             <a href={href} target="_blank" rel="noopener noreferrer" className={actionClass} data-testid="open-post">
-              Open post <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              Open post <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="sr-only">(opens in a new tab): {item.title}</span>
             </a>
           ) : (
