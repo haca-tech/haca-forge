@@ -4,7 +4,7 @@ import { apiFetch } from '../../lib/api';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { workKeys, WORK_STALE_MS } from '../../lib/workQueries';
 import { dueDayKey, dueDayText } from '../../lib/dueDay';
-import { ROLE_LABELS, WORK_ITEM_STATUSES, CALENDAR_LIST, getCalendarDefinition, getStepStatusLabel, type CalendarKey, type WorkType, type Priority, type WorkItemStatus } from '@mmp/shared';
+import { ROLE_LABELS, WORK_ITEM_STATUSES, CALENDAR_LIST, todayKey as istTodayKey, getCalendarDefinition, getStepStatusLabel, type CalendarKey, type WorkType, type Priority, type WorkItemStatus } from '@mmp/shared';
 import { statusClass, statusTone, withDisplayStatus } from '../../lib/statusTone';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import {
@@ -14,12 +14,14 @@ import {
   ArrowUpRight,
   AlertTriangle,
   CalendarRange,
+  CalendarPlus,
   ListFilter,
   Plus,
   UserRound,
   X,
 } from 'lucide-react';
 import { PlansTab } from './PlansTab';
+import { planGridHref, nextFreeMonth } from './PlanGridPage';
 import { OverdueChip, overdueLabel } from '../../components/OverdueChip';
 import { TrackerTab } from './TrackerTab';
 import { useAccess } from '../../lib/access';
@@ -350,6 +352,25 @@ export const CalendarPage: React.FC = () => {
 
   // Plan creation is SM Manager / Admin only (the API refuses the Creative Manager), so only they see Add individual work.
   const canCreatePlans = access.can('calendar.plan');
+  // "Create new calendar": the plan grid on the filtered calendar (else SM) and the first month from
+  // this one (India time) with no monthly plan. Nothing is created here: the grid makes the plan when
+  // its first valid row is saved.
+  const [openingNewCalendar, setOpeningNewCalendar] = useState(false);
+  const openNewCalendar = async () => {
+    const calendar = CALENDAR_LIST.some((c) => c.id === currentCalendar) ? currentCalendar : 'sm';
+    const thisMonth = istTodayKey().slice(0, 7);
+    setOpeningNewCalendar(true);
+    let month = thisMonth;
+    try {
+      const res = await apiFetch<{ data: Array<{ kind?: string; calendar?: string | null; periodStart?: string; status?: string }> }>('/api/calendar-plans?kind=monthly');
+      month = nextFreeMonth(res.data || [], calendar, thisMonth);
+    } catch {
+      /* The grid still opens, on this month: it shows that month's plan if there is one. */
+    } finally {
+      setOpeningNewCalendar(false);
+    }
+    navigate(planGridHref({ calendar, month }));
+  };
 
   // Shared text styles for this screen
   const fieldLabel = 'text-[13px] font-medium text-ui-muted';
@@ -393,16 +414,28 @@ export const CalendarPage: React.FC = () => {
         </div>
 
         {canCreatePlans && (
-          <button
-            onClick={() => {
-              handleTabChange('plans');
-              setIsIndividualCreateRequested(true);
-            }}
-            className="ui-btn ui-btn-primary h-11 self-start md:self-auto"
-          >
-            <Plus className="w-4 h-4" />
-            Add individual work
-          </button>
+          <div className="flex flex-wrap gap-2 self-start md:self-auto">
+            <button
+              type="button"
+              onClick={openNewCalendar}
+              disabled={openingNewCalendar}
+              aria-busy={openingNewCalendar || undefined}
+              className="ui-btn ui-btn-primary h-11"
+            >
+              <CalendarPlus className="w-4 h-4" />
+              Create new calendar
+            </button>
+            <button
+              onClick={() => {
+                handleTabChange('plans');
+                setIsIndividualCreateRequested(true);
+              }}
+              className="ui-btn ui-btn-primary h-11"
+            >
+              <Plus className="w-4 h-4" />
+              Add individual work
+            </button>
+          </div>
         )}
       </div>
 
