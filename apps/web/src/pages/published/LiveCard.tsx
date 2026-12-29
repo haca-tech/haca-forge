@@ -15,6 +15,8 @@ import { PLATFORM_LABEL, dateLine, typeIconOf, type PublishedItem, type Publishe
  * (InstagramPreview, over the branded cover until it loads), then YouTube's thumbnail, then the
  * branded cover. Pictures fill the box (object-fit: cover); a stored picture that fails to load
  * moves on to the next. No stats: the page has no views or likes and shows none.
+ * Once an Instagram preview has loaded, its own header shows the account, so the type and platform
+ * chips leave the picture and the type starts the meta line ("Reel · SM Calendar · Posted 21 Dec").
  * Clicking the card opens the details panel; the button opens the live post, or the details when
  * there is no live link (handed-over work). Hover (pointer devices only): a 2 px lift, none with
  * reduced motion.
@@ -80,16 +82,19 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
   // Instagram links never have a YouTube thumbnail, so the preview sits after the stored cover.
   const [instagram] = useState(() => (instagramPreviewsAllowed() ? instagramPreviewOf(item.liveUrl) : null));
   const media = image ? 'image' : instagram ? 'instagram' : 'cover';
+  // The Instagram frame has loaded (shown over the cover).
+  const [instagramShown, setInstagramShown] = useState(false);
+  const showChips = !(media === 'instagram' && instagramShown);
   const by = item.postedBy;
   const href = tab === 'posted' ? safeHref(item.liveUrl) : null;
   const PlatformIcon = item.platform ? PLATFORM_ICON[item.platform] : null;
-  const meta = `${item.calendarName} · ${dateLine(item, tab).text}`;
+  const meta = `${showChips ? '' : `${item.typeLabel || item.type} · `}${item.calendarName} · ${dateLine(item, tab).text}`;
   // A small outline button: 36 px tall with a fine pointer, 44 px on touch.
   const actionClass =
     'pointer-events-auto relative z-30 inline-flex h-11 [@media(pointer:fine)]:h-9 shrink-0 items-center gap-1 rounded-full border border-[#E4E4E7] bg-white px-3 text-[13px] font-semibold text-ui-ink hover:bg-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink focus-visible:ring-offset-2';
   return (
     <li
-      className="group relative isolate flex w-full max-w-[280px] min-w-0 flex-col overflow-hidden rounded-xl border border-[#E4E4E7] bg-white transition-transform duration-200 ease-out motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 focus-within:ring-2 focus-within:ring-ui-ink focus-within:ring-offset-2"
+      className="group relative isolate flex w-full sm:max-w-[280px] min-w-0 flex-col overflow-hidden rounded-xl border border-[#E4E4E7] bg-white transition-transform duration-200 ease-out motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 focus-within:ring-2 focus-within:ring-ui-ink focus-within:ring-offset-2"
       data-testid="published-card"
       data-media={media}
     >
@@ -108,10 +113,11 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
         ) : (
           <>
             <BrandedCover item={item} />
-            {instagram && <InstagramPreview preview={instagram} />}
+            {instagram && <InstagramPreview preview={instagram} onShown={() => setInstagramShown(true)} />}
           </>
         )}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2">
+        {showChips && (
+        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-2" data-testid="card-chips">
           <span className={chipClass} data-testid="type-chip">
             {item.typeLabel || item.type}
           </span>
@@ -122,6 +128,7 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
             </span>
           )}
         </div>
+        )}
       </div>
 
       {/* The whole card opens the details; the action button sits above it. */}

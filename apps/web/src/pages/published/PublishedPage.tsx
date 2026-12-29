@@ -156,10 +156,10 @@ const DateText: React.FC<{ item: PublishedItem; tab: PublishedTab }> = ({ item, 
   );
 };
 
-// Phase PC4: 1 column on a phone, 2 from 640px, 3 from 1024px, 4 from 1280px, 5 from 1440px;
-// each column at most 280px (narrower when the page is), 16px apart. Centred on a phone.
+// Phase PC4: 1 column on a phone (the full width, inside the page gutter), 2 from 640px, 3 from
+// 1024px, 4 from 1280px, 5 from 1440px; from 640px each column at most 280px, 16px apart.
 export const GRID =
-  'grid grid-cols-[minmax(0,280px)] sm:grid-cols-[repeat(2,minmax(0,280px))] lg:grid-cols-[repeat(3,minmax(0,280px))] xl:grid-cols-[repeat(4,minmax(0,280px))] min-[1440px]:grid-cols-[repeat(5,minmax(0,280px))] gap-4 justify-center sm:justify-start';
+  'grid grid-cols-1 sm:grid-cols-[repeat(2,minmax(0,280px))] lg:grid-cols-[repeat(3,minmax(0,280px))] xl:grid-cols-[repeat(4,minmax(0,280px))] min-[1440px]:grid-cols-[repeat(5,minmax(0,280px))] gap-4 justify-start';
 
 const SkeletonCards: React.FC = () => (
   <ul className={GRID} role="status" aria-busy="true" aria-label="Loading" data-testid="published-skeleton">

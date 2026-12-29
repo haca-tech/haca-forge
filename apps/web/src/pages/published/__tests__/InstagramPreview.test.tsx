@@ -225,6 +225,42 @@ describe('Instagram previews on the grid', () => {
     }
   });
 
+  it('once its preview has loaded, a card drops the tags from the picture and starts the meta line with the type', async () => {
+    show();
+    await screen.findByText('Post 1');
+    const [first, second] = cards();
+    // Before loading: the tags are on the picture, the meta line has no type.
+    for (const c of [first, second]) {
+      expect(within(c).getByTestId('type-chip')).toBeInTheDocument();
+      expect(within(c).getByTestId('platform-chip')).toBeInTheDocument();
+      expect(within(c).getByTestId('card-meta').textContent).toMatch(/^SM Calendar · /);
+    }
+    bringIntoView([boxes()[0]]);
+    fireEvent.load(frames()[0]);
+    expect(within(first).queryByTestId('type-chip')).not.toBeInTheDocument();
+    expect(within(first).queryByTestId('platform-chip')).not.toBeInTheDocument();
+    expect(within(first).getByTestId('card-meta').textContent).toMatch(/^Reel · SM Calendar · Posted /);
+    // A card whose preview has not loaded keeps its tags and its meta line.
+    expect(within(second).getByTestId('type-chip')).toHaveTextContent('Static Post');
+    expect(within(second).getByTestId('card-meta').textContent).toMatch(/^SM Calendar · /);
+  });
+
+  it('a preview that times out keeps the tags', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      show();
+      await screen.findByText('Post 1');
+      bringIntoView([boxes()[0]]);
+      act(() => {
+        vi.advanceTimersByTime(IG_TIMEOUT_MS + 10);
+      });
+      expect(within(cards()[0]).getByTestId('type-chip')).toBeInTheDocument();
+      expect(within(cards()[0]).getByTestId('card-meta').textContent).toMatch(/^SM Calendar · /);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('never more than 6 loading at once; a load frees a slot for the next', async () => {
     response = listOf(Array.from({ length: 9 }, (_, i) => item(i + 1)));
     show();

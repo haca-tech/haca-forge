@@ -226,14 +226,14 @@ describe('Filters live in the URL', () => {
 });
 
 describe('Grid: live cards', () => {
-  it('no frames; 1 / 2 / 3 / 4 / 5 columns of at most 280px, 16px apart; every card is 3:4 on every screen, whatever the type', async () => {
+  it('no frames; 1 full-width column on a phone, then 2 / 3 / 4 / 5 columns of at most 280px, 16px apart; every card is 3:4 on every screen, whatever the type', async () => {
     show();
     await screen.findByText('Campus reel');
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
     const grid = screen.getByTestId('published-grid').className.split(/\s+/);
     // 390 (phone): 1; ≥640: 2; ≥1024: 3; ≥1280: 4; ≥1440: 5.
     for (const k of [
-      'grid-cols-[minmax(0,280px)]',
+      'grid-cols-1',
       'sm:grid-cols-[repeat(2,minmax(0,280px))]',
       'lg:grid-cols-[repeat(3,minmax(0,280px))]',
       'xl:grid-cols-[repeat(4,minmax(0,280px))]',
@@ -249,7 +249,9 @@ describe('Grid: live cards', () => {
     expect(cards()).toHaveLength(3);
     for (const c of cards()) {
       const k = c.className.split(/\s+/);
-      for (const want of ['rounded-xl', 'border', 'border-[#E4E4E7]', 'overflow-hidden', 'max-w-[280px]', 'motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5']) expect(k, want).toContain(want);
+      // Below 640px the card takes the full width (inside the page gutter); 280px at most from 640px.
+      expect(k).not.toContain('max-w-[280px]');
+      for (const want of ['rounded-xl', 'border', 'border-[#E4E4E7]', 'overflow-hidden', 'w-full', 'sm:max-w-[280px]', 'motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5']) expect(k, want).toContain(want);
       expect(c.className).not.toMatch(/shadow-\[0_14px/);
     }
     // Reel, short and post alike: 3:4 with no breakpoint override, so rows line up.
@@ -635,7 +637,8 @@ describe('Phone layout (360px)', () => {
     await screen.findByText('Campus reel');
     const page = screen.getByTestId('published-page');
     expect(page.className).toContain('min-w-0');
-    expect(screen.getByTestId('published-grid').className).toMatch(/^grid grid-cols-\[minmax\(0,280px\)\] /);
+    expect(screen.getByTestId('published-grid').className).toMatch(/^grid grid-cols-1 /);
+    for (const c of cards()) expect(c.className.split(/\s+/)).not.toContain('max-w-[280px]');
     // The one button on a card is 44px tall on touch and always visible (no hover needed); 3:4 media on a phone.
     for (const c of cards()) {
       const action = within(c).queryByTestId('open-post') || within(c).getByTestId('view-details');
