@@ -5830,3 +5830,20 @@ Remove-Item Env:MONGODB_URI
 - **Screenshots** (mock data, headless Chrome at 1×, 1440 and 390): an individual plan with 1 row, a monthly plan with rows in mixed statuses, an edit request, and a read-only view. No sideways scroll at 390.
 - **Gate:** typecheck 0 errors; syntax check 0; web build clean (only the existing large-chunk warning); API 157 files / 2400 tests (was 2399); web 114 / 1055 (was 1044); 0 failed, 0 skipped.
 - **Branch:** `plan-review`, merged into `develop` with `--no-ff` (not pushed).
+
+## Phase UI-S — Soft UI restyle, part 1 (2026-12-29)
+
+- **Scope:** colours, radii, shadows, borders and blur only, plus the fixes asked for during review. Batch B (the remaining pages) is still to do.
+- **Tokens (`apps/web/src/index.css` :root, bridged in `tailwind.config.js`):**
+  - Canvas #ECEDEF, card #FFFFFF, inset #F3F4F6, hover #F7F7F8; text #111113, secondary #5F626B.
+  - Lines: `--ui-line` rgba(17,17,19,0.06) (cards, dividers), `--ui-line-mid` rgba(17,17,19,0.12) (white controls on a white card), `--ui-line-strong` #8B8C91 (inputs).
+  - Radii: card/panel 20, inner 14, control 12, pill. Shadows: card and raised.
+  - Lime accent #D9F46B with #111113 text for counts; dark rail #111113 with #A1A1AA icons.
+- **Shell:** header, search, dark icon rail (white active pill), dropdowns, popovers and toasts are opaque (no blur). Plain CSS classes (`ui-rail`, `ui-rail-item`, `ui-count`) so they never depend on the Tailwind build.
+- **Background:** the sign-in page's light streaks, same settings, behind every signed-in page (`AmbientBackground`). The grey ribbon is kept behind `AMBIENT_BACKGROUND_ENABLED` (off).
+- **Mobile menu:** floating rounded sheet, profile card with Chat / Settings / Sign out, icon tiles, dark active pill, staggered slide-in, swipe left to close; reduced motion turns the animation off.
+- **Visibility fixes:** calendar month cells (inset grey with a 1px inner stroke), nested white blocks moved to inset grey (notifications, work detail, plan review, review studio), secondary buttons and header pills use `--ui-line-mid`, tab pills placed on a white card use the black selected pill with a lime count (Review Hub).
+- **Dashboard and Published:** inset list items and skeletons; live cards on the card token with the card shadow.
+- **Guards:** `SoftUiTokens.test.ts` (token values and contrast floors) and `SoftUiGuard.test.ts` (no new backdrop blur outside sign-in/password, no arbitrary `shadow-[…]` / `rounded-[…]`; a ratchet list of what Batch B still has to clear).
+- **Layout check** (headless Chrome, 1440 and 390, demo copy of the dev data): no element moved except through the new fixed background layer; the work list at 390 no longer scrolls sideways.
+- **Open:** Batch B; inputs placed straight on the page background reach 2.86:1 with #8B8C91 (decision pending).

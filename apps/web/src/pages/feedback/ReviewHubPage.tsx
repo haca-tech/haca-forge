@@ -554,11 +554,11 @@ export const ReviewHubPage: React.FC = () => {
         role="tab"
         aria-selected={active}
         onClick={() => setParam({ tab: t.key, step: '' })}
-        className={`ui-tab shrink-0 gap-1.5 px-3 xl:gap-1 xl:px-2.5 whitespace-nowrap ${active ? 'is-active' : ''} ${followStyle && !active ? 'opacity-80 font-medium' : ''}`}
+        className={`ui-tab shrink-0 gap-1.5 px-3 xl:gap-1 xl:px-2.5 whitespace-nowrap ${active ? 'is-active' : ''} ${followStyle && !active ? 'font-medium' : ''}`}
         data-testid={`tab-${t.key}`}
       >
         {t.label}
-        <span className={`tabular-nums text-[11px] px-1.5 rounded-full ${active ? 'bg-white/20' : followStyle ? '' : 'bg-ui-ink/[0.08]'}`} data-testid={`tab-count-${t.key}`}>{t.count}</span>
+        <span className={`tab-count tabular-nums text-[11px] px-1.5 rounded-full ${followStyle ? 'tab-count-follow' : ''}`} data-testid={`tab-count-${t.key}`}>{t.count}</span>
       </button>
     );
   };

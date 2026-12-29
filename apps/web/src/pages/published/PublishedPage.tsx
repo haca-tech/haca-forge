@@ -74,7 +74,7 @@ const ItemMenu: React.FC<{ item: PublishedItem; canOpen: boolean; onEdit: () => 
   const showEdit = item.canEditLiveLink;
   const showWork = canOpen && Boolean(item.workId);
   if (!showCopy && !showEdit && !showWork) return null;
-  const itemCls = 'flex w-full items-center min-h-[44px] px-3 text-left text-sm text-ui-ink hover:bg-ui-ink/[0.05] rounded-xl';
+  const itemCls = 'flex w-full items-center min-h-[44px] px-3 text-left text-sm text-ui-ink hover:bg-ui-card-hover rounded-ui-inner';
   return (
     <div className="relative shrink-0" ref={ref}>
       <button
@@ -89,7 +89,7 @@ const ItemMenu: React.FC<{ item: PublishedItem; canOpen: boolean; onEdit: () => 
         <MoreHorizontal className="w-4 h-4" aria-hidden="true" />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 bottom-full mb-1 z-20 w-48 rounded-2xl border border-ui-line bg-white p-1 shadow-lg">
+        <div role="menu" className="absolute right-0 bottom-full mb-1 z-20 w-48 rounded-ui-card border border-ui-line bg-ui-card p-1 shadow-ui-raised">
           {showCopy && (
             <button
               type="button"
@@ -138,7 +138,7 @@ const OpenLive: React.FC<{ item: PublishedItem; compact?: boolean }> = ({ item, 
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className={`inline-flex items-center gap-1 min-h-[44px] ${compact ? 'px-1' : 'px-3 rounded-full border border-ui-line bg-white/70 hover:bg-white'} text-xs font-semibold text-ui-ink whitespace-nowrap`}
+      className={`inline-flex items-center gap-1 min-h-[44px] ${compact ? 'px-1' : 'px-3 rounded-full border border-ui-line bg-ui-card hover:bg-ui-card-hover'} text-xs font-semibold text-ui-ink whitespace-nowrap`}
       data-testid="open-live"
     >
       Open live <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -164,13 +164,13 @@ export const GRID =
 const SkeletonCards: React.FC = () => (
   <ul className={GRID} role="status" aria-busy="true" aria-label="Loading" data-testid="published-skeleton">
     {Array.from({ length: 8 }).map((_, i) => (
-      <li key={i} className="rounded-xl border border-[#E4E4E7] bg-white overflow-hidden">
-        <div className="animate-pulse aspect-[3/4] bg-ui-ink/[0.06]" />
+      <li key={i} className="rounded-ui-card border border-ui-line bg-ui-card shadow-ui-card overflow-hidden">
+        <div className="animate-pulse aspect-[3/4] bg-ui-inset" />
         <div className="p-3 space-y-2">
-          <div className="animate-pulse h-3 w-1/2 rounded-full bg-ui-ink/[0.06]" />
-          <div className="animate-pulse h-4 w-5/6 rounded-full bg-ui-ink/[0.06]" />
-          <div className="animate-pulse h-3 w-2/3 rounded-full bg-ui-ink/[0.06]" />
-          <div className="animate-pulse h-11 rounded-2xl bg-ui-ink/[0.04]" />
+          <div className="animate-pulse h-3 w-1/2 rounded-full bg-ui-inset" />
+          <div className="animate-pulse h-4 w-5/6 rounded-full bg-ui-inset" />
+          <div className="animate-pulse h-3 w-2/3 rounded-full bg-ui-inset" />
+          <div className="animate-pulse h-11 rounded-full bg-ui-inset" />
         </div>
       </li>
     ))}
@@ -408,7 +408,7 @@ export const PublishedPage: React.FC = () => {
               <li key={a.key}>
                 <button
                   type="button"
-                  className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] rounded-full border border-ui-line bg-white/70 px-3 text-xs font-semibold text-ui-text"
+                  className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] rounded-full border border-ui-line bg-ui-card px-3 text-xs font-semibold text-ui-text"
                   onClick={() => removeFilter(a.key)}
                   aria-label={`Remove filter: ${a.label}`}
                 >

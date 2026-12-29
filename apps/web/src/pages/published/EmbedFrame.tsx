@@ -51,7 +51,7 @@ export const MediaBox: React.FC<{ children: React.ReactNode; boxRef?: React.Ref<
   <div
     ref={boxRef}
     data-testid="media-box"
-    className={`relative isolate w-full overflow-hidden rounded-ui-card border border-ui-line bg-white/40 ${MEDIA_BOX_HEIGHT}`}
+    className={`relative isolate w-full overflow-hidden rounded-ui-card border border-ui-line bg-ui-inset ${MEDIA_BOX_HEIGHT}`}
     style={{ containerType: 'size' }}
   >
     {children}
@@ -60,7 +60,7 @@ export const MediaBox: React.FC<{ children: React.ReactNode; boxRef?: React.Ref<
 
 /** The fallback: the site's name, centred in the box. The panel has "Open original" below it. */
 export const LinkCard: React.FC<{ liveUrl: string; reason?: string }> = ({ liveUrl, reason }) => (
-  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-white/60" data-testid="link-card">
+  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center bg-ui-inset" data-testid="link-card">
     <Link2 className="w-7 h-7 text-ui-muted" aria-hidden="true" />
     <p className="text-sm font-semibold text-ui-ink break-all">{hostOf(liveUrl) || 'Link'}</p>
     {reason && <p className="text-xs text-ui-muted">{reason}</p>}
@@ -168,7 +168,7 @@ export const EmbedFrame: React.FC<Props> = ({ embed, liveUrl, title, caption }) 
           {isInstagram ? (
             <iframe
               {...frameProps}
-              className="block shrink-0 border-0 bg-white"
+              className="block shrink-0 border-0 bg-ui-card"
               style={{ width: `${Math.min(IG_MAX_WIDTH, boxWidth)}px`, height: `${igHeight ?? instagramEmbedHeight(boxWidth)}px` }}
             />
           ) : (

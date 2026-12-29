@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { HeaderChatAvatars, type ChatPerson } from './HeaderChatAvatars';
@@ -22,6 +22,7 @@ import {
   MessageSquare,
   Megaphone,
   Activity,
+  ChevronRight,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { NotificationCenter } from './NotificationCenter';
@@ -146,11 +147,61 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
   useEffect(() => {
     if (showMobileMenu) {
       setMobileMenuMounted(true);
+      // Reopened mid swipe-close: drop the swipe's inline position so the slide-in runs again.
+      const panel = drawerPanelRef.current;
+      if (panel) {
+        panel.style.animation = '';
+        panel.style.transition = '';
+        panel.style.transform = '';
+      }
       return;
     }
     const timer = window.setTimeout(() => setMobileMenuMounted(false), MOBILE_DRAWER_EXIT_MS);
     return () => window.clearTimeout(timer);
   }, [showMobileMenu]);
+
+  // Swipe the drawer to the left to close it; it follows the finger and springs back on a short swipe.
+  const drawerPanelRef = useRef<HTMLDivElement>(null);
+  const drawerSwipe = useRef<{ x: number; y: number; dx: number; dragging: boolean; locked: boolean } | null>(null);
+  const onDrawerTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    drawerSwipe.current = { x: t.clientX, y: t.clientY, dx: 0, dragging: false, locked: false };
+  };
+  const onDrawerTouchMove = (e: React.TouchEvent) => {
+    const s = drawerSwipe.current;
+    const panel = drawerPanelRef.current;
+    if (!s || !panel || s.locked) return;
+    const t = e.touches[0];
+    const dx = t.clientX - s.x;
+    const dy = t.clientY - s.y;
+    if (!s.dragging) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      // A vertical move is a scroll of the menu, not a swipe.
+      if (Math.abs(dy) > Math.abs(dx) || dx > 0) {
+        s.locked = true;
+        return;
+      }
+      s.dragging = true;
+      panel.style.animation = 'none';
+      panel.style.transition = 'none';
+    }
+    s.dx = Math.min(0, dx);
+    panel.style.transform = `translate3d(${s.dx}px, 0, 0)`;
+  };
+  const onDrawerTouchEnd = () => {
+    const s = drawerSwipe.current;
+    const panel = drawerPanelRef.current;
+    drawerSwipe.current = null;
+    if (!s || !s.dragging || !panel) return;
+    if (s.dx < -Math.min(80, panel.offsetWidth * 0.3)) {
+      panel.style.transition = 'transform 200ms cubic-bezier(0.4, 0, 1, 1)';
+      panel.style.transform = 'translate3d(calc(-100% - 16px), 0, 0)';
+      setShowMobileMenu(false);
+    } else {
+      panel.style.transition = 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)';
+      panel.style.transform = 'translate3d(0, 0, 0)';
+    }
+  };
 
   // While the menu drawer is open the page behind it does not scroll.
   useEffect(() => {
@@ -630,9 +681,9 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
   usePageTitle(currentPageTitle);
 
   return (
-    <div className="shell-min-h flex flex-col text-slate-800" data-testid="app-shell">
-      {/* Animated ribbon background on the two home screens only (decorative, behind the content). */}
-      {(location.pathname === '/dashboard' || location.pathname.startsWith('/my-work')) && <AmbientBackground />}
+    <div className="shell-min-h flex flex-col text-ui-text" data-testid="app-shell">
+      {/* The sign-in page's light streaks behind every page (decorative, behind the content). */}
+      <AmbientBackground />
       {/* 1. Top Navigation Bar (64px) */}
       <header
         className={`shell-scope sticky top-0 z-40 transition-transform duration-300 ease-out ${
@@ -642,12 +693,12 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
         <div className="max-w-[1520px] mx-auto px-3 sm:px-6 pb-2">
         <div className="flex items-start justify-between gap-1.5 sm:gap-3">
           {/* Left pill: menu toggle (below lg), brand logo, current page */}
-          <div className="mt-2 flex items-center gap-1.5 sm:gap-3 min-w-0 h-12 pl-1 sm:pl-3 pr-4 sm:pr-6 rounded-full shell-header shadow-glass">
+          <div className="mt-2 flex items-center gap-1.5 sm:gap-3 min-w-0 h-12 pl-1 sm:pl-3 pr-4 sm:pr-6 rounded-full shell-header shadow-ui-card">
             <button
               onClick={() => setShowMobileMenu((prev) => !prev)}
               aria-label="Toggle navigation menu"
               aria-expanded={showMobileMenu}
-              className="lg:hidden shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-white transition-colors"
+              className="lg:hidden shrink-0 w-11 h-11 rounded-full flex items-center justify-center text-ui-muted hover:text-ui-ink hover:bg-ui-card-hover transition-colors"
             >
               {showMobileMenu ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -664,8 +715,8 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
 
             {currentPageTitle && (
               <div className="hidden sm:flex items-center gap-3 min-w-0">
-                <span className="h-5 w-px bg-slate-300/70" aria-hidden="true" />
-                <span className="text-sm font-semibold text-slate-800 truncate">{currentPageTitle}</span>
+                <span className="h-5 w-px bg-ui-line" aria-hidden="true" />
+                <span className="text-sm font-semibold text-ui-ink truncate">{currentPageTitle}</span>
               </div>
             )}
           </div>
@@ -673,7 +724,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
           {/* Center: labelled segments (Search | Team Chat) */}
           <div className="hidden md:flex flex-1 justify-center min-w-0">
             {/* Tab hanging from the top edge, with inverted (concave) top corners */}
-            <div className="relative flex items-center w-full max-w-[760px] h-16 px-4 shell-header border-t-0 rounded-b-[32px]">
+            <div className="relative flex items-center w-full max-w-[760px] h-16 px-4 shell-header border-t-0 rounded-b-ui-panel">
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute top-0 -left-8 w-8 h-8"
@@ -690,16 +741,16 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                 onClick={() => setShowSearchModal(true)}
                 title="Search tasks and content (Ctrl K)"
                 aria-label="Search tasks and content"
-                className="group flex-1 min-w-0 flex items-center gap-2.5 h-11 lg:h-10 pl-4 pr-2 rounded-full bg-white border border-slate-200 text-left shadow-sm hover:border-slate-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink/30 transition-colors"
+                className="group flex-1 min-w-0 flex items-center gap-2.5 h-11 lg:h-10 pl-4 pr-2 rounded-full bg-ui-inset border border-ui-line text-left hover:bg-ui-card-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink transition-colors"
               >
-                <Search className="w-4 h-4 shrink-0 text-slate-400 group-hover:text-slate-600 transition-colors" />
-                <span className="flex-1 min-w-0 truncate text-sm text-slate-400">Search tasks and content…</span>
-                <kbd className="hidden lg:inline-flex items-center h-6 px-2 rounded-md border border-slate-200 bg-slate-50 text-[10px] font-semibold text-slate-500 font-sans">
+                <Search className="w-4 h-4 shrink-0 text-ui-muted group-hover:text-ui-ink transition-colors" />
+                <span className="flex-1 min-w-0 truncate text-sm text-ui-muted">Search tasks and content…</span>
+                <kbd className="hidden lg:inline-flex items-center h-6 px-2 rounded-full border border-ui-line bg-ui-card text-[10px] font-semibold text-ui-muted font-sans">
                   Ctrl K
                 </kbd>
               </button>
 
-              <span className="mx-3 h-6 w-px bg-slate-300/70 shrink-0" aria-hidden="true" />
+              <span className="mx-3 h-6 w-px bg-ui-line shrink-0" aria-hidden="true" />
 
               {/* Team Chat: one line (icon, label, unread badge) with the people faces */}
               {usesChat && (
@@ -711,19 +762,19 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                 title="Team Chat"
                 data-testid="top-bar-chat-btn"
                 aria-label={chatUnreadCount > 0 ? `Team Chat, ${chatUnreadCount} unread` : 'Team Chat'}
-                className={`shrink-0 flex items-center gap-2 h-11 pl-1.5 pr-2.5 rounded-full border bg-white shadow-sm transition-[border-color,box-shadow] hover:shadow-md ${
+                className={`shrink-0 flex items-center gap-2 h-11 pl-1.5 pr-2.5 rounded-full border bg-ui-card transition-[border-color,background-color] hover:bg-ui-card-hover ${
                   location.pathname.startsWith('/chat')
                     ? 'border-ui-ink ring-1 ring-ui-ink'
-                    : 'border-slate-200/80 hover:border-slate-300'
+                    : 'border-ui-line-mid hover:border-ui-line-strong'
                 }`}
               >
                 {/* Dark rounded-square chat icon, with the unread count on its corner */}
-                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-ui-ink text-white">
+                <span className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-ui-control bg-ui-ink text-white">
                   <MessageSquare className="w-4 h-4" aria-hidden="true" />
                   {chatUnreadCount > 0 && (
                     <span
                       data-testid="chat-unread-badge"
-                      className="absolute -top-1.5 -right-1.5 px-1 min-w-[18px] h-[18px] rounded-full text-[9px] font-bold bg-rose-500 text-white flex items-center justify-center ring-2 ring-white"
+                      className="ui-count absolute -top-1.5 -right-1.5 px-1 min-w-[18px] h-[18px] text-[10px]"
                     >
                       {chatUnreadCount > 99 ? '99+' : chatUnreadCount}
                     </span>
@@ -736,12 +787,12 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
           </div>
 
           {/* Right pill: Search/Chat (mobile), Notifications, Account */}
-          <div className="mt-2 flex items-center gap-0.5 sm:gap-1.5 shrink-0 h-12 pl-1 sm:pl-2 pr-1 rounded-full shell-header shadow-glass">
+          <div className="mt-2 flex items-center gap-0.5 sm:gap-1.5 shrink-0 h-12 pl-1 sm:pl-2 pr-1 rounded-full shell-header shadow-ui-card">
             <button
               onClick={() => setShowSearchModal(true)}
               title="Search (⌘K)"
               aria-label="Search"
-              className="flex md:hidden w-11 h-11 items-center justify-center rounded-full hover:bg-white text-slate-600 transition-all"
+              className="flex md:hidden w-11 h-11 items-center justify-center rounded-full hover:bg-ui-card-hover text-ui-muted transition-all"
             >
               <Search className="w-4 h-4" />
             </button>
@@ -755,8 +806,8 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               aria-label="Team Chat"
               className={`relative hidden min-[390px]:flex md:hidden w-11 h-11 items-center justify-center rounded-full transition-all ${
                 location.pathname.startsWith('/chat')
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'hover:bg-white text-slate-600'
+                  ? 'bg-ui-ink text-white'
+                  : 'hover:bg-ui-card-hover text-ui-muted'
               }`}
             >
               <MessageSquare className="w-4 h-4" />
@@ -770,7 +821,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             <NotificationCenter />
 
             {/* User Avatar Menu Dropdown */}
-            <div className="flex items-center pl-1 sm:pl-2 border-l border-slate-300/60">
+            <div className="flex items-center pl-1 sm:pl-2 border-l border-ui-line">
               <UserMenuDropdown />
             </div>
           </div>
@@ -793,130 +844,141 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
               data-testid={showMobileMenu ? 'mobile-nav-backdrop' : undefined}
               onClick={() => setShowMobileMenu(false)}
             />
-            <div className="mobile-drawer-panel absolute inset-y-0 left-0 w-[min(20rem,85vw)] bg-white shadow-xl overflow-y-auto overscroll-contain space-y-4 pr-4 pl-[max(1rem,env(safe-area-inset-left))] pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1rem+env(safe-area-inset-bottom))]">
-            <div className="flex items-center justify-between">
-              <BrandLogo size="sm" variant="full" />
-              <button
-                type="button"
-                onClick={() => setShowMobileMenu(false)}
-                aria-label="Close navigation menu"
-                className="w-11 h-11 -mr-2 rounded-full flex items-center justify-center text-slate-600 hover:bg-slate-100"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            {/* Mobile User Identity Bar */}
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <Link
-                to="/profile"
-                onClick={() => setShowMobileMenu(false)}
-                className="flex items-center gap-2.5 min-w-0"
-              >
-                <Avatar
-                  url={user?.avatarUrl}
-                  name={user?.name || 'User'}
-                  userId={user?._id || user?.id}
-                  size="sm"
-                />
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-900 truncate">
-                    {user?.preferredName || user?.name || 'User'}
-                  </div>
-                  <div className="text-[10px] text-slate-500 capitalize">
-                    {(ROLE_LABELS as Record<string, string>)[user?.role || ''] || 'Member'} • Profile
-                  </div>
-                </div>
-              </Link>
-              <div className="flex items-center gap-1">
-                {usesChat && (
-                <Link
-                  to="/chat"
-                  onPointerEnter={loadChatMembers}
-                  onFocus={loadChatMembers}
-                  onTouchStart={loadChatMembers}
-                  onClick={() => setShowMobileMenu(false)}
-                  title="Team Chat"
-                  className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 min-h-[44px] min-w-[44px] flex items-center justify-center relative"
-                >
-                  <MessageSquare className="w-4 h-4" />
-                  {chatUnreadCount > 0 && (
-                    <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500" />
-                  )}
-                </Link>
-                )}
-                <Link
-                  to="/settings"
-                  onClick={() => setShowMobileMenu(false)}
-                  title="Settings"
-                  className="p-2 text-slate-500 hover:text-slate-900 rounded-lg hover:bg-slate-100 min-h-[44px] min-w-[44px] flex items-center justify-center"
-                >
-                  <Settings className="w-4 h-4" />
-                </Link>
+            <div
+              ref={drawerPanelRef}
+              onTouchStart={onDrawerTouchStart}
+              onTouchMove={onDrawerTouchMove}
+              onTouchEnd={onDrawerTouchEnd}
+              onTouchCancel={onDrawerTouchEnd}
+              className="mobile-drawer-panel absolute left-2 top-[calc(0.5rem+env(safe-area-inset-top))] bottom-[calc(0.5rem+env(safe-area-inset-bottom))] w-[min(20rem,calc(100vw-3.5rem))] flex flex-col overflow-hidden rounded-ui-panel border border-ui-line bg-ui-card shadow-ui-raised"
+            >
+              {/* Brand and close */}
+              <div className="shrink-0 flex items-center justify-between pl-5 pr-3 pt-4 pb-3">
+                <BrandLogo size="sm" variant="full" />
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowMobileMenu(false);
-                    handleLogout();
-                  }}
-                  title="Sign out"
-                  className="p-2 text-rose-500 hover:text-rose-600 rounded-lg hover:bg-rose-50 min-h-[44px] min-w-[44px] flex items-center justify-center"
+                  onClick={() => setShowMobileMenu(false)}
+                  aria-label="Close navigation menu"
+                  className="w-11 h-11 rounded-full flex items-center justify-center bg-ui-inset text-ui-ink transition-[background-color,transform] duration-150 hover:bg-ui-card-hover active:scale-95"
                 >
-                  <LogOut className="w-4 h-4" />
+                  <X className="w-5 h-5" />
                 </button>
               </div>
-            </div>
 
-            <div className="space-y-1">
-              <Link
-                to={landingPath}
-                onClick={() => setShowMobileMenu(false)}
-                className={`flex items-center gap-2.5 px-3 min-h-[44px] rounded-xl text-sm font-bold ${
-                  isLandingActive ? 'bg-[#0d0e12] text-white' : 'text-slate-700 hover:bg-slate-100'
-                }`}
-              >
-                {isTeamMember ? <CheckSquare className="w-4 h-4" /> : <LayoutDashboard className="w-4 h-4" />}
-                <span>{landingLabel}</span>
-              </Link>
-            </div>
-
-            {navCategories.map((cat) => {
-              const visible = cat.items.filter((it) => it.show);
-              if (visible.length === 0) return null;
-              return (
-                <div key={cat.id} className="space-y-1 pt-2 border-t border-slate-100">
-                  <div className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                    {cat.label}
+              {/* Who is signed in, with the three quick actions */}
+              <div className="drawer-item shrink-0 mx-3 rounded-ui-inner bg-ui-inset p-2" style={{ '--i': 0 } as React.CSSProperties}>
+                <Link
+                  to="/profile"
+                  onClick={() => setShowMobileMenu(false)}
+                  className="flex items-center gap-3 min-h-[52px] rounded-ui-control px-2 transition-colors hover:bg-ui-card"
+                >
+                  <Avatar url={user?.avatarUrl} name={user?.name || 'User'} userId={user?._id || user?.id} size="md" />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-semibold text-ui-ink truncate">{user?.preferredName || user?.name || 'User'}</div>
+                    <div className="text-xs text-ui-muted truncate">
+                      {(ROLE_LABELS as Record<string, string>)[user?.role || ''] || 'Member'} · View profile
+                    </div>
                   </div>
-                  {visible.map((it) => {
-                    const Icon = it.icon;
-                    const isActive = it.activeMatcher(location.pathname);
-                    return (
-                      <Link
-                        key={it.id}
-                        to={it.path}
-                        onClick={() => setShowMobileMenu(false)}
-                        className={`flex items-center justify-between px-3 min-h-[44px] rounded-xl text-sm font-semibold ${
-                          isActive
-                            ? 'bg-[#7a6af6]/10 text-[#7a6af6] font-bold'
-                            : 'text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span className="truncate">{it.label}</span>
-                        </div>
-                        {it.badge !== undefined && it.badge > 0 && (
-                          <span data-testid={`menu-badge-${it.id}`} aria-label={`${it.badge} to do`} className="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500 text-white">
-                            {it.badge}
-                          </span>
-                        )}
-                      </Link>
-                    );
-                  })}
+                  <ChevronRight className="w-4 h-4 shrink-0 text-ui-muted" aria-hidden="true" />
+                </Link>
+                <div className={`mt-2 grid gap-1.5 ${usesChat ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                  {usesChat && (
+                    <Link
+                      to="/chat"
+                      onPointerEnter={loadChatMembers}
+                      onFocus={loadChatMembers}
+                      onTouchStart={loadChatMembers}
+                      onClick={() => setShowMobileMenu(false)}
+                      title="Team Chat"
+                      className="relative flex items-center justify-center gap-1.5 min-h-[44px] rounded-full bg-ui-card text-xs font-semibold text-ui-ink transition-transform duration-150 active:scale-95"
+                    >
+                      <MessageSquare className="w-4 h-4" aria-hidden="true" />
+                      Chat
+                      {chatUnreadCount > 0 && (
+                        <span className="absolute top-2 right-3 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-ui-card">
+                          <span className="sr-only">Unread messages</span>
+                        </span>
+                      )}
+                    </Link>
+                  )}
+                  <Link
+                    to="/settings"
+                    onClick={() => setShowMobileMenu(false)}
+                    title="Settings"
+                    className="flex items-center justify-center gap-1.5 min-h-[44px] rounded-full bg-ui-card text-xs font-semibold text-ui-ink transition-transform duration-150 active:scale-95"
+                  >
+                    <Settings className="w-4 h-4" aria-hidden="true" />
+                    Settings
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMobileMenu(false);
+                      handleLogout();
+                    }}
+                    title="Sign out"
+                    className="flex items-center justify-center gap-1.5 min-h-[44px] rounded-full bg-ui-card text-xs font-semibold text-rose-700 transition-transform duration-150 active:scale-95"
+                  >
+                    <LogOut className="w-4 h-4" aria-hidden="true" />
+                    Sign out
+                  </button>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+
+              {/* Navigation: scrolls on its own, the header and profile stay put */}
+              <nav aria-label="Main menu" className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-3 pt-3 pb-4 no-scrollbar">
+                {(() => {
+                  let order = 1;
+                  const item = (key: string, to: string, Icon: React.ElementType, label: string, active: boolean, badge?: number, testId?: string) => (
+                    <Link
+                      key={key}
+                      to={to}
+                      onClick={() => setShowMobileMenu(false)}
+                      aria-current={active ? 'page' : undefined}
+                      style={{ '--i': order++ } as React.CSSProperties}
+                      className={`drawer-item drawer-link flex items-center gap-3 min-h-[48px] pl-1.5 pr-3 rounded-full text-[15px] ${
+                        active ? 'drawer-link-active font-semibold' : 'font-medium'
+                      }`}
+                    >
+                      <span className="drawer-icon w-9 h-9 shrink-0 rounded-full flex items-center justify-center">
+                        <Icon className="w-[18px] h-[18px]" aria-hidden="true" />
+                      </span>
+                      <span className="flex-1 min-w-0 truncate">{label}</span>
+                      {badge !== undefined && badge > 0 && (
+                        <span
+                          data-testid={testId}
+                          aria-label={`${badge} to do`}
+                          className="ui-count ui-count-flat min-w-[22px] h-[22px] px-1.5 text-[11px]"
+                        >
+                          {badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                  return (
+                    <>
+                      {item('landing', landingPath, isTeamMember ? CheckSquare : LayoutDashboard, landingLabel, isLandingActive)}
+                      {navCategories.map((cat) => {
+                        const visible = cat.items.filter((it) => it.show);
+                        if (visible.length === 0) return null;
+                        return (
+                          <div key={cat.id} className="mt-4">
+                            <div className="drawer-item px-3 pb-1.5 text-[11px] font-semibold text-ui-muted uppercase tracking-wider" style={{ '--i': order++ } as React.CSSProperties}>
+                              {cat.label}
+                            </div>
+                            <div className="space-y-0.5">
+                              {visible.map((it) =>
+                                item(it.id, it.path, it.icon, it.label, it.activeMatcher(location.pathname), it.badge, `menu-badge-${it.id}`)
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </>
+                  );
+                })()}
+              </nav>
+            </div>
           </div>
         )}
 
@@ -933,7 +995,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             It is part of the flex row, so the main content resizes along with it. */}
         {!focusMode && (
         <aside
-          className="group/sidebar hidden lg:flex flex-col shrink-0 self-start sticky top-24 h-[calc(100vh-120px)] w-[72px] hover:w-60 focus-within:w-60 py-4 px-[13px] shell-scope glass-panel rounded-[24px] border border-white/80 shadow-glass overflow-hidden transition-[width] duration-200 ease-out hover:delay-75"
+          className="group/sidebar hidden lg:flex flex-col shrink-0 self-start sticky top-24 h-[calc(100vh-120px)] w-[72px] hover:w-60 focus-within:w-60 py-4 px-[13px] shell-scope ui-rail rounded-ui-panel border shadow-ui-card overflow-hidden transition-[width] duration-200 ease-out hover:delay-75"
         >
             <nav aria-label="Sidebar navigation" className="flex-1 min-h-0 flex flex-col gap-2 overflow-y-auto overflow-x-hidden no-scrollbar">
               {sidebarItems
@@ -945,10 +1007,10 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                       key={item.id}
                       to={item.path}
                       aria-current={item.active ? 'page' : undefined}
-                      className={`relative flex items-center h-11 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink focus-visible:ring-offset-2 ${
+                      className={`relative flex items-center h-11 shrink-0 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-ui-rail ${
                         item.active
-                          ? 'bg-ui-ink text-white'
-                          : 'text-ui-muted hover:text-ui-ink hover:bg-white/70'
+                          ? 'ui-rail-item ui-rail-item-active'
+                          : 'ui-rail-item'
                       }`}
                     >
                       <span className="w-11 h-11 shrink-0 flex items-center justify-center">
@@ -958,7 +1020,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                         {item.label}
                       </span>
                       {item.badge !== undefined && item.badge > 0 && (
-                        <span data-testid={`rail-badge-${item.id}`} aria-label={`${item.badge} to do`} className="absolute top-0.5 left-7 min-w-[16px] h-4 px-1 rounded-full text-[9px] font-bold bg-ui-coral text-ui-ink flex items-center justify-center ring-2 ring-white">
+                        <span data-testid={`rail-badge-${item.id}`} aria-label={`${item.badge} to do`} className="ui-count ui-count-on-rail absolute top-1 left-[26px] min-w-[16px] h-4 px-1 text-[10px]">
                           {item.badge}
                         </span>
                       )}
@@ -968,14 +1030,14 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             </nav>
 
             {/* Bottom: settings */}
-            <div className="shrink-0 mt-3 pt-3 border-t border-ui-line">
+            <div className="shrink-0 mt-3 pt-3 border-t ui-rail-divider">
               <Link
                 to="/settings"
                 aria-current={location.pathname.startsWith('/settings') ? 'page' : undefined}
-                className={`flex items-center h-11 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink focus-visible:ring-offset-2 ${
+                className={`flex items-center h-11 rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-ui-rail ${
                   location.pathname.startsWith('/settings')
-                    ? 'bg-ui-ink text-white'
-                    : 'text-ui-muted hover:text-ui-ink hover:bg-white/70'
+                    ? 'ui-rail-item ui-rail-item-active'
+                    : 'ui-rail-item'
                 }`}
               >
                 <span className="w-11 h-11 shrink-0 flex items-center justify-center">
@@ -998,12 +1060,12 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
       {/* Global Quick Search Modal */}
       {showSearchModal && (
         <div
-          className="fixed inset-0 z-50 flex items-start justify-center pt-24 px-4 ui-scrim backdrop-blur-md animate-in fade-in"
+          className="fixed inset-0 z-50 flex items-start justify-center pt-24 px-4 ui-scrim animate-in fade-in"
           onClick={(e) => {
             if (e.target === e.currentTarget) setShowSearchModal(false);
           }}
         >
-          <div className="glass-modal max-w-lg w-full p-4 shadow-modal-glass border border-white">
+          <div className="glass-modal max-w-lg w-full p-4 shadow-ui-raised border border-ui-line">
             <div className="relative">
               <Search className="w-4 h-4 text-ui-muted absolute left-4 top-1/2 -translate-y-1/2" />
               <input
@@ -1017,7 +1079,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
             </div>
 
             {/* Quick Results */}
-            <div className="mt-3 space-y-1 max-h-64 overflow-y-auto divide-y divide-slate-100">
+            <div className="mt-3 space-y-1 max-h-64 overflow-y-auto divide-y divide-ui-line">
               {filteredSearchItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -1028,21 +1090,21 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                       setShowSearchModal(false);
                       setSearchQuery('');
                     }}
-                    className="w-full text-left flex items-center gap-3 p-2 rounded-2xl hover:bg-white/70 transition-colors group"
+                    className="w-full text-left flex items-center gap-3 p-2 rounded-ui-inner hover:bg-ui-card-hover transition-colors group"
                   >
-                    <div className="w-8 h-8 rounded-full bg-ui-ink/5 group-hover:bg-ui-ink group-hover:text-white flex items-center justify-center text-ui-muted transition-colors shrink-0">
+                    <div className="w-8 h-8 rounded-full bg-ui-inset group-hover:bg-ui-ink group-hover:text-white flex items-center justify-center text-ui-muted transition-colors shrink-0">
                       <Icon className="w-3.5 h-3.5" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-800 group-hover:text-slate-900">
+                        <span className="text-xs font-semibold text-ui-ink">
                           {item.label}
                         </span>
-                        <span className="text-[10px] text-slate-400 font-medium">
+                        <span className="text-[10px] text-ui-muted font-medium">
                           {item.category}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 truncate">
+                      <p className="text-[11px] text-ui-muted truncate">
                         {item.description}
                       </p>
                     </div>
@@ -1058,7 +1120,7 @@ export const Layout: React.FC<LayoutProps> = ({ children, focusMode = false }) =
                   setShowSearchModal(false);
                   setSearchQuery('');
                 }}
-                className="text-xs font-semibold text-slate-600 hover:text-slate-900"
+                className="text-xs font-semibold text-ui-muted hover:text-ui-ink"
               >
                 Close
               </button>

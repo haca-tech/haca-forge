@@ -24,8 +24,8 @@ const MAX_DPR = 2;
 const MAX_FPS = 30;
 const NAME = 'RibbonGlow';
 
-/** Ground: the app canvas (--ui-canvas, #DDE2EB). */
-export const RIBBON_GROUND = '#DDE2EB';
+/** Ground: the app canvas (--ui-canvas, #ECEDEF). */
+export const RIBBON_GROUND = '#ECEDEF';
 /** The two ribbon greys: the app's muted text grey and a slightly lighter step of it. */
 export const RIBBON_INK_1 = '#586170';
 export const RIBBON_INK_2 = '#7A8394';

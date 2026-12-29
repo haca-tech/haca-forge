@@ -3,35 +3,48 @@
 @tailwind utilities;
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   Design tokens (UI retheme, phase UI-1)
+   Design tokens (Phase UI-S: soft UI). The only place colours, radii and
+   shadows are defined; Tailwind reads them through tailwind.config.js.
    Solid colours are stored as RGB channels so Tailwind can apply alpha
    (`bg-ui-ink/10`). Use the `--ui-*` names in CSS, the `ui-*` names in classes.
    ───────────────────────────────────────────────────────────────────────────── */
 :root {
-  /* Levels: canvas → frosted panel → near-white card */
-  --ui-canvas-rgb: 221 226 235;          /* #DDE2EB */
-  --ui-canvas-deep-rgb: 205 213 229;     /* #CDD5E5 */
-  --ui-card-rgb: 243 245 249;            /* #F3F5F9 */
-  --ui-card-hover-rgb: 250 251 253;      /* #FAFBFD */
-  --ui-panel: rgba(255, 255, 255, 0.38);
-  --ui-panel-border: rgba(255, 255, 255, 0.65);
-  --ui-line: rgba(39, 50, 71, 0.12);
+  /* Levels: app background → white card → inset block inside a card */
+  --ui-canvas-rgb: 236 237 239;          /* #ECEDEF app background */
+  --ui-canvas-deep-rgb: 243 244 246;     /* #F3F4F6 (same as inset; kept for old call sites) */
+  --ui-card-rgb: 255 255 255;            /* #FFFFFF card / surface */
+  --ui-card-hover-rgb: 247 247 248;      /* #F7F7F8 hover */
+  --ui-inset-rgb: 243 244 246;           /* #F3F4F6 inset panel, segmented-tab track */
+  --ui-panel: #ffffff;
+  --ui-panel-border: rgba(17, 17, 19, 0.06);
+  --ui-line: rgba(17, 17, 19, 0.06);     /* card borders and dividers */
+  --ui-line-mid: rgba(17, 17, 19, 0.12); /* white controls on a white card: secondary buttons, header pills, chips */
+  --ui-line-strong: #8b8c91;             /* inputs, selects, textareas: 3.36:1 on white, 3.05:1 on inset */
 
   /* Ink and text */
-  --ui-ink-rgb: 11 11 13;                /* #0B0B0D: primary, active, current stage */
-  --ui-text-rgb: 27 31 39;               /* #1B1F27 */
-  --ui-muted-rgb: 88 97 112;             /* #586170: 5.7:1 on card, 4.8:1 on canvas */
+  --ui-ink-rgb: 17 17 19;                /* #111113: primary text, primary button, active */
+  --ui-text-rgb: 17 17 19;               /* #111113 */
+  --ui-muted-rgb: 95 98 107;             /* #5F626B secondary: 6.09:1 on white, 5.54:1 on inset, 5.20:1 on canvas */
 
   /* Accents: meaning only (progress, attention, chart data). Not for small text. */
   --ui-blue-rgb: 127 163 220;            /* #7FA3DC */
-  --ui-blue-soft-rgb: 220 230 246;       /* #DCE6F6 */
-  --ui-coral-rgb: 216 106 104;           /* #D86A68: muted toward the reference */
-  --ui-coral-soft-rgb: 248 223 221;      /* #F8DFDD */
+  --ui-blue-soft-rgb: 233 240 251;       /* #E9F0FB */
+  --ui-coral-rgb: 216 106 104;           /* #D86A68 */
+  --ui-coral-soft-rgb: 251 234 233;      /* #FBEAE9 */
+  /* Lime: small highlights only (badges and counts, "waiting on you" chips, selected-day
+     markers, always with #111113 text or a second cue). Never large areas or body text. */
+  --ui-accent-rgb: 217 244 107;          /* #D9F46B */
+  --ui-accent-ink-rgb: 17 17 19;         /* #111113 on lime: 15.4:1 */
+
+  /* Dark icon rail */
+  --ui-rail-rgb: 17 17 19;               /* #111113 */
+  --ui-rail-icon-rgb: 161 161 170;       /* #A1A1AA: 7.36:1 on the rail */
 
   --ui-canvas: rgb(var(--ui-canvas-rgb));
   --ui-canvas-deep: rgb(var(--ui-canvas-deep-rgb));
   --ui-card: rgb(var(--ui-card-rgb));
   --ui-card-hover: rgb(var(--ui-card-hover-rgb));
+  --ui-inset: rgb(var(--ui-inset-rgb));
   --ui-ink: rgb(var(--ui-ink-rgb));
   --ui-text: rgb(var(--ui-text-rgb));
   --ui-muted: rgb(var(--ui-muted-rgb));
@@ -39,56 +52,61 @@
   --ui-blue-soft: rgb(var(--ui-blue-soft-rgb));
   --ui-coral: rgb(var(--ui-coral-rgb));
   --ui-coral-soft: rgb(var(--ui-coral-soft-rgb));
+  --ui-accent: rgb(var(--ui-accent-rgb));
+  --ui-accent-ink: rgb(var(--ui-accent-ink-rgb));
+  --ui-rail: rgb(var(--ui-rail-rgb));
+  --ui-rail-icon: rgb(var(--ui-rail-icon-rgb));
 
-  /* Shape and depth: each level gets its own radius and shadow */
-  --ui-radius-panel: 32px;
-  --ui-radius-card: 24px;
-  --ui-radius-control: 9999px;
-  --ui-shadow-panel: 0 18px 40px -24px rgba(45, 58, 82, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.7);
-  --ui-shadow-card: 0 10px 24px -18px rgba(45, 58, 82, 0.3);
-  --ui-shadow-modal: 0 32px 64px -24px rgba(45, 58, 82, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  /* Shape: card/panel 20, inner block 14, control (input, select, textarea) 12,
+     pill (button, tab, chip, badge) 999. Avatars keep their own shape. */
+  --ui-radius-panel: 20px;
+  --ui-radius-card: 20px;
+  --ui-radius-inner: 14px;
+  --ui-radius-control: 12px;
+  --ui-radius-pill: 9999px;
 
-  /* Shell (header, sidebar): frozen at their pre-retheme rendered colour.
-     Measured from screenshots of the old translucent pills (#F7F8FF to #FAFBFF). */
-  --shell-surface: #f8f9ff;
-  --shell-surface-border: #fcfcff;
+  /* Depth: cards and panels share one soft shadow; dropdowns, modals and popovers are
+     raised; inset panels have none. */
+  --ui-shadow-card: 0 1px 2px rgba(16, 17, 20, 0.04), 0 8px 24px rgba(16, 17, 20, 0.06);
+  --ui-shadow-panel: var(--ui-shadow-card);
+  --ui-shadow-raised: 0 16px 40px rgba(16, 17, 20, 0.12);
+  --ui-shadow-modal: var(--ui-shadow-raised);
+
+  /* Shell (header pills, search tab): white surfaces like every other card. */
+  --shell-surface: #ffffff;
+  --shell-surface-border: rgba(17, 17, 19, 0.06);
 }
 
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    color: #111827;
+    color: var(--ui-ink);
     background: var(--ui-canvas);
     min-height: 100vh;
   }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   Shell surfaces. These hold the header and sidebar at their old look so the
-   retheme below does not move them. Opaque on purpose: the old surfaces were
-   70% white over a lilac canvas; on the new canvas that would read grey.
+   Shell surfaces (header pills, search tab, header flyouts): white cards on the
+   app background. Phase UI-S: opaque, no blur; borders keep their 1px width.
    ───────────────────────────────────────────────────────────────────────────── */
 .shell-header {
   background: var(--shell-surface);
   border: 1px solid var(--shell-surface-border);
-  box-shadow: 0px 20px 40px -15px rgba(0, 0, 0, 0.05), inset 0px 1px 0px rgba(255, 255, 255, 0.95);
+  box-shadow: var(--ui-shadow-card);
 }
 
-/* Header flyouts (notifications, account menu) keep their old values verbatim. */
+/* Header flyouts (notifications, account menu): raised, like every dropdown. */
 .shell-popover {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0px 20px 40px -15px rgba(0, 0, 0, 0.05), inset 0px 1px 0px rgba(255, 255, 255, 0.95);
+  background: var(--ui-card);
+  border: 1px solid var(--ui-line);
+  box-shadow: var(--ui-shadow-raised);
 }
 .shell-menu {
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(24px) saturate(200%);
-  -webkit-backdrop-filter: blur(24px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  border-radius: 28px;
-  box-shadow: 0px 30px 60px -15px rgba(0, 0, 0, 0.15), inset 0px 1px 0px rgba(255, 255, 255, 1);
+  background: var(--ui-card);
+  border: 1px solid var(--ui-line);
+  border-radius: var(--ui-radius-panel);
+  box-shadow: var(--ui-shadow-raised);
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -98,20 +116,105 @@
    that precedence would restyle ~90 call sites unpredictably.
    ───────────────────────────────────────────────────────────────────────────── */
 
-/* Level 2: large frosted panel that groups content on the canvas. */
+/* Level 2: a large white panel that groups content on the app background (no blur). */
 .glass-panel {
   background: var(--ui-panel);
-  backdrop-filter: blur(20px) saturate(140%);
-  -webkit-backdrop-filter: blur(20px) saturate(140%);
   border: 1px solid var(--ui-panel-border);
   box-shadow: var(--ui-shadow-panel);
+  /* The old blur made the panel the containing block for its absolute/fixed children (e.g. the
+     sr-only label in a scrolling table). No blur now, but keep that containing block so nothing moves. */
+  will-change: backdrop-filter;
 }
 
-/* Level 3: near-white card. Opaque, so no blur cost. */
+/* The dark icon rail (desktop sidebar). Plain CSS, not Tailwind utilities, so the colours never
+   depend on the Tailwind build: icons stay readable at rest, on hover and when active. */
+.ui-rail {
+  background-color: var(--ui-rail);
+  border-color: var(--ui-rail);
+}
+.ui-rail-divider {
+  border-color: rgba(255, 255, 255, 0.1);
+}
+.ui-rail-item {
+  color: var(--ui-rail-icon);            /* #A1A1AA on #111113: 7.36:1 */
+}
+.ui-rail-item:hover {
+  color: #ffffff;                        /* 18.9:1 */
+  background-color: rgba(255, 255, 255, 0.1);
+}
+.ui-rail-item-active,
+.ui-rail-item-active:hover {
+  color: var(--ui-ink);                  /* white pill, black icon and label */
+  background-color: var(--ui-card);
+}
+
+/* Count badges (rail, menu, chat, bell): lime with black numbers, centred, with a ring in the colour
+   of the surface behind so the badge stands clear of the icon it sits on. Plain CSS so it never
+   depends on the Tailwind build. Size and position stay on the element. */
+.ui-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--ui-radius-pill);
+  background-color: var(--ui-accent);
+  color: var(--ui-accent-ink);         /* 15.4:1 */
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--ui-card);
+}
+.ui-count-on-rail {
+  box-shadow: 0 0 0 2px var(--ui-rail);
+}
+.ui-count-flat {
+  box-shadow: none;
+}
+
+/* Month grid day cells: inset grey with a visible 1px stroke, drawn inside the box (no size change).
+   Today gets a 1.5px black ring instead. Plain CSS so it never depends on the Tailwind build. */
+.cal-day {
+  background-color: var(--ui-inset);
+  box-shadow: inset 0 0 0 1px var(--ui-line-mid);
+}
+.cal-day-today {
+  box-shadow: 0 0 0 1.5px var(--ui-ink);
+}
+
+/* Tab pills placed straight on a white card (not on the grey .ui-tabs track): the selected one is the
+   black pill, so it stays visible on white. Tabs on the track keep the white pill. */
+.ui-tab:is([aria-selected='true'], .is-active):not(.ui-tabs .ui-tab) {
+  background: var(--ui-ink);
+  color: #ffffff;
+  box-shadow: none;
+}
+.ui-tab:not(.ui-tabs .ui-tab):not([aria-selected='true']):not(.is-active):hover {
+  background: var(--ui-card-hover);
+  color: var(--ui-ink);
+}
+/* Counts inside tab pills: grey chip with black numbers; lime on the selected (black) pill. */
+.tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.25rem;
+  font-weight: 700;
+  background: var(--ui-inset);
+  color: var(--ui-ink);
+}
+.tab-count-follow {
+  background: transparent;
+  color: var(--ui-muted);              /* 6.09:1 on white */
+}
+.ui-tab:is([aria-selected='true'], .is-active) .tab-count {
+  background: var(--ui-accent);
+  color: var(--ui-accent-ink);         /* 15.4:1 */
+}
+
+/* Level 3: white card. */
 .glass-card {
   background: var(--ui-card);
-  /* Transparent, not removed: keeps box sizes identical at every call site. */
-  border: 1px solid transparent;
+  /* Same 1px width as before (box sizes unchanged); only the colour is new. */
+  border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius-card);
   box-shadow: var(--ui-shadow-card);
   transition: background-color 150ms ease;
@@ -125,29 +228,26 @@ button.glass-card:hover,
   background: var(--ui-card-hover);
 }
 
-/* Dialogs, toasts and popovers: the top layer, nearly opaque for legibility. */
+/* Dialogs, toasts and popovers: the top layer, opaque and raised (no blur). */
 .glass-modal {
-  /* Space-separated channels need the slash form; `rgba(var(--x-rgb), a)` is invalid and was dropped. */
-  background: rgb(var(--ui-card-hover-rgb) / 0.94);
-  backdrop-filter: blur(24px) saturate(160%);
-  -webkit-backdrop-filter: blur(24px) saturate(160%);
-  border: 1px solid var(--ui-panel-border);
+  background: var(--ui-card);
+  border: 1px solid var(--ui-line);
   border-radius: var(--ui-radius-panel);
   box-shadow: var(--ui-shadow-modal);
 }
 
 /* Segmented-control track. */
 .glass-pill-container {
-  background: rgba(255, 255, 255, 0.5);
+  background: var(--ui-inset);
   border: 1px solid var(--ui-line);
-  border-radius: var(--ui-radius-control);
+  border-radius: var(--ui-radius-pill);
 }
 
 .pill-active {
-  background: var(--ui-ink);
-  color: #ffffff;
-  border-radius: var(--ui-radius-control);
-  box-shadow: none;
+  background: var(--ui-card);
+  color: var(--ui-ink);
+  border-radius: var(--ui-radius-pill);
+  box-shadow: var(--ui-shadow-card);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -190,7 +290,7 @@ button.glass-card:hover,
     gap: 0.5rem;
     min-height: 44px;
     padding: 0 1.25rem;
-    border-radius: var(--ui-radius-control);
+    border-radius: var(--ui-radius-pill);
     border: 1px solid transparent;
     font-size: 0.8125rem;
     font-weight: 600;
@@ -204,18 +304,18 @@ button.glass-card:hover,
   }
   .ui-btn-primary {
     background: var(--ui-ink);
-    color: #ffffff;
+    color: var(--ui-card);
   }
   .ui-btn-primary:hover:not(:disabled) {
     background: rgb(var(--ui-ink-rgb) / 0.86);
   }
   .ui-btn-secondary {
-    background: rgba(255, 255, 255, 0.6);
-    border-color: var(--ui-line);
+    background: var(--ui-card);
+    border-color: var(--ui-line-mid);
     color: var(--ui-text);
   }
   .ui-btn-secondary:hover:not(:disabled) {
-    background: #ffffff;
+    background: var(--ui-card-hover);
   }
 
   /* Circular outlined icon button (always 44px) */
@@ -226,25 +326,25 @@ button.glass-card:hover,
     flex-shrink: 0;
     width: 44px;
     height: 44px;
-    border-radius: 9999px;
-    border: 1px solid var(--ui-line);
+    border-radius: var(--ui-radius-pill);
+    border: 1px solid var(--ui-line-mid);
     background: transparent;
     color: var(--ui-text);
     transition: background-color 150ms ease;
   }
   .ui-icon-btn:hover:not(:disabled) {
-    background: rgba(255, 255, 255, 0.7);
+    background: var(--ui-card-hover);
   }
 
-  /* Tabs / segmented control: pale track, near-black active pill.
+  /* Tabs / segmented control: inset track, white selected pill with the card shadow.
      `.glass-pill-container` + `.pill-active` (above) are the legacy names for the same thing. */
   .ui-tabs {
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
     padding: 0.25rem;
-    border-radius: var(--ui-radius-control);
-    background: rgba(255, 255, 255, 0.5);
+    border-radius: var(--ui-radius-pill);
+    background: var(--ui-inset);
     border: 1px solid var(--ui-line);
   }
   .ui-tab {
@@ -253,7 +353,7 @@ button.glass-card:hover,
     gap: 0.375rem;
     min-height: 44px; /* touch target */
     padding: 0 1rem;
-    border-radius: var(--ui-radius-control);
+    border-radius: var(--ui-radius-pill);
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--ui-muted);
@@ -265,8 +365,9 @@ button.glass-card:hover,
   }
   .ui-tab[aria-selected='true'],
   .ui-tab.is-active {
-    background: var(--ui-ink);
-    color: #ffffff;
+    background: var(--ui-card);
+    color: var(--ui-ink);
+    box-shadow: var(--ui-shadow-card);
   }
 
   /* Inputs and selects */
@@ -275,8 +376,8 @@ button.glass-card:hover,
     min-height: 44px;
     padding: 0 1rem;
     border-radius: var(--ui-radius-control);
-    border: 1px solid var(--ui-line);
-    background-color: rgba(255, 255, 255, 0.75);
+    border: 1px solid var(--ui-line-strong);
+    background-color: var(--ui-card);
     color: var(--ui-text);
     font-size: 0.8125rem;
     font-weight: 500;
@@ -285,30 +386,30 @@ button.glass-card:hover,
   .ui-input::placeholder {
     color: var(--ui-muted);
   }
-  /* Multi-line text: same fill, border and focus as .ui-input, but a soft rectangle. */
+  /* Multi-line text: same fill, border, radius and focus as .ui-input. */
   .ui-textarea {
     min-height: 88px;
     padding: 0.75rem 1rem;
-    border-radius: 16px;
+    border-radius: var(--ui-radius-control);
     line-height: 1.5;
   }
   .ui-input:hover,
   .ui-select:hover {
-    background-color: #ffffff;
+    background-color: var(--ui-card);
   }
   .ui-input:focus-visible,
   .ui-select:focus-visible {
     outline: 2px solid var(--ui-ink);
     outline-offset: 2px;
-    background-color: #ffffff;
+    background-color: var(--ui-card);
   }
-  /* Native arrow replaced so the select matches the pill input. The chevron is an
-     inline SVG, so its colour (#586170 = --ui-muted) has to be written out here. */
+  /* Native arrow replaced so the select matches the input. The chevron is an
+     inline SVG, so its colour (#5F626B = --ui-muted) has to be written out here. */
   .ui-select {
     appearance: none;
     -webkit-appearance: none;
     padding-right: 2.5rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23586170' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%235F626B' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.875rem center;
     background-size: 16px;
@@ -343,14 +444,14 @@ button.glass-card:hover,
    read them. Every tone passes WCAG AA for its text (5.7:1 to 19.7:1).
    Map a raw status to its tone with `statusTone()` in src/lib/statusTone.ts.
    ───────────────────────────────────────────────────────────────────────────── */
-.status-locked      { --st-bg: transparent; --st-fg: #586170; --st-border: rgba(39, 50, 71, 0.3); --st-dot: #8a93a3; --st-border-style: dashed; }
-.status-not-started { --st-bg: rgba(39, 50, 71, 0.08); --st-fg: #3a4150; --st-border: transparent; --st-dot: #8a93a3; }
-.status-in-progress { --st-bg: #dce6f6; --st-fg: #23457c; --st-border: rgba(35, 69, 124, 0.18); --st-dot: var(--ui-blue); }
-.status-waiting     { --st-bg: #f3e7cf; --st-fg: #684811; --st-border: rgba(104, 72, 17, 0.18); --st-dot: #c79a3e; }
+.status-locked      { --st-bg: transparent; --st-fg: #5f626b; --st-border: rgba(17, 17, 19, 0.3); --st-dot: #8a93a3; --st-border-style: dashed; }
+.status-not-started { --st-bg: rgba(17, 17, 19, 0.05); --st-fg: #3a4150; --st-border: transparent; --st-dot: #8a93a3; }
+.status-in-progress { --st-bg: #e9f0fb; --st-fg: #23457c; --st-border: rgba(35, 69, 124, 0.18); --st-dot: var(--ui-blue); }
+.status-waiting     { --st-bg: #f8f0df; --st-fg: #684811; --st-border: rgba(104, 72, 17, 0.18); --st-dot: #c79a3e; }
 .status-changes     { --st-bg: var(--ui-coral-soft); --st-fg: #8b2d2a; --st-border: rgba(139, 45, 42, 0.18); --st-dot: var(--ui-coral); }
-.status-approved    { --st-bg: #dbeee2; --st-fg: #1e5a3c; --st-border: rgba(30, 90, 60, 0.18); --st-dot: #4f9a73; }
+.status-approved    { --st-bg: #e7f3ec; --st-fg: #1e5a3c; --st-border: rgba(30, 90, 60, 0.18); --st-dot: #4f9a73; }
 .status-blocked     { --st-bg: var(--ui-coral); --st-fg: var(--ui-ink); --st-border: transparent; --st-dot: var(--ui-coral); }
-.status-posted      { --st-bg: #ffffff; --st-fg: var(--ui-ink); --st-border: rgba(11, 11, 13, 0.55); --st-dot: var(--ui-ink); }
+.status-posted      { --st-bg: #ffffff; --st-fg: var(--ui-ink); --st-border: rgba(17, 17, 19, 0.55); --st-dot: var(--ui-ink); }
 
 /* Workflow diagram (PipelineStepper): the card head and the arrows take their colour from a status tone class. */
 .flow-node {
@@ -429,7 +530,7 @@ button.glass-card:hover,
    Healthy = blue, High = neutral ink, Overloaded = coral. The band label is always
    shown next to the colour. Text passes AA (7.5:1, 10.2:1, 6.6:1). */
 .band-healthy    { --band-bg: var(--ui-blue-soft); --band-fg: #23457c; --band-bar: var(--ui-blue); }
-.band-high       { --band-bg: rgba(39, 50, 71, 0.1); --band-fg: #2b3240; --band-bar: var(--ui-ink); }
+.band-high       { --band-bg: rgba(17, 17, 19, 0.06); --band-fg: #2b3240; --band-bar: var(--ui-ink); }
 .band-overloaded { --band-bg: var(--ui-coral-soft); --band-fg: #8b2d2a; --band-bar: var(--ui-coral); }
 .band-chip {
   display: inline-flex;
@@ -451,14 +552,14 @@ button.glass-card:hover,
   color: var(--role-fg);
 }
 /* Phase 12b: 7 roles. creative_head and production_head are read-only leadership; executive = workers. */
-.role-admin           { --role-bg: #e6e2f2; --role-fg: #46376f; }
-.role-creative-head   { --role-bg: #e1e5ec; --role-fg: #2b3240; }
-.role-production-head { --role-bg: #e3e7ee; --role-fg: #33405a; }
-.role-creative-lead   { --role-bg: #f2e3d6; --role-fg: #76401c; }
-.role-growth-lead     { --role-bg: #f3e6cf; --role-fg: #6a4710; }
-.role-sm-manager      { --role-bg: #dce6f6; --role-fg: #23457c; }
-.role-executive       { --role-bg: #dbeee2; --role-fg: #1e5a3c; }
-.role-viewer          { --role-bg: #e8e8e4; --role-fg: #45453d; }
+.role-admin           { --role-bg: #efecf7; --role-fg: #46376f; }
+.role-creative-head   { --role-bg: #eceef2; --role-fg: #2b3240; }
+.role-production-head { --role-bg: #edf0f4; --role-fg: #33405a; }
+.role-creative-lead   { --role-bg: #f8eee5; --role-fg: #76401c; }
+.role-growth-lead     { --role-bg: #f8f0df; --role-fg: #6a4710; }
+.role-sm-manager      { --role-bg: #e9f0fb; --role-fg: #23457c; }
+.role-executive       { --role-bg: #e7f3ec; --role-fg: #1e5a3c; }
+.role-viewer          { --role-bg: #f0f0ed; --role-fg: #45453d; }
 
 /* Avatar: subtle white ring. Inside the header it keeps its old 1px ring.
    In the components layer so a caller's own ring utility (e.g. ring-4) still wins. */
@@ -494,13 +595,11 @@ button.glass-card:hover,
 }
 
 @layer components {
-  /* Drawers: a frosted panel edge with a card body. */
+  /* Drawers: an opaque white panel, raised (no blur). */
   .ui-drawer {
-    background: rgb(var(--ui-card-rgb) / 0.97);
-    backdrop-filter: blur(24px) saturate(160%);
-    -webkit-backdrop-filter: blur(24px) saturate(160%);
-    border-left: 1px solid var(--ui-panel-border);
-    box-shadow: var(--ui-shadow-modal);
+    background: var(--ui-card);
+    border-left: 1px solid var(--ui-line);
+    box-shadow: var(--ui-shadow-raised);
   }
   .ui-scrim {
     background: rgb(var(--ui-text-rgb) / 0.32);
@@ -1149,7 +1248,7 @@ input[type='range'].ui-range::-webkit-slider-runnable-track {
 
 /* The shader draws additive light on black. Inverting it (hue turned back by 180°)
    gives coloured streaks on a light field; the wrapper's background is the inverse
-   of --ui-canvas (#DDE2EB), so after the filter the field is exactly the app canvas. */
+   of --ui-canvas (#ECEDEF), so after the filter the field is exactly the app canvas. */
 .auth-streaks {
   filter: invert(1) hue-rotate(180deg);
 }
@@ -1457,12 +1556,17 @@ body,
    data-state. Transform and opacity only, so it runs on the compositor; an iOS-like ease-out in,
    a quicker ease-in out. */
 @keyframes mobile-drawer-in {
-  from { transform: translate3d(-100%, 0, 0); }
+  from { transform: translate3d(calc(-100% - 16px), 0, 0); }
   to { transform: translate3d(0, 0, 0); }
 }
 @keyframes mobile-drawer-out {
   from { transform: translate3d(0, 0, 0); }
-  to { transform: translate3d(-100%, 0, 0); }
+  to { transform: translate3d(calc(-100% - 16px), 0, 0); }
+}
+/* Drawer contents settle in one after another, just behind the sheet. */
+@keyframes drawer-item-in {
+  from { opacity: 0; transform: translate3d(-12px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 @keyframes mobile-scrim-in {
   from { opacity: 0; }
@@ -1473,12 +1577,41 @@ body,
   to { opacity: 0; }
 }
 .mobile-drawer-panel {
-  animation: mobile-drawer-in 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: mobile-drawer-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform;
   backface-visibility: hidden;
 }
 .mobile-drawer-scrim {
-  animation: mobile-scrim-in 320ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation: mobile-scrim-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.mobile-drawer .drawer-item {
+  animation: drawer-item-in 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(90ms + min(var(--i, 0), 14) * 22ms);
+}
+/* Menu links: icon tile on the inset grey; the open page is the dark pill, as on the desktop rail. */
+.drawer-link {
+  color: var(--ui-ink);
+  transition: background-color 150ms ease, transform 150ms ease;
+}
+.drawer-link:hover {
+  background-color: var(--ui-card-hover);
+}
+.drawer-link:active {
+  transform: scale(0.98);
+}
+.drawer-link .drawer-icon {
+  background-color: var(--ui-inset);
+  color: var(--ui-ink);
+  transition: background-color 150ms ease;
+}
+.drawer-link-active,
+.drawer-link-active:hover {
+  background-color: var(--ui-ink);
+  color: #ffffff;
+}
+.drawer-link-active .drawer-icon {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
 }
 .mobile-drawer[data-state='closed'] {
   pointer-events: none;
@@ -1492,6 +1625,7 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .mobile-drawer-panel,
   .mobile-drawer-scrim,
+  .mobile-drawer .drawer-item,
   .mobile-drawer[data-state='closed'] .mobile-drawer-panel,
   .mobile-drawer[data-state='closed'] .mobile-drawer-scrim {
     animation: none;

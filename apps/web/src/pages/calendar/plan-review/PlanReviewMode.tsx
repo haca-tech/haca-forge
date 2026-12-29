@@ -304,7 +304,7 @@ const SelectedRow: React.FC<{ row: ReviewRow; calendarName: string; phone: boole
           <h3 className="text-xs font-semibold uppercase tracking-wider text-ui-muted">Workflow and owners</h3>
           <ol className={phone ? 'space-y-2' : 'grid gap-2 grid-cols-[repeat(auto-fit,minmax(150px,1fr))]'} aria-label="Steps" data-testid="row-steps">
             {row.steps.map((s, i) => (
-              <li key={s.stage} className="flex gap-2.5 rounded-xl border border-ui-line bg-white p-2.5">
+              <li key={s.stage} className="flex gap-2.5 rounded-xl border border-ui-line bg-ui-inset p-2.5">
                 <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-ui-canvas text-xs font-semibold tabular-nums text-ui-ink" aria-hidden="true">
                   {i + 1}
                 </span>

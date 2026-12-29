@@ -50,10 +50,10 @@ export const NotificationToastContainer: React.FC = () => {
         return (
           <div
             key={toast.id}
-            className="pointer-events-auto flex items-start gap-3 p-3.5 rounded-2xl glass-modal border border-white/90 bg-white/95 backdrop-blur-xl shadow-2xl transition-all animate-in fade-in slide-in-from-bottom-3 duration-200"
+            className="pointer-events-auto flex items-start gap-3 p-3.5 rounded-ui-card glass-modal border border-ui-line bg-ui-card shadow-ui-raised transition-all animate-in fade-in slide-in-from-bottom-3 duration-200"
           >
             <div
-              className={`p-2 rounded-xl shrink-0 ${
+              className={`p-2 rounded-ui-inner shrink-0 ${
                 isAlert
                   ? 'bg-rose-100 text-rose-600'
                   : isDeadline
@@ -71,10 +71,10 @@ export const NotificationToastContainer: React.FC = () => {
             </div>
 
             <div className="flex-1 min-w-0 pr-1">
-              <h4 className="text-xs font-bold text-slate-900 leading-tight truncate">
+              <h4 className="text-xs font-bold text-ui-ink leading-tight truncate">
                 {toast.title}
               </h4>
-              <p className="text-[11px] text-slate-600 line-clamp-2 mt-0.5 leading-snug">
+              <p className="text-[11px] text-ui-muted line-clamp-2 mt-0.5 leading-snug">
                 {toast.message}
               </p>
 
@@ -92,7 +92,7 @@ export const NotificationToastContainer: React.FC = () => {
 
             <button
               onClick={() => setToasts((prev) => prev.filter((t) => t.id !== toast.id))}
-              className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 transition-colors"
+              className="text-ui-muted hover:text-ui-ink p-1 rounded-full hover:bg-ui-card-hover transition-colors"
             >
               <X className="w-3.5 h-3.5" />
             </button>

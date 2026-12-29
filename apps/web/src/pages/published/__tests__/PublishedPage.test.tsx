@@ -251,7 +251,7 @@ describe('Grid: live cards', () => {
       const k = c.className.split(/\s+/);
       // Below 640px the card takes the full width (inside the page gutter); 280px at most from 640px.
       expect(k).not.toContain('max-w-[280px]');
-      for (const want of ['rounded-xl', 'border', 'border-[#E4E4E7]', 'overflow-hidden', 'w-full', 'sm:max-w-[280px]', 'motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5']) expect(k, want).toContain(want);
+      for (const want of ['rounded-ui-card', 'border', 'border-ui-line', 'bg-ui-card', 'shadow-ui-card', 'overflow-hidden', 'w-full', 'sm:max-w-[280px]', 'motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5']) expect(k, want).toContain(want);
       expect(c.className).not.toMatch(/shadow-\[0_14px/);
     }
     // Reel, short and post alike: 3:4 with no breakpoint override, so rows line up.
@@ -273,7 +273,7 @@ describe('Grid: live cards', () => {
     for (const c of cards()) {
       const media = within(c).getByTestId('card-media');
       const footer = within(c).getByTestId('card-footer');
-      expect(footer.className).toContain('bg-white');
+      expect(footer.className).toContain('bg-ui-card');
       expect(media.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(media).not.toContainElement(footer);
       expect(footer).toContainElement(c.querySelector('h2'));
