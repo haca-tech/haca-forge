@@ -8,6 +8,7 @@ import { PublishedPage } from '../PublishedPage';
 import type { PublishedDetail, PublishedItem, PublishedList } from '../publishedKit';
 import { EMBED_LOAD_TIMEOUT_MS, EmbedFrame, MEDIA_BOX_HEIGHT, instagramEmbedHeight } from '../EmbedFrame';
 import { CARD_ASPECT, firstNameOf } from '../LiveCard';
+import { GRID } from '../PublishedPage';
 import { StepSubmitDialog } from '../../../components/StepSubmitDialog';
 import { Layout } from '../../../components/Layout';
 import { TrackerRow } from '../../calendar/tracker/TrackerRow';
@@ -225,25 +226,67 @@ describe('Filters live in the URL', () => {
 });
 
 describe('Grid: live cards', () => {
-  it('no frames; 1 / 2 / 3 / 4 columns; every card is 4:5 on every screen, whatever the type', async () => {
+  it('no frames; 1 / 2 / 3 / 4 / 5 columns of at most 280px, 16px apart; every card is 3:4 on every screen, whatever the type', async () => {
     show();
     await screen.findByText('Campus reel');
     expect(document.querySelectorAll('iframe')).toHaveLength(0);
-    expect(screen.getByTestId('published-grid').className).toContain('grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4');
+    const grid = screen.getByTestId('published-grid').className.split(/\s+/);
+    // 390 (phone): 1; ≥640: 2; ≥1024: 3; ≥1280: 4; ≥1440: 5.
+    for (const k of [
+      'grid-cols-[minmax(0,280px)]',
+      'sm:grid-cols-[repeat(2,minmax(0,280px))]',
+      'lg:grid-cols-[repeat(3,minmax(0,280px))]',
+      'xl:grid-cols-[repeat(4,minmax(0,280px))]',
+      'min-[1440px]:grid-cols-[repeat(5,minmax(0,280px))]',
+      'gap-4',
+    ])
+      expect(grid, k).toContain(k);
+    expect(grid.filter((k) => k.includes('grid-cols-'))).toHaveLength(5);
+    expect(GRID.split(/\s+/)).toEqual(expect.arrayContaining(grid.filter((k) => k.includes('grid-cols-'))));
+    // Cards stretch to the row (no items-start), so footers and buttons line up.
+    expect(grid).not.toContain('items-start');
     const [reel, short, page] = cards();
     expect(cards()).toHaveLength(3);
-    for (const c of cards()) for (const k of ['rounded-2xl', 'border', 'border-ui-line', 'overflow-hidden']) expect(c.className.split(/\s+/)).toContain(k);
-    // Reel, short and post alike: 4:5 with no breakpoint override, so rows line up.
-    expect(CARD_ASPECT).toBe('aspect-[4/5]');
+    for (const c of cards()) {
+      const k = c.className.split(/\s+/);
+      for (const want of ['rounded-xl', 'border', 'border-[#E4E4E7]', 'overflow-hidden', 'max-w-[280px]', 'motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5']) expect(k, want).toContain(want);
+      expect(c.className).not.toMatch(/shadow-\[0_14px/);
+    }
+    // Reel, short and post alike: 3:4 with no breakpoint override, so rows line up.
+    expect(CARD_ASPECT).toBe('aspect-[3/4]');
     for (const c of [reel, short, page]) {
       const media = within(c).getByTestId('card-media').className;
-      expect(media).toContain('aspect-[4/5]');
+      expect(media).toContain('aspect-[3/4]');
       expect(media.match(/aspect-/g)).toHaveLength(1);
     }
     expect(within(page).getByTestId('card-image').className).toContain('object-cover');
-    // The title: 16px, two lines at most.
-    expect(page.querySelector('h2')!.className).toContain('text-base font-semibold');
+    // The title: 14px semibold, two lines at most.
+    expect(page.querySelector('h2')!.className).toContain('text-sm font-semibold');
     expect(page.querySelector('h2')!.className).toContain('line-clamp-2');
+  });
+
+  it('the text is in a white footer under the picture, never over it; the chips stay on the picture', async () => {
+    show();
+    await screen.findByText('Campus reel');
+    for (const c of cards()) {
+      const media = within(c).getByTestId('card-media');
+      const footer = within(c).getByTestId('card-footer');
+      expect(footer.className).toContain('bg-white');
+      expect(media.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(media).not.toContainElement(footer);
+      expect(footer).toContainElement(c.querySelector('h2'));
+      expect(footer).toContainElement(within(c).getByTestId('card-meta'));
+      expect(media).toContainElement(within(c).getByTestId('type-chip'));
+      expect(within(c).getByTestId('type-chip').className).toContain('text-xs');
+      expect(within(c).queryByTestId('card-overlay')).not.toBeInTheDocument();
+      expect(c.innerHTML).not.toMatch(/linear-gradient/);
+    }
+    const page = cards()[2];
+    expect(within(page).getByTestId('card-footer')).toContainElement(within(page).getByTestId('posted-by'));
+    const open = within(page).getByTestId('open-post');
+    expect(within(page).getByTestId('card-footer')).toContainElement(open);
+    // A small outline button: 44px on touch, 36px with a fine pointer.
+    for (const k of ['h-11', '[@media(pointer:fine)]:h-9', 'border']) expect(open.className.split(/\s+/)).toContain(k);
   });
 
   it('the picture is coverUrl (alt = title, lazy); a card without one shows the branded cover', async () => {
@@ -284,12 +327,12 @@ describe('Grid: live cards', () => {
     expect(within(c).getByTestId('branded-cover')).toBeInTheDocument();
   });
 
-  it('posted by: the avatar and first name in the overlay, read as "Posted by"; none when unknown', async () => {
+  it('posted by: the avatar and first name in the footer, read as "Posted by"; none when unknown', async () => {
     show();
     await screen.findByText('Campus reel');
     const [reel, , page] = cards();
     const by = within(page).getByTestId('posted-by');
-    expect(within(page).getByTestId('card-overlay')).toContainElement(by);
+    expect(within(page).getByTestId('card-footer')).toContainElement(by);
     expect(by).toHaveTextContent(/Posted by Asha$/);
     expect(by.querySelector('.sr-only')).toHaveTextContent('Posted by');
     expect(by.querySelector('img')).toHaveAttribute('src', '/uploads/avatars/asha.png');
@@ -348,15 +391,15 @@ describe('Grid: live cards', () => {
     for (const c of cards()) expect(c.textContent || '').not.toMatch(/\b(views?|likes?|comments?|shares?|reach|impressions?)\b/i);
   });
 
-  it('hover lift and zoom only for pointer devices and only under motion-safe (reduced motion: no transform)', async () => {
+  it('hover: a 2px lift, pointer devices only, under motion-safe (reduced motion: no transform); no image zoom', async () => {
     show();
     await screen.findByText('Campus reel');
     const [, short] = cards();
     const moving = (cls: string) => cls.split(/\s+/).filter((k) => /translate|scale/.test(k));
     const cardMoves = moving(short.className);
     const imageMoves = moving(within(short).getByTestId('card-image').className);
-    expect(cardMoves).toEqual(['motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-1']);
-    expect(imageMoves).toEqual(['motion-safe:[@media(hover:hover)_and_(pointer:fine)]:group-hover:scale-[1.03]']);
+    expect(cardMoves).toEqual(['motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5']);
+    expect(imageMoves).toEqual([]);
     expect(short.className).toContain('duration-200');
     // A keyboard focus ring on the card and on the button.
     expect(short.className).toContain('focus-within:ring-2');
@@ -592,13 +635,13 @@ describe('Phone layout (360px)', () => {
     await screen.findByText('Campus reel');
     const page = screen.getByTestId('published-page');
     expect(page.className).toContain('min-w-0');
-    expect(screen.getByTestId('published-grid').className).toMatch(/^grid grid-cols-1 /);
-    // The one button on a card is 44px tall and always visible (no hover needed); 4:5 media on a phone.
+    expect(screen.getByTestId('published-grid').className).toMatch(/^grid grid-cols-\[minmax\(0,280px\)\] /);
+    // The one button on a card is 44px tall on touch and always visible (no hover needed); 3:4 media on a phone.
     for (const c of cards()) {
       const action = within(c).queryByTestId('open-post') || within(c).getByTestId('view-details');
       expect(action.className).toContain('h-11');
       expect(action.className).not.toMatch(/opacity-0|hidden/);
-      expect(within(c).getByTestId('card-media').className).toMatch(/^relative w-full aspect-\[4\/5\]/);
+      expect(within(c).getByTestId('card-media').className).toMatch(/^relative w-full .*aspect-\[3\/4\]$/);
     }
     expect(screen.getByTestId('open-filters').className).toContain('h-11');
     // The panel is full screen on a phone.
