@@ -1153,7 +1153,7 @@ export const WorkDetailPage: React.FC = () => {
                 Deliverable Link / Asset
               </span>
               {item.deliverableUrl || item.latestSubmission?.fileUrl || item.latestSubmission?.linkUrl ? (
-                <div className="flex items-center justify-between gap-2 bg-white pl-3 pr-1 py-1 rounded-xl min-w-0">
+                <div className="flex items-center justify-between gap-2 bg-ui-inset pl-3 pr-1 py-1 rounded-xl min-w-0">
                   <a
                     href={item.deliverableUrl || item.latestSubmission?.fileUrl || item.latestSubmission?.linkUrl}
                     target="_blank"
@@ -1200,7 +1200,7 @@ export const WorkDetailPage: React.FC = () => {
               <span className="text-[13px] font-medium text-ui-muted">
                 Stage Details & Artifacts
               </span>
-              <div className="text-xs text-ui-text bg-white pl-3 pr-1 py-1 rounded-xl min-h-[44px] flex items-center justify-between gap-2 min-w-0">
+              <div className="text-xs text-ui-text bg-ui-inset pl-3 pr-1 py-1 rounded-xl min-h-[44px] flex items-center justify-between gap-2 min-w-0">
                 <span className="min-w-0 break-words">
                   {item.stageKey === 'Shoot'
                     ? `${item.approvedClips?.length || 0} clips recorded / uploaded`
@@ -1434,7 +1434,7 @@ export const WorkDetailPage: React.FC = () => {
                       Stage {item.stageOrder}: {item.stageKey}
                     </span>
                   </div>
-                  <span className="text-[11px] font-semibold text-ui-text bg-white px-2.5 py-1 rounded-full">
+                  <span className="text-[11px] font-semibold text-ui-text bg-ui-inset px-2.5 py-1 rounded-full">
                     {item.reviewRequired ? 'Approval Required' : 'Auto-Advances'}
                   </span>
                 </div>

@@ -72,7 +72,7 @@ const BrandedCover: React.FC<{ item: PublishedItem }> = ({ item }) => {
   );
 };
 
-const chipClass = 'inline-flex items-center gap-1 rounded-full bg-white/90 px-2 py-0.5 text-xs font-semibold text-ui-ink shadow-sm';
+const chipClass = 'inline-flex items-center gap-1 rounded-full bg-ui-card px-2 py-0.5 text-xs font-semibold text-ui-ink';
 
 export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen: () => void }> = ({ item, tab, onOpen }) => {
   // The pictures to try in order; a failed one moves on to the next, then to the branded cover.
@@ -91,10 +91,10 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
   const meta = `${showChips ? '' : `${item.typeLabel || item.type} · `}${item.calendarName} · ${dateLine(item, tab).text}`;
   // A small outline button: 36 px tall with a fine pointer, 44 px on touch.
   const actionClass =
-    'pointer-events-auto relative z-30 inline-flex h-11 [@media(pointer:fine)]:h-9 shrink-0 items-center gap-1 rounded-full border border-[#E4E4E7] bg-white px-3 text-[13px] font-semibold text-ui-ink hover:bg-[#F4F4F5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink focus-visible:ring-offset-2';
+    'pointer-events-auto relative z-30 inline-flex h-11 [@media(pointer:fine)]:h-9 shrink-0 items-center gap-1 rounded-full border border-ui-line-mid bg-ui-card px-3 text-[13px] font-semibold text-ui-ink hover:bg-ui-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink focus-visible:ring-offset-2';
   return (
     <li
-      className="group relative isolate flex w-full sm:max-w-[280px] min-w-0 flex-col overflow-hidden rounded-xl border border-[#E4E4E7] bg-white transition-transform duration-200 ease-out motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 focus-within:ring-2 focus-within:ring-ui-ink focus-within:ring-offset-2"
+      className="group relative isolate flex w-full sm:max-w-[280px] min-w-0 flex-col overflow-hidden rounded-ui-card border border-ui-line bg-ui-card shadow-ui-card transition-transform duration-200 ease-out motion-safe:[@media(hover:hover)_and_(pointer:fine)]:hover:-translate-y-0.5 focus-within:ring-2 focus-within:ring-ui-ink focus-within:ring-offset-2"
       data-testid="published-card"
       data-media={media}
     >
@@ -135,12 +135,12 @@ export const LiveCard: React.FC<{ item: PublishedItem; tab: PublishedTab; onOpen
       <button
         type="button"
         onClick={onOpen}
-        className="absolute inset-0 z-10 rounded-xl focus-visible:outline-none"
+        className="absolute inset-0 z-10 rounded-ui-card focus-visible:outline-none"
         aria-label={`Details: ${item.title}`}
         data-testid="card-open"
       />
 
-      <div className="pointer-events-none relative z-20 flex flex-1 flex-col gap-1 bg-white p-3" data-testid="card-footer">
+      <div className="pointer-events-none relative z-20 flex flex-1 flex-col gap-1 bg-ui-card p-3" data-testid="card-footer">
         <h2 className="text-sm font-semibold leading-snug text-ui-ink break-words line-clamp-2" title={item.title}>
           {item.title}
         </h2>

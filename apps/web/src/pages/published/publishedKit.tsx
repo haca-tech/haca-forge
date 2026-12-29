@@ -121,7 +121,7 @@ export const CalendarMark: React.FC<{ calendar: string; name: string; className?
 /** Neutral label chip (never a status colour). */
 export const NeutralChip: React.FC<{ children: React.ReactNode; className?: string; testId?: string }> = ({ children, className = '', testId }) => (
   <span
-    className={`inline-flex items-center gap-1.5 min-w-0 max-w-full rounded-full border border-ui-line bg-white/70 px-2 py-0.5 text-[11px] font-semibold text-ui-text ${className}`}
+    className={`inline-flex items-center gap-1.5 min-w-0 max-w-full rounded-full border border-ui-line bg-ui-card px-2 py-0.5 text-[11px] font-semibold text-ui-text ${className}`}
     data-testid={testId}
   >
     {children}
@@ -139,7 +139,7 @@ export const Thumb: React.FC<{ item: PublishedItem; size?: 'card' | 'row' | 'pan
   const showImage = Boolean(item.thumbnailUrl) && !broken;
   const frame =
     size === 'row'
-      ? 'w-12 h-[60px] rounded-xl'
+      ? 'w-12 h-[60px] rounded-ui-inner'
       : size === 'panel'
         ? 'w-full max-w-[320px] mx-auto aspect-[4/5] rounded-ui-card'
         : 'w-full aspect-[4/5] rounded-t-ui-card';
@@ -161,7 +161,7 @@ export const Thumb: React.FC<{ item: PublishedItem; size?: 'card' | 'row' | 'pan
         <>
           <span className={`absolute top-2.5 left-2.5 cal-dot w-2.5 h-2.5 ring-2 ring-white ${item.calendar ? `cal-${item.calendar}` : 'cal-other'}`} aria-hidden="true" />
           {item.platform && (
-            <span className="absolute bottom-2.5 left-2.5 rounded-full bg-white/90 border border-ui-line px-2 py-0.5 text-[11px] font-semibold text-ui-ink" data-testid="platform-badge">
+            <span className="absolute bottom-2.5 left-2.5 rounded-full bg-ui-card border border-ui-line px-2 py-0.5 text-[11px] font-semibold text-ui-ink" data-testid="platform-badge">
               {PLATFORM_LABEL[item.platform]}
             </span>
           )}

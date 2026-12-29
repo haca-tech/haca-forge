@@ -66,9 +66,9 @@ export const PublishedPanel: React.FC<{ id: string; onClose: () => void; onEdit:
   if (q.isLoading) {
     body = (
       <div className="p-4 sm:p-5 space-y-3" role="status" aria-busy="true" aria-label="Loading" data-testid="panel-skeleton">
-        <div className="animate-pulse rounded-ui-card bg-ui-ink/[0.06] aspect-[4/5] max-w-[320px] mx-auto" />
-        <div className="animate-pulse rounded-2xl bg-ui-ink/[0.06] h-11" />
-        <div className="animate-pulse rounded-2xl bg-ui-ink/[0.06] h-11" />
+        <div className="animate-pulse rounded-ui-card bg-ui-inset aspect-[4/5] max-w-[320px] mx-auto" />
+        <div className="animate-pulse rounded-ui-inner bg-ui-inset h-11" />
+        <div className="animate-pulse rounded-ui-inner bg-ui-inset h-11" />
       </div>
     );
   } else if (q.isError || !d) {

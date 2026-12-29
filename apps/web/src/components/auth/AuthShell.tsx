@@ -30,12 +30,12 @@ export const AuthShell: React.FC<{ children: React.ReactNode }> = ({ children })
 
   return (
     <div className="auth-light relative shell-min-h overflow-x-hidden bg-ui-canvas text-ui-text">
-      {/* #221D14 is the inverse of --ui-canvas (#DDE2EB): after the invert filter the field is the app canvas. */}
+      {/* #131210 is the inverse of --ui-canvas (#ECEDEF): after the invert filter the field is the app canvas. */}
       {/* Kept faint (low brightness, 55% opacity over the canvas) so the dense centre of the
           streaks stays a soft tint instead of a dark patch. */}
       <LightStreaks
         className="auth-streaks !fixed inset-0 opacity-[0.55]"
-        background="#221D14"
+        background="#131210"
         tint="#9DB8E6"
         brightness={45}
         hover={50}

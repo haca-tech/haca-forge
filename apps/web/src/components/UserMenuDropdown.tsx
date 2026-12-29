@@ -68,7 +68,7 @@ export const UserMenuDropdown: React.FC = () => {
         aria-expanded={isOpen}
         aria-haspopup="true"
         aria-label="User navigation menu"
-        className="flex items-center gap-2.5 p-1 rounded-full hover:bg-white/80 transition-all text-left group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink min-h-[44px]"
+        className="flex items-center gap-2.5 p-1 rounded-full hover:bg-ui-card-hover transition-all text-left group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink min-h-[44px]"
       >
         <Avatar
           url={user.avatarUrl}
@@ -90,7 +90,7 @@ export const UserMenuDropdown: React.FC = () => {
 
       {/* Glassmorphic Dropdown Popover */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-56 rounded-2xl shell-menu bg-white/95 border border-white/90 shadow-2xl p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
+        <div className="absolute right-0 mt-2 w-56 rounded-ui-card shell-menu bg-ui-card border border-ui-line shadow-ui-raised p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
           {/* Identity Header */}
           <div className="px-3 py-2.5 border-b border-ui-line">
             <p className="text-xs font-bold text-ui-ink truncate">{user.name}</p>
@@ -112,7 +112,7 @@ export const UserMenuDropdown: React.FC = () => {
                 type="button"
                 role="menuitem"
                 onClick={() => handleNavigate(path)}
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-ui-text hover:text-ui-ink hover:bg-slate-100/80 rounded-xl transition-colors text-left min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink"
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-ui-text hover:text-ui-ink hover:bg-ui-card-hover rounded-ui-inner transition-colors text-left min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink"
               >
                 <Icon className="w-4 h-4 text-ui-muted shrink-0" aria-hidden="true" />
                 <span>{label}</span>
@@ -125,7 +125,7 @@ export const UserMenuDropdown: React.FC = () => {
                 role="menuitem"
                 onClick={handleInstall}
                 data-testid="install-app-item"
-                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-ui-text hover:text-ui-ink hover:bg-slate-100/80 rounded-xl transition-colors text-left min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink"
+                className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-ui-text hover:text-ui-ink hover:bg-ui-card-hover rounded-ui-inner transition-colors text-left min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink"
               >
                 <InstallIcon className="w-4 h-4 text-ui-muted shrink-0" aria-hidden="true" />
                 <span>{installLabel}</span>
@@ -139,7 +139,7 @@ export const UserMenuDropdown: React.FC = () => {
               type="button"
               role="menuitem"
               onClick={handleSignOut}
-              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50/80 rounded-xl transition-colors text-left min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink"
+              className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-ui-inner transition-colors text-left min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink"
             >
               <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Sign out</span>

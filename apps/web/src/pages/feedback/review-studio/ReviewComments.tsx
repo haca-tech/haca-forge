@@ -153,7 +153,7 @@ export const ReviewComments: React.FC<ReviewCommentsProps> = ({
                         {typeof comment.author === 'string' ? comment.author : comment.author?.name || 'Reviewer'}
                       </span>
                       {roleLabel(comment) && (
-                        <span className="text-sm lg:text-[11px] px-1.5 py-0.5 rounded-full font-medium bg-white text-ui-text border border-ui-line shrink-0">
+                        <span className="text-sm lg:text-[11px] px-1.5 py-0.5 rounded-full font-medium bg-ui-inset text-ui-text border border-ui-line shrink-0">
                           {roleLabel(comment)}
                         </span>
                       )}

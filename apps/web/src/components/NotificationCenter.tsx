@@ -154,14 +154,14 @@ export const NotificationCenter: React.FC = () => {
         aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         title="Notifications"
         className={`relative flex h-11 w-11 lg:h-10 lg:w-10 items-center justify-center rounded-full border transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ui-ink ${
-          isOpen ? 'border-ui-ink bg-white text-ui-ink' : 'border-white/90 bg-white/70 text-slate-600 hover:bg-white'
+          isOpen ? 'border-ui-ink bg-ui-card text-ui-ink' : 'border-ui-line-mid bg-ui-card text-ui-muted hover:bg-ui-card-hover'
         }`}
       >
         <Bell className="h-4 w-4" aria-hidden="true" />
         {unreadCount > 0 && (
           <span
             aria-hidden="true"
-            className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white ring-2 ring-white"
+            className="ui-count absolute -right-0.5 -top-0.5 h-[18px] min-w-[18px] px-1 text-[10px]"
           >
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
@@ -172,7 +172,7 @@ export const NotificationCenter: React.FC = () => {
         <div
           role="region"
           aria-label="Notifications"
-          className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top))] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 z-50 mt-2 sm:w-[min(92vw,400px)] max-h-[calc(100dvh-6rem)] sm:max-h-none overflow-y-auto sm:overflow-hidden rounded-2xl border border-ui-line bg-white shadow-ui-modal animate-in fade-in slide-in-from-top-2 duration-150"
+          className="fixed inset-x-3 top-[calc(4rem+env(safe-area-inset-top))] sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 z-50 mt-2 sm:w-[min(92vw,400px)] max-h-[calc(100dvh-6rem)] sm:max-h-none overflow-y-auto sm:overflow-hidden rounded-ui-card border border-ui-line bg-ui-card shadow-ui-raised animate-in fade-in slide-in-from-top-2 duration-150"
         >
           {/* Header */}
           <div className="flex items-center justify-between gap-2 px-4 pt-4">
@@ -182,7 +182,7 @@ export const NotificationCenter: React.FC = () => {
                 type="button"
                 onClick={() => markAllRead.mutate()}
                 disabled={unreadCount === 0 || markAllRead.isPending}
-                className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-ui-text transition-colors hover:bg-ui-card disabled:cursor-default disabled:text-ui-muted/60 disabled:hover:bg-transparent"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold text-ui-text transition-colors hover:bg-ui-card-hover disabled:cursor-default disabled:text-ui-muted/60 disabled:hover:bg-transparent"
               >
                 <CheckCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Mark all as read
@@ -195,7 +195,7 @@ export const NotificationCenter: React.FC = () => {
                 }}
                 aria-label="Notification settings"
                 title="Notification settings"
-                className="flex h-8 w-8 items-center justify-center rounded-full text-ui-muted transition-colors hover:bg-ui-card hover:text-ui-ink"
+                className="flex h-8 w-8 items-center justify-center rounded-full text-ui-muted transition-colors hover:bg-ui-card-hover hover:text-ui-ink"
               >
                 <Settings className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -219,7 +219,7 @@ export const NotificationCenter: React.FC = () => {
                 >
                   {tab.label}
                   {tab.id === 'unread' && unreadCount > 0 && (
-                    <span className="rounded-full bg-rose-500 px-1.5 text-[10px] font-bold leading-4 text-white">{unreadCount > 99 ? '99+' : unreadCount}</span>
+                    <span className="ui-count ui-count-flat h-4 min-w-[16px] px-1.5 text-[10px]">{unreadCount > 99 ? '99+' : unreadCount}</span>
                   )}
                 </button>
               );
@@ -232,7 +232,7 @@ export const NotificationCenter: React.FC = () => {
               <DataLoader label="Loading notifications…" />
             ) : notifications.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
-                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-ui-card text-ui-muted">
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-ui-inset text-ui-muted">
                   <BellOff className="h-5 w-5" aria-hidden="true" />
                 </span>
                 <p className="text-sm font-semibold text-ui-ink">{activeTab === 'unread' ? "You're all caught up" : 'No notifications yet'}</p>
@@ -243,7 +243,7 @@ export const NotificationCenter: React.FC = () => {
             ) : (
               groups.map((g) => (
                 <section key={g.label} aria-label={g.label}>
-                  <h3 className="sticky top-0 z-10 bg-white/95 px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-ui-muted backdrop-blur">
+                  <h3 className="sticky top-0 z-10 bg-ui-card px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wide text-ui-muted">
                     {g.label}
                   </h3>
                   <ul>
@@ -281,7 +281,7 @@ export const NotificationCenter: React.FC = () => {
                                 onClick={() => markRead.mutate(n._id)}
                                 aria-label={`Mark as read: ${n.title}`}
                                 title="Mark as read"
-                                className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-ui-muted shadow-sm transition-colors hover:text-emerald-600"
+                                className="flex h-7 w-7 items-center justify-center rounded-full bg-ui-inset text-ui-muted transition-colors hover:text-emerald-600"
                               >
                                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                               </button>
@@ -291,7 +291,7 @@ export const NotificationCenter: React.FC = () => {
                               onClick={() => remove.mutate(n._id)}
                               aria-label={`Delete notification: ${n.title}`}
                               title="Delete"
-                              className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-ui-muted shadow-sm transition-colors hover:text-rose-600"
+                              className="flex h-7 w-7 items-center justify-center rounded-full bg-ui-inset text-ui-muted transition-colors hover:text-rose-600"
                             >
                               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>

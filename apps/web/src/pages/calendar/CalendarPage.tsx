@@ -643,8 +643,8 @@ export const CalendarPage: React.FC = () => {
                   return (
                     <div
                       key={key}
-                      className={`min-h-[110px] p-1.5 sm:p-2 rounded-2xl bg-ui-card flex flex-col justify-between ${
-                        isToday ? 'ring-[1.5px] ring-ui-ink' : ''
+                      className={`cal-day min-h-[110px] p-1.5 sm:p-2 rounded-2xl flex flex-col justify-between ${
+                        isToday ? 'cal-day-today' : ''
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1">
@@ -726,7 +726,7 @@ export const CalendarPage: React.FC = () => {
                             {date.getDate()} {date.toLocaleDateString('default', { month: 'short' })}
                           </span>
                         </div>
-                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-white text-ui-text tabular-nums">
+                        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-ui-inset text-ui-text tabular-nums">
                           {dayItems.length}
                         </span>
                       </div>

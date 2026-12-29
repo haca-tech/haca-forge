@@ -251,7 +251,7 @@ const Empty: React.FC<{ text: string; testId: string }> = ({ text, testId }) => 
 const Skeleton: React.FC<{ rows?: number; testId?: string }> = ({ rows = 3, testId }) => (
   <div className="space-y-2" role="status" aria-busy="true" aria-label="Loading" data-testid={testId}>
     {Array.from({ length: rows }).map((_, i) => (
-      <div key={i} className="animate-pulse rounded-2xl bg-ui-ink/[0.06] h-11" />
+      <div key={i} className="animate-pulse rounded-ui-inner bg-ui-inset h-11" />
     ))}
   </div>
 );
@@ -263,7 +263,7 @@ const WorkButton: React.FC<{ onOpen: () => void; testId: string; label: string; 
     onClick={onOpen}
     aria-label={label}
     data-testid={testId}
-    className={`w-full min-h-[44px] text-left rounded-2xl border border-ui-line bg-ui-card/60 hover:bg-ui-card px-3 py-2 min-w-0 transition-colors ${className}`}
+    className={`w-full min-h-[44px] text-left rounded-ui-inner border border-ui-line bg-ui-inset hover:bg-ui-card-hover px-3 py-2 min-w-0 transition-colors ${className}`}
   >
     {children}
   </button>
@@ -412,7 +412,7 @@ function Attention({ data, readOnly, onOpenWork }: { data: DashboardV2['attentio
           return (
             <li key={`${item.kind}-${item.stepId || item.workId || item.planId || i}`} className="py-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3 min-w-0" data-testid="attention-item" data-kind={item.kind}>
               <span className="flex items-start gap-3 min-w-0 flex-1">
-                <span className="w-9 h-9 rounded-xl bg-ui-card flex items-center justify-center shrink-0" title={meta.label}>
+                <span className="w-9 h-9 rounded-ui-inner bg-ui-inset flex items-center justify-center shrink-0" title={meta.label}>
                   <Icon className="w-4 h-4 text-ui-ink" aria-hidden="true" />
                 </span>
                 <span className="min-w-0 flex-1">

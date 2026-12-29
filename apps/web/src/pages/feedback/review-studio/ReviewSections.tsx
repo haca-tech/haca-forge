@@ -342,7 +342,7 @@ export const LinkCard: React.FC<{ url: string; label: string }> = ({ url, label 
   };
   return (
     <div className={`${panelClass} p-3 flex flex-wrap items-center gap-3`} data-testid="review-link-card">
-      <span className="w-10 h-10 rounded-lg bg-white border border-ui-line flex items-center justify-center shrink-0" aria-hidden="true">
+      <span className="w-10 h-10 rounded-lg bg-ui-inset border border-ui-line flex items-center justify-center shrink-0" aria-hidden="true">
         <Link2 className="w-5 h-5 text-ui-ink" />
       </span>
       <div className="min-w-0 flex-1 basis-48">
