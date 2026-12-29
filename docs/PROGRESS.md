@@ -5794,3 +5794,39 @@ Remove-Item Env:MONGODB_URI
 - **Gate:** typecheck 0 errors; syntax check 0; web build clean (only the existing large-chunk warning); API 157 files / 2399 tests; web 114 / 1042 (was 1039); 0 failed, 0 skipped.
 - **Branch:** `published-cards-v2`, merged into `develop` with `--no-ff` (not pushed).
 - **Follow-up fixes (2026-12-29, on `develop`):** once a card's Instagram preview has loaded, the type and platform tags leave the picture (Instagram's own header shows the account) and the type starts the meta line ("Reel · SM Calendar · Posted 21 Dec"); cards whose preview has not loaded, timed out or is not Instagram keep their tags. Below 640 px a card takes the full width inside the existing 16 px page gutter (the 280 px cap applies from 640 px). Tests: tags and meta before and after a load and after a timeout; one full-width column and no 280 px cap on a phone. Gate: typecheck 0, syntax check 0, web build clean; API 157 files / 2399 tests; web 114 / 1044; 0 failed, 0 skipped.
+
+## Phase PR — Plan approval rework (2026-12-29)
+
+- **Scope:** the plan approval screen (reached from the Review Hub for plan rows; monthly and project plans in the plan grid, individual plans in the Plans tab) reworked in the Review Studio style. Same actions, payloads, `canDecide`, self-decision block, queue order and advance, "All done", conflict messages and `PLAN_REQUESTS_CHANGED` notifications. No new dependencies.
+- **API (read-only):** `GET /api/calendar-plans/:id/review` adds `plan.submittedAt` (ISO, `null` before the first submit), with the same access rules.
+- **Layout (desktop):**
+  - Top bar: Back to Review Hub, "Plan approvals", Prev / "N of M" / Next, and "Open the full plan" (its tooltip names the host view).
+  - Header: the plan name as the title (28 px); chips for plan kind, calendar and "N rows to decide" (amber); then "<code> · Requested by <name> · <submitted time>".
+  - Left column:
+    - "Move this plan" above the table.
+    - "Rows in this plan": a table with checkbox, Posting, Deliverable, Type, Workflow and Status, plus the count "N new · N approved · N sent back". The selected row is amber with a left bar, and clicking a row selects it.
+    - Row titles never show a raw link: a topic that is a web address falls back to "<Type> · <posting date>" and shows as a brief chip ("Google Doc brief", "Drive brief", "Link").
+    - "Selected row": posting date, type, workflow and calendar in four columns; the brief text (without the link) and a link card (kind · domain, the address, Open in a new tab with `noopener`, Copy link); "Workflow and owners" with one card per step (number, owner, due date, "starts after …"); one quiet blue line only when a check applies (a step due on the posting date, a step with no owner). Row history sits under it.
+  - Right column (400 px, sticky), "Your decision":
+    - For new rows: "N rows selected", one note ("Note · required to request changes", with "Applies to all selected rows. For different notes, select one row at a time."), Request changes and Approve N rows, then a quieter "Approve all N new rows" with one line on what approving does (shown only with two or more new rows).
+    - For edit, delete and move requests: who and when, the reason, the change table, the delete impact or the move calendars, the note, then Request changes and Approve edit / delete / move.
+    - Approvers who cannot decide an item see its blocked reason.
+  - Read-only roles get no decision column; the request's details show as a card in the left column.
+- **One note for new rows:** Request changes sends that note as the comment for every ticked row (same endpoint and payload shape, `changes: [{ rowId, comment }]`); the server's rule of one non-empty comment per row is unchanged. With an edit, delete or move open, ticking a new row opens that row.
+- **Phone (below 1024 px):**
+  - Top bar: Back, "Plan approval", "N of M". Then the header and Open the full plan.
+  - Rows as cards (checkbox, title, date · type · workflow, status). Then the selected row (2-column details, the brief card with Open brief / Copy link, steps as a vertical list, the info line), then the note and Approve all.
+  - A fixed bottom bar with Request changes and Approve, with safe-area padding. The note is 16 px, targets are 44 px, and nothing scrolls sideways.
+- **Tests:**
+  - API `h3_plan_review_mode.test.js`: the exact plan and top-level response keys, `submittedAt` for the creative manager, head, SM manager and admin; `null` for a draft; 403 for a worker.
+  - Web `PlanReviewMode.test.tsx` (35):
+    - The header, top bar, Prev / Next and Open the full plan.
+    - The table, counts, badges, checkboxes and highlight; the link-topic fallback, brief chip and helpers.
+    - The selected row's facts, steps and info line; the brief card (new tab, `noopener`, Copy).
+    - The decision column per kind, and the checkbox-driven "N selected".
+    - Contract tests: approve and request changes on an edit, approve and request changes on a move, approve delete then All done, approve ticked rows, approve all, send back with the shared note, `EDIT_REQUEST_CHANGED`, other errors, and the badge event.
+    - Read-only (no decision column), blocked reason, the approver's queue, links from the grid and the Plans tab.
+    - Phone: the sticky bar with the same payloads, nothing wider than 390 px.
+- **Screenshots** (mock data, headless Chrome at 1×, 1440 and 390): an individual plan with 1 row, a monthly plan with rows in mixed statuses, an edit request, and a read-only view. No sideways scroll at 390.
+- **Gate:** typecheck 0 errors; syntax check 0; web build clean (only the existing large-chunk warning); API 157 files / 2400 tests (was 2399); web 114 / 1055 (was 1044); 0 failed, 0 skipped.
+- **Branch:** `plan-review`, merged into `develop` with `--no-ff` (not pushed).

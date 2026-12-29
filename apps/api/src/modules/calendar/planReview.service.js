@@ -137,6 +137,8 @@ export async function planReview(planId, user) {
       month: (istDateKey(plan.periodStart) || '').slice(0, 7),
       status: plan.status || '',
       requester: plan.createdById?.name || null,
+      // Phase PR: when the plan was submitted (display only; null before its first submit).
+      submittedAt: iso(plan.submittedAt),
       link: planReviewLink(plan),
     },
     viewer: { readOnly, deciderRole, canDecideAny: items.some((i) => i.canDecide) },
