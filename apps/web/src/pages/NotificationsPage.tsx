@@ -197,7 +197,7 @@ export const NotificationsPage: React.FC = () => {
                   isUnread ? 'bg-white' : 'hover:bg-white/60'
                 }`}
               >
-                <div className="w-10 h-10 rounded-full bg-ui-card flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-full bg-ui-inset flex items-center justify-center shrink-0">
                   {getNotificationIcon(n.type)}
                 </div>
 
