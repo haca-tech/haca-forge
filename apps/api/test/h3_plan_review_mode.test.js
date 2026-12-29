@@ -183,6 +183,24 @@ describe('GET /api/calendar-plans/:id/review: who decides', () => {
     expect((await review('gm', ads._id)).body.data.items[0].canDecide).toBe(true);
   });
 
+  it('Phase PR: plan.submittedAt (ISO, or null before a submit); the plan keys are exactly these; same for every role that can read it', async () => {
+    const d = (await review('cm', PL.mon._id)).body.data;
+    expect(Object.keys(d.plan).sort()).toEqual(['calendar', 'calendarName', 'code', 'id', 'kind', 'link', 'month', 'requester', 'status', 'submittedAt', 'title']);
+    expect(d.plan.submittedAt).toBe(PL.mon.submittedAt.toISOString());
+    expect(Object.keys(d).sort()).toEqual(['hubLink', 'items', 'plan', 'rows', 'viewer']);
+    for (const who of ['head', 'sm', 'admin']) expect((await review(who, PL.mon._id)).body.data.plan.submittedAt, who).toBe(PL.mon.submittedAt.toISOString());
+    const draft = await CalendarPlan.create({ code: `H3-DRAFT-${salt}`, title: 'H3 draft', kind: 'monthly', calendar: 'sm', periodStart: new Date(`${MONTH}-01T00:00:00.000Z`), periodEnd: day(28), createdById: P.sm._id });
+    try {
+      expect((await review('cm', draft._id)).body.data.plan.submittedAt).toBeNull();
+    } finally {
+      await CalendarPlan.deleteOne({ _id: draft._id });
+    }
+    // Workers still get 403 and nothing else.
+    const worker = await review('worker', PL.mon._id);
+    expect(worker.status).toBe(403);
+    expect(JSON.stringify(worker.body)).not.toMatch(/submittedAt/);
+  });
+
   it('the SM Manager (planner): no decision, the approver named', async () => {
     const d = (await review('sm', PL.mon._id)).body.data;
     expect(d.items.every((i) => !i.canDecide && i.blockedReason === 'Only the Creative Manager can decide this.')).toBe(true);
