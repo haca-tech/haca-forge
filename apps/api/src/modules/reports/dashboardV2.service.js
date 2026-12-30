@@ -14,10 +14,12 @@ import {
   istDayDiff,
   keyToStoredDate,
   liveSteps,
+  monthPeriod,
   nowCounts,
   nowOpenSteps,
   periodRange,
   planMonthKey,
+  plannedWorkStatus,
   rootCause,
   stuckAt,
   stuckAtText,
@@ -231,6 +233,38 @@ async function atLimitCount(now) {
   let n = 0;
   for (const w of loads.values()) if (w.dueThisWeek >= w.limit) n += 1;
   return n;
+}
+
+/**
+ * Planned work (the dashboard's Planned work calendar): one item per planned work whose go-live day (its posting date,
+ * IST) is in the month, with its status (plannedWorkStatus, @mmp/shared). The rows are the ones the
+ * `planned` count uses (submitted, sent back or approved; drafts are not planned and deleted rows
+ * are gone), on the calendar filter. Unlike `planned`, a row counts in the month it goes live, not
+ * the month of its plan; carried-over steps of earlier months are not part of it. Read-only: two
+ * queries (the rows, then their steps).
+ */
+export async function plannedWorkOf(month, { calendar = 'all' } = {}) {
+  const { periodStart, periodEnd } = monthPeriod(month);
+  const and = [
+    { rowStatus: { $in: [...PLANNED_ROW_STATUSES] } },
+    { postingDate: { $gte: new Date(periodStart.getTime() - DAY), $lte: new Date(periodEnd.getTime() + DAY) } },
+  ];
+  const cal = calendarQuery(calendar);
+  if (cal) and.push(cal);
+  const pieces = (await ContentPiece.find({ $and: and }).select('topic contentType postingDate').lean()).filter((p) => (dateKeyOf(p.postingDate) || '').slice(0, 7) === month);
+  if (!pieces.length) return [];
+  const steps = await WorkItem.find({ contentPieceId: { $in: pieces.map((p) => p._id) } })
+    .select('contentPieceId stageKey stageOrder status isSkipped startedAt submittedAt')
+    .lean();
+  const byPiece = new Map();
+  for (const s of steps) {
+    const k = idOf(s.contentPieceId);
+    if (!byPiece.has(k)) byPiece.set(k, []);
+    byPiece.get(k).push(s);
+  }
+  return pieces
+    .map((p) => ({ id: idOf(p), title: p.topic || '', type: p.contentType || '', goLiveDate: dateKeyOf(p.postingDate), status: plannedWorkStatus(byPiece.get(idOf(p)) || []) }))
+    .sort((a, b) => a.goLiveDate.localeCompare(b.goLiveDate) || a.title.localeCompare(b.title) || a.id.localeCompare(b.id));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -452,7 +486,7 @@ async function attentionOf(user, ctx, open, calendar, now, max = ATTENTION_MAX, 
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** The view from loaded input (tests call it with a scenario's own pieces). */
-export async function dashboardFrom(ctx, user, { calendar = 'all', now = new Date(), attentionMax = ATTENTION_MAX, month = null, carriedOver = null, planned = null } = {}) {
+export async function dashboardFrom(ctx, user, { calendar = 'all', now = new Date(), attentionMax = ATTENTION_MAX, month = null, carriedOver = null, planned = null, plannedWork = null } = {}) {
   const open = nowOpenSteps(ctx.rows, ctx.steps, now);
   const counts = nowCounts(ctx.rows, ctx.steps, now);
   return {
@@ -465,6 +499,8 @@ export async function dashboardFrom(ctx, user, { calendar = 'all', now = new Dat
     currentMonth: currentMonthKey(now),
     planned,
     carriedOver,
+    // The Planned work calendar: the works going live in the month (null in scenario tests).
+    plannedWork,
     rightNow: {
       dueToday: { count: counts.dueToday, list: 'due_today' },
       overdueNow: { count: counts.overdueNow, list: 'overdue_now' },
@@ -487,7 +523,8 @@ export async function dashboardV2(query, user, { now = new Date() } = {}) {
   // Carried over: only into the current month (earlier months' open steps, not skipped, approved rows).
   const carriedOver = month === currentMonthKey(now) ? { count: (await carriedOverStepIds(month, { calendar })).length } : null;
   const planned = await plannedRowCount(month, { calendar });
-  return dashboardFrom(ctx, user, { calendar, now, month, carriedOver, planned });
+  const plannedWork = await plannedWorkOf(month, { calendar });
+  return dashboardFrom(ctx, user, { calendar, now, month, carriedOver, planned, plannedWork });
 }
 
 /** GET /api/dashboard/v2/list?key=&month=: the full list behind one right-now figure (at most LIST_MAX). */

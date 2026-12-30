@@ -355,7 +355,7 @@ describe(`Dashboard v2 (TZ=${process.env.TZ || 'unset'})`, () => {
       for (const who of ['admin', 'lead', 'lead2', 'sm', 'viewer']) {
         const res = await get(who, '/api/dashboard/v2');
         expect(res.status, who).toBe(200);
-        expect(Object.keys(res.body.data).sort()).toEqual(['atLimit', 'attention', 'board', 'calendar', 'carriedOver', 'comingUp', 'currentMonth', 'generatedAt', 'justCompleted', 'month', 'planned', 'rightNow', 'today']);
+        expect(Object.keys(res.body.data).sort()).toEqual(['atLimit', 'attention', 'board', 'calendar', 'carriedOver', 'comingUp', 'currentMonth', 'generatedAt', 'justCompleted', 'month', 'planned', 'plannedWork', 'rightNow', 'today']);
         expect(typeof res.body.data.atLimit).toBe('number');
         expect(JSON.stringify(res.body)).not.toMatch(/@rpt-scenario\.test|\+9198/);
       }

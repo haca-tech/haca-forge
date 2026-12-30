@@ -20,13 +20,15 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { CALENDAR_LIST, formatShortDate, isMonthKey, monthKeyInAppTz, monthPeriod, nextMonthKey } from '@mmp/shared';
+import { CALENDAR_LIST, formatShortDate, isMonthKey, monthKeyInAppTz, monthPeriod, nextMonthKey, todayKey } from '@mmp/shared';
 import { apiFetch } from '../../lib/api';
 import { useAccess } from '../../lib/access';
 import { statusClass, type StatusTone } from '../../lib/statusTone';
 import { useDialogFocus } from '../../lib/useDialogFocus';
 import { useSocket } from '../../hooks/useSocket';
 import { ReportWorkPanel } from '../reports/ReportWorkPanel';
+import { PlannedWork } from './parts/PlannedWork';
+import type { PlannedWorkItem } from './parts/types';
 
 /**
  * Dashboard (D2): the leadership "right now" view on GET /api/dashboard/v2 (the reports engine's
@@ -123,6 +125,8 @@ export interface DashboardV2 {
   currentMonth?: string;
   planned?: number | null;
   carriedOver?: { count: number } | null;
+  /** The Planned work calendar: the works going live in the month (IST day), with their status. */
+  plannedWork?: PlannedWorkItem[] | null;
 }
 
 interface DashList {
@@ -232,14 +236,45 @@ function useUpdatedText(at: number) {
 
 // ── Pieces ───────────────────────────────────────────────────────────────────
 
-const Section: React.FC<{ title: string; testId: string; note?: React.ReactNode; children: React.ReactNode; className?: string }> = ({ title, testId, note, children, className = '' }) => (
-  <section className={`glass-card p-4 sm:p-5 min-w-0 ${className}`} aria-label={title} data-testid={testId}>
-    <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
-      <h2 className="text-base font-bold text-ui-ink">{title}</h2>
-      {note}
+/**
+ * A dashboard card with the same head as Planned work: the section title (with an optional count
+ * badge beside it) and its notes as chips on the right.
+ */
+const Section: React.FC<{ title: string; testId: string; count?: React.ReactNode; note?: React.ReactNode; children: React.ReactNode; className?: string }> = ({
+  title,
+  testId,
+  count,
+  note,
+  children,
+  className = '',
+}) => (
+  <section className={`glass-card p-4 sm:p-6 min-w-0 ${className}`} aria-label={title} data-testid={testId}>
+    <div className="flex flex-wrap items-center gap-2 mb-4" data-testid={`${testId}-head`}>
+      <h2 className="m-0 flex-1 basis-[180px] flex items-center gap-2 text-ds-section text-ui-ink">
+        <span>{title}</span>
+        {count}
+      </h2>
+      {note && <div className="flex flex-wrap items-center gap-2">{note}</div>}
     </div>
     {children}
   </section>
+);
+
+/** A note in a card head: an inset chip, like the Planned work totals. */
+const HeadChip: React.FC<{ children: React.ReactNode; testId?: string }> = ({ children, testId }) => (
+  <span className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-ui-inset text-[13px] font-semibold text-ui-ink whitespace-nowrap" data-testid={testId}>
+    {children}
+  </span>
+);
+
+/** The count beside a card title. Lime when it is work waiting on the viewer. */
+const CountBadge: React.FC<{ n: number; accent?: boolean; testId?: string }> = ({ n, accent = false, testId }) => (
+  <span
+    className={`inline-flex items-center justify-center min-w-[28px] h-7 px-2 rounded-full text-[13px] font-bold tabular-nums ${accent && n > 0 ? 'bg-ui-accent text-ui-accent-ink' : 'bg-ui-inset text-ui-ink'}`}
+    data-testid={testId}
+  >
+    {n}
+  </span>
 );
 
 const Empty: React.FC<{ text: string; testId: string }> = ({ text, testId }) => (
@@ -403,7 +438,7 @@ function Attention({ data, readOnly, onOpenWork }: { data: DashboardV2['attentio
   const more = data.total - data.items.length;
   return (
     <>
-      <ul className="divide-y divide-ui-line" data-testid="attention-list">
+      <ul className="divide-y divide-ui-line ds-scroll max-h-[420px] pr-2 -mr-2" data-testid="attention-list">
         {data.items.map((item, i) => {
           const meta = KIND[item.kind] || KIND.overdue_step;
           const Icon = meta.icon;
@@ -478,16 +513,16 @@ function Board({ board, onOpenWork }: { board: DashboardV2['board']; onOpenWork:
       <div className="grid grid-flow-col auto-cols-[minmax(180px,1fr)] gap-3">
         {board.stages.map((col) => (
           <div key={col.stage} className="min-w-0" data-testid={`board-col-${col.stage}`}>
-            <h3 className="text-sm font-semibold text-ui-ink mb-2 flex items-center justify-between">
+            <h3 className="text-sm font-semibold text-ui-ink mb-2.5 flex items-center gap-2">
               <span>{col.stage}</span>
-              <span className="text-ui-muted font-medium" data-testid={`board-count-${col.stage}`}>
+              <span className={`inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-full text-xs font-bold tabular-nums ${col.count > 0 ? 'bg-ui-ink text-white' : 'bg-ui-inset text-ui-muted'}`} data-testid={`board-count-${col.stage}`}>
                 {col.count}
               </span>
             </h3>
             {col.items.length === 0 ? (
-              <p className="text-[13px] text-ui-muted">None</p>
+              <p className="m-0 text-[13px] text-ui-muted text-center py-4 rounded-ui-inner border border-dashed border-ui-line-mid">None</p>
             ) : (
-              <ul className="space-y-2">
+              <ul className="space-y-2 ds-scroll max-h-[360px] pr-1.5 -mr-1.5" data-testid={`board-list-${col.stage}`}>
                 {col.items.map((s) => (
                   <li key={s.stepId}>
                     <StepCard s={s} onOpen={() => onOpenWork(s.workId)} testId="board-card" />
@@ -515,7 +550,7 @@ function ComingUp({ data, onOpenWork }: { data: DashboardV2['comingUp']; onOpenW
   if (days.length === 0) return <Empty text="Nothing due in the next 3 days." testId="coming-empty" />;
   const more = data.steps.total - data.steps.items.length + (data.posts.total - data.posts.items.length);
   return (
-    <div className="space-y-4" data-testid="coming-days">
+    <div className="space-y-4 ds-scroll max-h-[360px] pr-2 -mr-2" data-testid="coming-days">
       {days.map((d) => (
         <div key={d} data-testid="coming-day">
           <h3 className="text-[13px] font-semibold text-ui-muted mb-2">{date(d)}</h3>
@@ -567,7 +602,7 @@ function ComingUp({ data, onOpenWork }: { data: DashboardV2['comingUp']; onOpenW
 function JustCompleted({ data, onOpenWork }: { data: DashboardV2['justCompleted']; onOpenWork: (id: string) => void }) {
   if (data.items.length === 0) return <Empty text="Nothing completed today or yesterday." testId="done-empty" />;
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 ds-scroll max-h-[360px] pr-2 -mr-2" data-testid="done-list">
       {(['today', 'yesterday'] as const).map((day) => {
         const list = data.items.filter((w) => w.day === day);
         if (!list.length) return null;
@@ -773,30 +808,39 @@ export const DashboardPage: React.FC = () => {
             )}
           </div>
 
-          <Section
-            title="Needs attention"
-            testId="section-attention"
-            note={data && data.attention.total > 0 ? <span className="text-[13px] text-ui-muted">{data.attention.total}</span> : undefined}
-          >
+          <PlannedWork
+            month={month}
+            today={data?.today || todayKey(new Date())}
+            items={data && data.month === month ? (data.plannedWork ?? []) : null}
+            loading={q.isLoading}
+            error={q.isError}
+            onRetry={() => void refetch()}
+            onOpenWork={openWork}
+          />
+
+          <Section title="Needs attention" testId="section-attention" count={data && data.attention.total > 0 ? <CountBadge n={data.attention.total} accent testId="attention-total" /> : undefined}>
             {data ? <Attention data={data.attention} readOnly={readOnly} onOpenWork={openWork} /> : <Skeleton testId="attention-loading" />}
           </Section>
 
-          <Section
-            title="In progress"
-            testId="section-board"
-            note={data ? <span className="text-[13px] text-ui-muted">{plural(data.board.total, 'step')}</span> : undefined}
-          >
+          <Section title="In progress" testId="section-board" note={data ? <HeadChip testId="board-total">{plural(data.board.total, 'step')}</HeadChip> : undefined}>
             {data ? <Board board={data.board} onOpenWork={openWork} /> : <Skeleton testId="board-loading" />}
           </Section>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
-            <Section title="Coming up" testId="section-coming" note={<span className="text-[13px] text-ui-muted">Next 3 days</span>}>
+            <Section title="Coming up" testId="section-coming" note={<HeadChip>Next 3 days</HeadChip>}>
               {data ? <ComingUp data={data.comingUp} onOpenWork={openWork} /> : <Skeleton testId="coming-loading" />}
             </Section>
             <Section
               title="Just completed"
               testId="section-done"
-              note={data ? <span className="text-[13px] text-ui-muted">{data.justCompleted.today} today · {data.justCompleted.yesterday} yesterday</span> : undefined}
+              note={
+                data ? (
+                  <>
+                    <HeadChip testId="done-today-count">{data.justCompleted.today} today</HeadChip>
+                    <HeadChip testId="done-yesterday-count">{data.justCompleted.yesterday} yesterday</HeadChip>
+                  </>
+                ) : undefined
+              }
             >
               {data ? <JustCompleted data={data.justCompleted} onOpenWork={openWork} /> : <Skeleton testId="done-loading" />}
             </Section>

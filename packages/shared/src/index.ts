@@ -5494,3 +5494,6 @@ export * from "./planEdits";
 // Reports engine (R1): one set of report definitions for every report (Reports page, profile, PDF).
 export * from "./reports";
 export * from "./brand";
+
+// Dashboard Planned work: the planned work status and the link-only title rule (API and browser).
+export * from "./dashboard";

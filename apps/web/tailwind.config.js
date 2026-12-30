@@ -59,6 +59,22 @@ export default {
           rail: 'rgb(var(--ui-rail-rgb) / <alpha-value>)',
           'rail-icon': 'rgb(var(--ui-rail-icon-rgb) / <alpha-value>)',
         },
+        // Dashboard Planned work (docs/design): the Planned work calendar reads these.
+        ds: {
+          soft: 'var(--ds-soft)',
+          quiet: 'var(--ds-quiet)',
+          ink: 'var(--ds-ink)',
+          muted: 'var(--ds-muted)',
+          line: 'var(--ds-line)',
+          violet: 'var(--ds-violet)',
+          done: 'var(--ds-done)',
+          progress: 'var(--ds-progress)',
+          notdone: 'var(--ds-notdone)',
+        },
+      },
+      fontSize: {
+        // Dashboard Planned work: its section title (18/700, as other section titles).
+        'ds-section': ['18px', { lineHeight: '1.3', fontWeight: '700', letterSpacing: '-0.01em' }],
       },
       // Phase UI-S: every radius and shadow reads a token in src/index.css. The legacy names
       // (card, modal, glass, glass-hover, modal-glass, pill) point at the matching token.
@@ -70,6 +86,12 @@ export default {
         'ui-inner': 'var(--ui-radius-inner)',
         'ui-control': 'var(--ui-radius-control)',
         'ui-pill': 'var(--ui-radius-pill)',
+        // Dashboard Planned work radii: the app's ui radii (tags and chips round; tiles as controls; grid days inner; the panel 20px).
+        'ds-tag': 'var(--ui-radius-pill)',
+        'ds-tile': 'var(--ui-radius-control)',
+        'ds-cell': 'var(--ui-radius-inner)',
+        'ds-chip': 'var(--ui-radius-pill)',
+        'ds-panel': 'var(--ui-radius-panel)',
       },
       boxShadow: {
         'ui-panel': 'var(--ui-shadow-panel)',
@@ -80,6 +102,8 @@ export default {
         'glass-hover': 'var(--ui-shadow-card)',
         'modal-glass': 'var(--ui-shadow-raised)',
         pill: 'var(--ui-shadow-card)',
+        'ds-card': 'var(--ds-shadow-card)',
+        'ds-selected': '0 0 0 2px var(--ds-ink)', // the selected day column
       },
     },
   },
