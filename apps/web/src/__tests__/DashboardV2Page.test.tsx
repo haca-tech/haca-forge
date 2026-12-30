@@ -451,6 +451,157 @@ describe('Dashboard v2: phone (360px)', () => {
   });
 });
 
+describe('Dashboard: long lists scroll inside their card', () => {
+  it('Needs attention, each In progress column, Coming up and Just completed keep a capped height and scroll inside; the page does not grow with them', async () => {
+    dash = () =>
+      dashboard({
+        attention: { items: Array.from({ length: 20 }, (_, i) => item('overdue_step', { stepId: `a${i}`, workId: `wa${i}`, topic: `Late ${i}` })), total: 20, readOnly: false },
+        comingUp: {
+          from: '2026-12-06',
+          to: '2026-12-08',
+          steps: { items: Array.from({ length: 20 }, (_, i) => step(100 + i, { due: `2026-12-0${6 + (i % 3)}` })), total: 20 },
+          posts: { items: [], total: 0 },
+        },
+        justCompleted: { today: 20, yesterday: 0, items: Array.from({ length: 20 }, (_, i) => ({ workId: `wd${i}`, topic: `Done ${i}`, calendar: 'sm', completedDate: '2026-12-05', day: 'today', onTime: true, publishDate: '2026-12-05' })) },
+      });
+    renderAt();
+    await screen.findByTestId('attention-list');
+    // Every item is still there (nothing cut), inside a scroll area with a capped height.
+    expect(within(screen.getByTestId('attention-list')).getAllByTestId('attention-item')).toHaveLength(20);
+    expect(screen.getByTestId('attention-list')).toHaveClass('ds-scroll', 'max-h-[420px]');
+    expect(screen.getByTestId('board-list-Design')).toHaveClass('ds-scroll', 'max-h-[360px]');
+    expect(within(screen.getByTestId('board-list-Design')).getAllByTestId('board-card')).toHaveLength(15);
+    expect(screen.getByTestId('coming-days')).toHaveClass('ds-scroll', 'max-h-[360px]');
+    expect(within(screen.getByTestId('coming-days')).getAllByTestId('coming-step')).toHaveLength(20);
+    expect(screen.getByTestId('done-list')).toHaveClass('ds-scroll', 'max-h-[360px]');
+    expect(within(screen.getByTestId('done-list')).getAllByTestId('done-row')).toHaveLength(20);
+  });
+});
+
+describe('Dashboard: Planned work', () => {
+  // 10 Dec 2026, 11:30 IST.
+  const DEC10 = new Date('2026-12-10T06:00:00Z');
+  const pw = (id: string, goLiveDate: string, status: 'done' | 'in_progress' | 'not_done', extra: Record<string, unknown> = {}) => ({ id, title: `Planned ${id}`, type: 'Reel', goLiveDate, status, ...extra });
+  /** Gives every element `width` px, so the section measures as a dashboard area of that width. */
+  let rect: { mockRestore: () => void } | null = null;
+  const areaWidth = (width: number) => {
+    rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width, height: 400, top: 0, left: 0, right: width, bottom: 400, x: 0, y: 0, toJSON: () => ({}) } as DOMRect);
+  };
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(DEC10);
+  });
+  afterEach(() => {
+    rect?.mockRestore();
+    rect = null;
+  });
+
+  it('totals; one column per day with three tiles, "+n" past three; today marked; weekends hatched', async () => {
+    areaWidth(1200);
+    dash = () =>
+      dashboard({
+        today: '2026-12-10',
+        month: '2026-12',
+        plannedWork: [
+          pw('a', '2026-12-10', 'done'),
+          pw('b', '2026-12-10', 'in_progress', { type: 'Static Post' }),
+          pw('c', '2026-12-10', 'not_done'),
+          pw('d', '2026-12-10', 'not_done'),
+          pw('e', '2026-12-14', 'done'),
+        ],
+      });
+    renderAt();
+    await loaded();
+    expect(screen.getByTestId('planned-total-done')).toHaveTextContent('2');
+    expect(screen.getByTestId('planned-total-in_progress')).toHaveTextContent('1');
+    expect(screen.getByTestId('planned-total-not_done')).toHaveTextContent('2');
+    const cols = screen.getByTestId('planned-columns');
+    expect(screen.getByTestId('section-planned')).toHaveAttribute('data-layout', 'columns');
+    expect(screen.queryByTestId('planned-grid')).toBeNull();
+    expect(cols.querySelectorAll('[data-testid^="pw-col-"]')).toHaveLength(31);
+    const ten = within(cols).getByTestId('pw-col-10');
+    expect(within(ten).getAllByTestId('pw-tile')).toHaveLength(2);
+    expect(within(ten).getByTestId('pw-more')).toHaveTextContent('+2');
+    expect(within(ten).getByTestId('pw-today')).toHaveClass('bg-ds-violet');
+    expect(ten).toHaveAttribute('aria-label', 'Thursday, 10 December, today: 4 works, 1 done, 1 in progress, 2 not done');
+    // 12 December 2026 is a Saturday: unused tiles hatched; 11 December (Friday) the plain inset fill.
+    expect(within(within(cols).getByTestId('pw-col-12')).getAllByTestId('pw-empty')[0]).toHaveClass('ds-hatch');
+    expect(within(within(cols).getByTestId('pw-col-11')).getAllByTestId('pw-empty')[0]).toHaveClass('bg-ds-quiet');
+  });
+
+  it('today is selected first and its works listed; clicking a day lists its works; a work opens the panel', async () => {
+    areaWidth(1200);
+    dash = () => dashboard({ today: '2026-12-10', month: '2026-12', plannedWork: [pw('a', '2026-12-10', 'done'), pw('e', '2026-12-14', 'in_progress')] });
+    renderAt();
+    await loaded();
+    expect(screen.getByTestId('planned-day-name')).toHaveTextContent('Thursday, 10 December');
+    expect(screen.getAllByTestId('planned-day-item')).toHaveLength(1);
+    expect(screen.getByTestId('planned-day-item')).toHaveTextContent('Planned a');
+    expect(screen.getByTestId('planned-day-item')).toHaveTextContent('Done');
+    fireEvent.click(within(screen.getByTestId('planned-columns')).getByTestId('pw-col-14'));
+    expect(screen.getByTestId('planned-day-name')).toHaveTextContent('Monday, 14 December');
+    expect(within(screen.getByTestId('planned-columns')).getByTestId('pw-col-14')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('planned-day-item')).toHaveTextContent('In progress');
+    fireEvent.click(within(screen.getByTestId('planned-columns')).getByTestId('pw-col-15'));
+    expect(screen.getByTestId('planned-day-none')).toHaveTextContent('Nothing planned this day.');
+    fireEvent.click(within(screen.getByTestId('planned-columns')).getByTestId('pw-col-14'));
+    fireEvent.click(screen.getByTestId('planned-day-item'));
+    expect(await screen.findByTestId('work-panel')).toHaveTextContent('e');
+  });
+
+  it('another month: the first day with work is selected, else the 1st', async () => {
+    dash = () => dashboard({ today: '2026-12-10', month: '2026-11', plannedWork: [pw('n', '2026-11-18', 'done')] });
+    renderAt('/dashboard?month=2026-11');
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('planned-day-name')).toHaveTextContent('Wednesday, 18 November'));
+    cleanup();
+    dash = () => dashboard({ today: '2026-12-10', month: '2026-11', plannedWork: [] });
+    renderAt('/dashboard?month=2026-11');
+    await loaded();
+    await waitFor(() => expect(screen.getByTestId('planned-day-name')).toHaveTextContent('Sunday, 1 November'));
+    expect(screen.getByTestId('planned-empty')).toHaveTextContent('Nothing planned yet');
+  });
+
+  it('the layout follows the dashboard area: columns when all days fit, else the month grid', async () => {
+    // 31 days need 31 × 30 + 30 × 4 = 1050px of content (jsdom applies no padding).
+    areaWidth(1050);
+    renderAt();
+    await loaded();
+    expect(screen.getByTestId('section-planned')).toHaveAttribute('data-layout', 'columns');
+    cleanup();
+    rect?.mockRestore();
+    areaWidth(1049);
+    renderAt();
+    await loaded();
+    expect(screen.getByTestId('section-planned')).toHaveAttribute('data-layout', 'grid');
+    expect(screen.queryByTestId('planned-columns')).toBeNull();
+  });
+
+  it('a narrow area: a month grid starting on Monday, each day filled with its works\' colours, split evenly', async () => {
+    dash = () => dashboard({ today: '2026-12-10', month: '2026-12', plannedWork: [pw('a', '2026-12-03', 'done'), pw('b', '2026-12-03', 'not_done'), pw('c', '2026-12-04', 'in_progress')] });
+    renderAt();
+    await loaded();
+    const grid = screen.getByTestId('planned-grid');
+    expect(screen.getByTestId('section-planned')).toHaveAttribute('data-layout', 'grid');
+    // 1 December 2026 is a Tuesday: one blank before it.
+    expect(within(grid).getAllByTestId('pw-lead')).toHaveLength(1);
+    expect(grid.querySelectorAll('[data-testid^="pw-day-"]')).toHaveLength(31);
+    expect(within(grid).getByTestId('pw-day-3').getAttribute('style')).toContain('linear-gradient(90deg, var(--ds-done) 0.00% 50.00%, var(--ds-notdone) 50.00% 100.00%)');
+    expect(within(grid).getByTestId('pw-day-4')).toHaveClass('ds-fill-in_progress');
+    expect(within(grid).getByTestId('pw-day-5')).toHaveClass('ds-hatch');
+    expect(within(grid).getByTestId('pw-day-4')).toHaveAttribute('aria-label', 'Friday, 4 December: 1 work, 1 in progress');
+    fireEvent.click(within(grid).getByTestId('pw-day-3'));
+    expect(screen.getAllByTestId('planned-day-item')).toHaveLength(2);
+  });
+
+  it('a link-only planned title reads "Untitled design" or "Untitled work"', async () => {
+    dash = () => dashboard({ today: '2026-12-10', month: '2026-12', plannedWork: [pw('a', '2026-12-10', 'done', { title: 'https://zoho.example.test/x', type: 'Carousel Post' })] });
+    renderAt();
+    await loaded();
+    expect(screen.getByTestId('planned-day-item')).toHaveTextContent('Untitled design');
+  });
+});
+
 describe('Phase DM: the month', () => {
   // 15 Jan 2027, 11:30 IST.
   const JAN = new Date('2027-01-15T06:00:00Z');

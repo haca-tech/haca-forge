@@ -272,13 +272,13 @@ export const WorkListPage: React.FC = () => {
           <div className="overflow-x-auto">
             <table className="ui-table w-full text-left text-sm">
               <thead>
-                <tr>
+                <tr className="whitespace-nowrap">
                   <th className="py-3 px-5 w-[40%]">Title</th>
                   <th className="py-3 px-5">Owner</th>
                   <th className="py-3 px-5">Deadline</th>
                   <th className="py-3 px-5">Priority</th>
                   <th className="py-3 px-5">Status</th>
-                  <th className="py-3 px-5 text-right">
+                  <th className="py-3 px-5 text-right w-px">
                     <span className="sr-only">Open</span>
                   </th>
                 </tr>
@@ -311,7 +311,7 @@ export const WorkListPage: React.FC = () => {
                         <TimeLabelChips labels={it.timeLabels} showOnTime={false} className="mt-1.5" />
                       </td>
 
-                      <td className="py-4 px-5 align-middle">
+                      <td className="py-4 px-5 align-middle whitespace-nowrap">
                         {it.priority && (
                           <span className={`status-chip ${priorityTone(it.priority)} text-[11px]`} data-testid="priority-chip">{normalizePriority(it.priority)}</span>
                         )}
@@ -323,7 +323,7 @@ export const WorkListPage: React.FC = () => {
                         </span>
                       </td>
 
-                      <td className="py-2 px-5 align-middle text-right">
+                      <td className="py-2 px-5 align-middle text-right w-px">
                         <button
                           type="button"
                           onClick={(e) => {

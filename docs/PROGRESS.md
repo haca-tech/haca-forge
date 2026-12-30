@@ -1,6 +1,18 @@
 # HACA Team-Space — Conversion Progress
 
-**Current test count (after "Create new calendar"):** API 2417 passing (158 files); web 1130 passing (118 files). Typecheck 0 errors; web build clean.
+**Current test count (after "Dashboard: Planned work"):** API 2421 passing (159 files); web 1152 passing (119 files). Typecheck 0 errors; web build clean.
+
+## Dashboard: Planned work, card heads and in-card scrolling (Status: DONE; not yet committed)
+
+- **Planned work** (new section on `/dashboard`, between the notes line and Needs attention; `pages/dashboard/parts/PlannedWork.tsx`, `plannedCalendar.ts`): the works going live in the month by their IST posting day, as Done, In progress or Not done, with totals. Day columns (three tiles, "+n" past three, weekends hatched) when all days fit in the dashboard area, else a 7-column month grid from Monday. The first selected day is today, else the first day with work, else the 1st; a day lists its works and a work opens the work panel. Link-only titles read "Untitled design" or "Untitled work". Same for every role that opens the dashboard, Viewer included.
+- **API:** `GET /api/dashboard/v2` gains a read-only `plannedWork` field: `[{ id, title, type, goLiveDate, status }]`, sorted by go-live day (`plannedWorkOf` in `reports/dashboardV2.service.js`). Rows submitted, sent back or approved whose posting date falls in the month (IST), on the calendar filter. Differs from `planned` (the plan's month) for a row in one month's plan that goes live in another month. No route, permission, workflow or schema change.
+- **Shared:** `plannedWorkStatus` (skipped steps ignored; Done = Post posted, or the last step approved when there is no Post; In progress = any step started) and `workTitleDisplay` / `isDesignWorkType` (`packages/shared/src/dashboard.ts`).
+- **Card heads:** Needs attention, In progress, Coming up and Just completed use the Planned work head: an 18 px bold title, the same padding, a lime count badge (Needs attention), notes as inset chips, a count badge beside each In progress stage and a dashed "None" box for an empty stage.
+- **Long lists** scroll inside their card with a thin themed scrollbar (`.ds-scroll`): Needs attention 420 px, each In progress column 360 px, Coming up and Just completed 360 px each. Nothing is cut.
+- **Styles:** new `ds-*` names only in `index.css` and `tailwind.config.js` (`theme.extend`); they point at the `ui-*` tokens apart from the three status colours and the weekend hatch. No existing token, class, font or radius changed. The app shell, header, sidebar and background are unchanged.
+- **Work list:** the Priority column no longer wraps ("Priority" and "Normal" stay on one line).
+- **Tests:** API `dashboard_planned_work.test.js` (statuses, IST day boundaries, calendar filter, every role's access, Executive 404); the response key lists in `dashboard_v2.test.js` and `d4_old_dashboard_routes.test.js` include `plannedWork`. Web `DashboardPlanned.test.ts` (status function, title rule, 28/29/30/31-day months, IST grouping, tiles, default day, layout fit) and Planned work, card-head and long-list tests in `DashboardV2Page.test.tsx`.
+- **Not done (decided):** the full dashboard redesign (new shell, sidebar, mobile bottom bar, number cards, the single Open work list) was built and then withdrawn at the user's request; none of it remains. Design references are in `docs/design/dashboard-*.html`.
 
 ## "Create new calendar" button (Status: DONE; on `develop`)
 

@@ -77,6 +77,60 @@
   --shell-surface-border: rgba(17, 17, 19, 0.06);
 }
 
+/* ─────────────────────────────────────────────────────────────────────────────
+   Dashboard Planned work tokens (docs/design/dashboard-*.html): the Planned work calendar only.
+   They point at the app's ui tokens, apart from the status colours and the weekend hatch.
+   Tailwind reads them as `ds-*` (tailwind.config.js).
+   ───────────────────────────────────────────────────────────────────────────── */
+:root {
+  --ds-soft: var(--ui-card);      /* Planned work: a white card like the others */
+  --ds-quiet: var(--ui-inset);    /* inset fill: chips, empty days, day heads */
+  --ds-ink: var(--ui-ink);        /* text, primary button */
+  --ds-muted: var(--ui-muted);    /* secondary text: 6.09:1 on white */
+  --ds-line: var(--ui-line);      /* dividers */
+  --ds-violet: var(--ui-ink);     /* today and the selected day: ink, as elsewhere in the app */
+  --ds-done: #22c07a;          /* planned work: done */
+  --ds-progress: #7a4dff;      /* planned work: in progress */
+  --ds-notdone: #ff9a85;       /* planned work: not done */
+  --ds-hatch: repeating-linear-gradient(135deg, #e3e5ea 0 4px, #d8dbe1 4px 7px); /* weekend, nothing planned */
+  --ds-shadow-card: var(--ui-shadow-card);
+}
+
+/* Planned work fills: the status colour with a readable ink on it. */
+.ds-fill-done { background: var(--ds-done); color: #06351f; }
+.ds-fill-in_progress { background: var(--ds-progress); color: #ffffff; }
+.ds-fill-not_done { background: var(--ds-notdone); color: #5a170b; }
+.ds-hatch { background: var(--ds-hatch); }
+
+/* Dashboard lists with a capped height scroll inside their card (never the page): a thin scrollbar in
+   the app's ink at low opacity on a clear track, so long lists do not stretch the dashboard. */
+.ds-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--ui-ink-rgb) / 0.2) transparent;
+}
+.ds-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.ds-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.ds-scroll::-webkit-scrollbar-thumb {
+  background: rgb(var(--ui-ink-rgb) / 0.2);
+  border-radius: var(--ui-radius-pill);
+}
+.ds-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgb(var(--ui-ink-rgb) / 0.35);
+}
+
+/* Keyboard focus in Planned work: the app's 2px ink ring, 2px away. */
+.ds-scope :is(a, button, select, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--ui-ink);
+  outline-offset: 2px;
+}
+
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;

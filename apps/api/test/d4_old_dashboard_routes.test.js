@@ -52,7 +52,7 @@ describe('D4: old dashboard routes are gone', () => {
     for (const who of [admin, lead, viewer, sm]) {
       const res = await request(app).get('/api/dashboard/v2').set(as(who));
       expect(res.status, `${who.role} /v2`).toBe(200);
-      expect(Object.keys(res.body.data).sort()).toEqual(['atLimit', 'attention', 'board', 'calendar', 'carriedOver', 'comingUp', 'currentMonth', 'generatedAt', 'justCompleted', 'month', 'planned', 'rightNow', 'today']);
+      expect(Object.keys(res.body.data).sort()).toEqual(['atLimit', 'attention', 'board', 'calendar', 'carriedOver', 'comingUp', 'currentMonth', 'generatedAt', 'justCompleted', 'month', 'planned', 'plannedWork', 'rightNow', 'today']);
     }
     for (const key of ['due_today', 'overdue_now', 'waiting_approval', 'blocked_or_paused', 'posting_today']) {
       const res = await request(app).get(`/api/dashboard/v2/list?key=${key}`).set(as(lead));
