@@ -18,6 +18,7 @@ const localUploadsDir = path.resolve(__serverDirname, "../uploads");
 
 import { env } from "./config/env.js";
 import { connectDB } from "./config/db.js";
+import { startStepStageIndexBuild } from "./modules/workItems/stepStageIndex.js";
 import { logger } from "./lib/logger.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { redactContact } from "./middleware/redactContact.js";
@@ -297,6 +298,9 @@ app.use(errorHandler);
 // 9. Startup & Database
 export async function startServer() {
   await connectDB();
+  // Not awaited: the one-step-per-stage rule is built in the background; a refusal or failure is
+  // logged (and shown in the duplicate steps report), never delays or stops startup.
+  startStepStageIndexBuild();
   await ensureBaselineUsers();
   await startScheduler();
   // Not awaited: a slow or failing SMTP check is logged and never delays or blocks startup.

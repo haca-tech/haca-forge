@@ -169,7 +169,7 @@ describe('TEMPORARY admin route: duplicate steps report', () => {
     const WRITES = /\.(insert\w*|update\w*|replaceOne|delete\w*|remove\w*|save|create\w*|drop\w*|bulkWrite|findOneAnd\w*|rename)\s*\(/;
     // The GET report handler only (the repair routes live in the same file).
     const all = src('../src/modules/maintenance/routes.js');
-    const route = all.slice(all.indexOf("router.get('/duplicate-steps',"), all.indexOf("router.post('/duplicate-steps/preview'"));
+    const route = all.slice(all.indexOf("router.get('/duplicate-steps',"), all.indexOf("router.get('/duplicate-steps/index-status'"));
     expect(route).toContain('buildDuplicateStepsReport(');
     const shared = src('../src/modules/maintenance/duplicateStepsReport.js');
     expect(shared).not.toMatch(WRITES);

@@ -15,6 +15,7 @@ import { confirmDialog, toast } from '../../../lib/uiFeedback';
 import { DuplicateStepsMaintenance, MAX_REPAIR_ROWS } from '../DuplicateStepsMaintenance';
 
 const BASE = '/api/admin/maintenance/duplicate-steps';
+let indexStatus: { status: string; reason: string | null } = { status: 'active', reason: null };
 const id = (n: number) => n.toString(16).padStart(24, 'a');
 const expectedFile = (n: number) => ({
   fromReport: '2026-12-31T10:08:34.065Z',
@@ -67,8 +68,10 @@ describe('DuplicateStepsMaintenance (TEMPORARY)', () => {
   const createObjectURL = vi.fn((_blob: Blob) => 'blob:x');
   beforeEach(() => {
     vi.clearAllMocks();
+    indexStatus = { status: 'active', reason: null };
     Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
     vi.mocked(apiFetch).mockImplementation(async (endpoint: string) => {
+      if (endpoint === `${BASE}/index-status`) return { data: indexStatus };
       if (endpoint === `${BASE}/preview`) return { data: preview };
       if (endpoint === `${BASE}/repair`) return { data: repairResult };
       if (endpoint === `${BASE}/backups/b1/restore`) return { data: { restored: 3, rows: [
@@ -161,5 +164,21 @@ describe('DuplicateStepsMaintenance (TEMPORARY)', () => {
     fireEvent.change(screen.getByLabelText(/Expected result file/i), { target: { files: [new File(['{"rows": 3}'], 'x.json')] } });
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/not an expected-result file/)));
     expect(screen.getByRole('button', { name: /^Preview$/ })).toBeDisabled();
+  });
+
+  it.each([
+    [{ status: 'active', reason: null }, 'Active', null],
+    [{ status: 'not built', reason: '2 row stage(s) still have more than one step' }, 'Not built', '2 row stage(s) still have more than one step'],
+    [{ status: 'failed', reason: 'the database refused the build: not authorized' }, 'Failed', 'the database refused the build: not authorized'],
+  ])('shows the database rule status %#', async (status, label, reason) => {
+    indexStatus = status;
+    render(<DuplicateStepsMaintenance />);
+    const box = screen.getByLabelText('Database rule');
+    expect(await within(box).findByText(label)).toBeInTheDocument();
+    if (reason) expect(within(box).getByText(reason)).toBeInTheDocument();
+    expect(apiFetch).toHaveBeenCalledWith(`${BASE}/index-status`);
+    indexStatus = { status: 'active', reason: null };
+    fireEvent.click(within(box).getByRole('button', { name: 'Check again' }));
+    expect(await within(box).findByText('Active')).toBeInTheDocument();
   });
 });

@@ -28,6 +28,7 @@
  */
 import crypto from 'node:crypto';
 import mongoose from 'mongoose';
+import { STEP_STAGE_INDEX_NAME } from '../workItems/stepStageIndex.js';
 
 const { ObjectId } = mongoose.Types;
 
@@ -492,6 +493,8 @@ export async function restoreBackup(db, backup, { confirm = false } = {}) {
   if (backup.database !== db.databaseName) throw new Error(`The backup is of "${backup.database}", not "${db.databaseName}".`);
   const docOf = (coll, id) => (backup.collections?.[coll] || []).find((d) => String(d._id) === String(id));
   const out = { confirm, rows: [], restored: 0, alreadyThere: 0, conflicts: [], actions: [] };
+  // With the one-step-per-stage rule active, a removed copy cannot be put back next to its kept twin.
+  const ruleActive = (await db.collection('workitems').indexes().catch(() => [])).some((ix) => ix.name === STEP_STAGE_INDEX_NAME);
   for (const rowId of (backup.rows || []).map(String)) {
     const topic = docOf('contentpieces', rowId)?.topic || null;
     const rowChanges = (backup.changes || []).filter((c) => String(c.rowId) === rowId);
@@ -501,6 +504,12 @@ export async function restoreBackup(db, backup, { confirm = false } = {}) {
     const removedSteps = rowChanges.filter((c) => c.op === 'delete' && c.coll === 'workitems');
     const present = await db.collection('workitems').countDocuments({ _id: { $in: removedSteps.map((c) => c.id) } });
     if (removedSteps.length && present === removedSteps.length) { entry.outcome = 'already_undone'; out.alreadyThere += removedSteps.length; continue; }
+    if (ruleActive && removedSteps.length) {
+      entry.outcome = 'skipped_rule_active';
+      entry.reasons = ['The one-step-per-stage database rule is active, so the removed copies cannot be put back. Nothing in this row was changed.'];
+      out.conflicts.push({ rowId, topic, why: entry.reasons[0] });
+      continue;
+    }
     entry.reasons = await rowChangesSinceRepair(db, backup, rowId, rowChanges);
     if (entry.reasons.length) {
       entry.outcome = 'skipped_changed';

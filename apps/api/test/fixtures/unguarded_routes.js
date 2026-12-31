@@ -28,6 +28,7 @@ const WORK_STEP = 'Work item router: router.param(id/stageItemId) runs workItemP
 export const ALLOW_UNGUARDED = {
   // TEMPORARY (duplicate steps repair): remove with modules/maintenance after the repair.
   'GET /api/admin/maintenance/duplicate-steps': { check: 'modules/maintenance/access.js#requireAdminRole', reason: 'The admin role only (no permission key, so no other role gets in: 403); read-only report, rate limited, audit-logged.' },
+  'GET /api/admin/maintenance/duplicate-steps/index-status': { check: 'modules/maintenance/access.js#requireAdminRole', reason: 'The admin role only (403 for every other role); the status of the one-step-per-stage rule, read only, rate limited, audit-logged.' },
   'POST /api/admin/maintenance/duplicate-steps/preview': { check: 'modules/maintenance/access.js#requireAdminRole', reason: 'The admin role only (403 for every other role); reads only, at most 25 named rows, rate limited, audit-logged.' },
   'POST /api/admin/maintenance/duplicate-steps/repair': { check: 'modules/maintenance/access.js#requireAdminRole', reason: 'The admin role only (403 for every other role); at most 25 previewed rows, backup first, rate limited, audit-logged.' },
   'GET /api/admin/maintenance/duplicate-steps/backups/:id': { check: 'modules/maintenance/access.js#requireAdminRole', reason: 'The admin role only (403 for every other role); the backup of a repair, rate limited, audit-logged.' },

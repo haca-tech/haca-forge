@@ -6,7 +6,7 @@
  * from it; Preview (reads only; JSON download; compares with the file, marks "different from
  * report"); Repair at most 25 rows (after a confirm); download the backup or undo the repair.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Download, Eye, Wrench, Undo2, FileJson } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { confirmDialog, toast } from '../../lib/uiFeedback';
@@ -38,6 +38,7 @@ interface RepairResult {
   stillPointingAtRemoved: { coll: string; id: string; what: string }[];
 }
 interface UndoResult { restored: number; rows: { rowId: string; topic: string | null; outcome: string; reasons: string[]; restored: number }[] }
+interface IndexStatus { status: 'active' | 'not built' | 'failed'; reason: string | null }
 interface ExpectedFile { fromReport?: string; items: { batch?: number; rowId: string; topic?: string; keep: unknown[]; remove: unknown[] }[] }
 
 /** Save data as a JSON file in the browser. */
@@ -69,6 +70,7 @@ const UNDO_LABEL: Record<string, string> = {
   restored: 'Restored',
   skipped_changed: 'Skipped, nothing changed in it: it changed after the repair',
   skipped_busy: 'Skipped: steps being created',
+  skipped_rule_active: 'Skipped: the one-step-per-stage rule is active',
   already_undone: 'Already undone',
   nothing_to_undo: 'Nothing to undo',
 };
@@ -83,6 +85,21 @@ export const DuplicateStepsMaintenance: React.FC = () => {
   const [result, setResult] = useState<RepairResult | null>(null);
   const [busy, setBusy] = useState<null | 'preview' | 'repair' | 'undo'>(null);
   const [undoResult, setUndoResult] = useState<UndoResult | null>(null);
+  const [indexStatus, setIndexStatus] = useState<IndexStatus | null>(null);
+  const [indexError, setIndexError] = useState<string | null>(null);
+
+  const loadIndexStatus = async () => {
+    try {
+      const res = await apiFetch<{ data: IndexStatus }>(`${BASE}/index-status`);
+      setIndexStatus(res.data);
+      setIndexError(null);
+    } catch (err: any) {
+      setIndexError(err?.message || 'Could not read the status.');
+    }
+  };
+  useEffect(() => {
+    loadIndexStatus();
+  }, []);
 
   const batches = useMemo(() => [...new Set((expected?.items || []).map((i) => i.batch).filter((b): b is number => typeof b === 'number'))].sort((a, b) => a - b), [expected]);
   const rowIds = useMemo(() => (expected?.items || []).filter((i) => batch === 'all' || i.batch === batch).map((i) => String(i.rowId)), [expected, batch]);
@@ -202,6 +219,21 @@ export const DuplicateStepsMaintenance: React.FC = () => {
           <Download className="w-4 h-4" />
           {downloadingReport ? 'Preparing report...' : 'Download duplicate steps report'}
         </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ui-text" aria-label="Database rule">
+        <span className="font-bold">Database rule (one step per stage):</span>
+        {indexStatus ? (
+          <>
+            <span className={`status-chip ${indexStatus.status === 'active' ? 'status-approved' : indexStatus.status === 'failed' ? 'status-changes' : 'status-waiting'}`}>
+              {indexStatus.status === 'active' ? 'Active' : indexStatus.status === 'failed' ? 'Failed' : 'Not built'}
+            </span>
+            {indexStatus.reason && <span>{indexStatus.reason}</span>}
+          </>
+        ) : (
+          <span className="text-ui-muted">{indexError || 'Checking...'}</span>
+        )}
+        <button type="button" onClick={loadIndexStatus} className="ui-btn ui-btn-secondary h-11">Check again</button>
       </div>
 
       <div className="border-t border-ui-line pt-4 space-y-3">
