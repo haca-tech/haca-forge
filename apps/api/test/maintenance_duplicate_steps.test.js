@@ -104,6 +104,8 @@ describe('TEMPORARY admin route: duplicate steps report', () => {
     expect(row.repeated).toEqual([expect.objectContaining({ stage: 'Script', copies: 2, copiesWithWork: 1 })]);
     expect(row.steps.find((s) => s.stepId === ids.scriptA)).toMatchObject({ hasWork: true, status: 'Pending', submissions: [expect.objectContaining({ files: 1 })] });
     expect(row.steps.find((s) => s.stepId === ids.scriptB)).toMatchObject({ hasWork: false, status: 'Not Started' });
+    // Owner names come from the people collection (users), not "(unknown …)".
+    expect(row.steps.every((s) => s.owner === `${TAG} executive`)).toBe(true);
     expect(res.body.data.rowHistory.map((h) => h.rowId)).toEqual([ids.piece]);
   }, 60000);
 
@@ -165,12 +167,16 @@ describe('TEMPORARY admin route: duplicate steps report', () => {
   it('the route and the shared report contain no write calls; the read-only user check stays in the script', () => {
     const src = (f) => fs.readFileSync(path.resolve(__dirname, f), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
     const WRITES = /\.(insert\w*|update\w*|replaceOne|delete\w*|remove\w*|save|create\w*|drop\w*|bulkWrite|findOneAnd\w*|rename)\s*\(/;
-    const route = src('../src/modules/maintenance/routes.js');
+    // The GET report handler only (the repair routes live in the same file).
+    const all = src('../src/modules/maintenance/routes.js');
+    const route = all.slice(all.indexOf("router.get('/duplicate-steps',"), all.indexOf("router.post('/duplicate-steps/preview'"));
+    expect(route).toContain('buildDuplicateStepsReport(');
     const shared = src('../src/modules/maintenance/duplicateStepsReport.js');
     expect(shared).not.toMatch(WRITES);
-    expect(route.replace('express.Router()', '')).not.toMatch(WRITES);
-    expect((route.match(/logActivity\(/g) || []).length).toBe(1);
-    expect(route + shared).not.toMatch(/connectionStatus|allow-write-user/);
+    expect(route).not.toMatch(WRITES);
+    expect((route.match(/audit\(/g) || []).length).toBe(1);
+    expect(all).toMatch(/const audit = \(req, action, metadata\) => logActivity\(/);
+    expect(all + shared).not.toMatch(/connectionStatus|allow-write-user/);
     expect(src('../scripts/report-duplicate-steps.js')).toMatch(/connectionStatus[\s\S]*allowWriteUser/);
   });
 });
