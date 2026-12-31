@@ -54,7 +54,8 @@ describe.each(['/api/work', '/api/work-items'])('PATCH %s/:id access', (base) =>
     });
 
   const clearSteps = async () => {
-    const ids = (await WorkItem.find({ title: new RegExp(`^${TITLE}`) }).select('_id').lean()).map((s) => s._id);
+    // By row too: a test that renames a step ("Managed title") must not leave it behind.
+    const ids = (await WorkItem.find({ $or: [{ title: new RegExp(`^${TITLE}`) }, { contentPieceId: pieceId }] }).select('_id').lean()).map((s) => s._id);
     await ActivityEvent.deleteMany({ entityId: { $in: ids } });
     await WorkItem.deleteMany({ _id: { $in: ids } });
   };

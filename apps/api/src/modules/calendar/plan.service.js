@@ -1503,33 +1503,139 @@ export async function removeGeneratedStages(pieceId) {
   await ContentPiece.updateOne({ _id: pieceId }, { $set: { stagesGenerated: false } });
 }
 
+// ---------------------------------------------------------------------------------------------
+// One step creator per row at a time (bug: duplicate workflow steps, Jan 2027).
+// Every path that writes a row's steps (approval, the repair when a plan opens, the repair script,
+// a workflow change of an approved row) first claims the row with one atomic update of
+// `stageRepairClaimedAt`. The claim's time is its token: it is renewed before every step write
+// (so a slow but running creation keeps it) and released only by its holder. A claim left by a
+// crash expires after `ttlMs`; the next repair takes the row over and adds only the missing steps.
+// ---------------------------------------------------------------------------------------------
+export const stageClaimSettings = { ttlMs: 5 * 60 * 1000, waitMs: 5000, pollMs: 100 };
+
+/** Another call is creating this row's steps right now (or took the row over). Nothing is reported as done. */
+export class StepsInProgressError extends Error {
+  constructor(topic) {
+    super(`The work steps for "${topic}" are still being created. Try again in a moment.`);
+    this.code = 'STEPS_IN_PROGRESS';
+    this.statusCode = 409;
+    this.topic = topic;
+  }
+}
+
+/** Claim a row's steps. Returns the claim ({ rowId, at }) or null while another call holds an unexpired one. */
+export async function claimRowSteps(rowId) {
+  const now = new Date();
+  const res = await ContentPiece.updateOne(
+    { _id: rowId, $or: [{ stageRepairClaimedAt: null }, { stageRepairClaimedAt: { $lt: new Date(now.getTime() - stageClaimSettings.ttlMs) } }] },
+    { $set: { stageRepairClaimedAt: now } }
+  );
+  return res.matchedCount ? { rowId, at: now } : null;
+}
+
+/** Push the claim's expiry forward. False when the claim is no longer this call's (it expired and was taken). */
+async function renewRowClaim(claim) {
+  const now = new Date();
+  const res = await ContentPiece.updateOne({ _id: claim.rowId, stageRepairClaimedAt: claim.at }, { $set: { stageRepairClaimedAt: now } });
+  if (!res.matchedCount) return false;
+  claim.at = now;
+  return true;
+}
+
+/** Release the claim (only if it is still this call's). */
+export async function releaseRowSteps(claim) {
+  if (!claim) return;
+  await ContentPiece.updateOne({ _id: claim.rowId, stageRepairClaimedAt: claim.at }, { $set: { stageRepairClaimedAt: null } }).catch(() => {});
+}
+
+export async function waitForRowClaim(rowId) {
+  const until = Date.now() + stageClaimSettings.waitMs;
+  while (Date.now() < until) {
+    await new Promise((r) => setTimeout(r, stageClaimSettings.pollMs));
+    const claim = await claimRowSteps(rowId);
+    if (claim) return claim;
+  }
+  return null;
+}
+
+const isDuplicateStepError = (err) => err?.code === 11000;
+
+/**
+ * Create the steps a row is missing, under a claim this call holds. Re-reads the row and its steps
+ * (never trusts a flag loaded earlier); a row marked done gets nothing; a row with some steps (a
+ * crash part way) gets only the missing stages. Removes only the step ids it created itself.
+ * Returns { created, notification (the first step's notice, only if this call created that step), row }.
+ */
+async function createMissingStages(rowId, claim) {
+  const row = await ContentPiece.findById(rowId);
+  if (!row || row.stagesGenerated) return { created: [], notification: null, row };
+  const { docs, notification } = await prepareStagesForRow(row);
+  const have = new Set((await WorkItem.find({ contentPieceId: rowId }).select('stageKey').lean()).map((w) => w.stageKey));
+  const created = [];
+  try {
+    for (const doc of docs) {
+      if (have.has(doc.stageKey)) continue;
+      if (!(await renewRowClaim(claim))) throw new StepsInProgressError(row.topic);
+      created.push(await WorkItem.create(doc));
+    }
+    // Done: only while the claim is still ours.
+    const done = await ContentPiece.updateOne({ _id: rowId, stageRepairClaimedAt: claim.at }, { $set: { stagesGenerated: true } });
+    if (!done.matchedCount) throw new StepsInProgressError(row.topic);
+  } catch (err) {
+    if (err instanceof StepsInProgressError) {
+      // Another call took the row over (this claim expired): the steps written stay; it adds only the rest.
+      throw err;
+    }
+    await WorkItem.deleteMany({ _id: { $in: created.map((w) => w._id) } }).catch(() => {});
+    // The one-step-per-stage index refused a write: another call wrote that step. Nothing of ours is kept.
+    if (isDuplicateStepError(err)) throw new StepsInProgressError(row.topic);
+    if (err instanceof StepsNotCreatedError) throw err;
+    throw new StepsNotCreatedError(row.topic, err.message || 'saving a step failed.');
+  }
+  const firstKey = notification ? docs[notification.stageIndex].stageKey : null;
+  const firstCreated = firstKey ? created.find((w) => w.stageKey === firstKey) : null;
+  return { created, notification: firstCreated ? { ...notification, workItem: firstCreated } : null, row };
+}
+
 /**
  * Auto-generate WorkItem stages for an approved row. Stage 1 is unlocked, stages 2+ are locked.
- * All or nothing: every step is prepared and checked first, and if creating one fails the steps
- * already created for this row are removed and the error is thrown.
+ * Safe to repeat: one call at a time per row (see the claim above); a call that finds the steps
+ * already made creates nothing and returns []. All or nothing per call: if creating a step fails,
+ * the steps this call created are removed and the error is thrown.
+ * `piece`: the row or its id (it is always re-read after the claim).
  * `pendingNotifications`: when given, the first step's notification is added to it instead of
  * being sent (the caller sends it once the whole decision has succeeded).
+ * `claim`: a claim the caller already holds; the caller releases it (otherwise this call claims and releases).
+ * `wait`: while another call holds the row, wait up to `stageClaimSettings.waitMs` for it to finish;
+ * if it has not, StepsInProgressError (never a success while steps are half written).
+ * Returns the steps this call created.
  */
-export async function generateStagesForApprovedRow(piece, user, { pendingNotifications = null } = {}) {
-  if (piece.stagesGenerated) {
-    return [];
+export async function generateStagesForApprovedRow(piece, user, { pendingNotifications = null, claim = null, wait = true } = {}) {
+  const rowId = piece?._id || piece;
+  const own = !claim;
+  if (own) {
+    claim = (await claimRowSteps(rowId)) || (wait ? await waitForRowClaim(rowId) : null);
+    if (!claim) {
+      // Still held after waiting: finished meanwhile → the existing steps stand (nothing created
+      // here); otherwise say so plainly instead of reporting a half-written set as done.
+      const latest = await ContentPiece.findById(rowId).select('topic stagesGenerated').lean();
+      if (latest?.stagesGenerated) return [];
+      throw new StepsInProgressError(latest?.topic || piece?.topic || 'this row');
+    }
   }
-
-  const { docs, notification } = await prepareStagesForRow(piece);
-
-  const createdStages = [];
+  let result;
   try {
-    for (const doc of docs) createdStages.push(await WorkItem.create(doc));
-    piece.stagesGenerated = true;
-    await piece.save();
-  } catch (err) {
-    await WorkItem.deleteMany({ _id: { $in: createdStages.map((w) => w._id) } }).catch(() => {});
-    if (err instanceof StepsNotCreatedError) throw err;
-    throw new StepsNotCreatedError(piece.topic, err.message || 'saving a step failed.');
+    result = await createMissingStages(rowId, claim);
+  } finally {
+    if (own) await releaseRowSteps(claim);
   }
+  const { created: createdStages, notification } = result;
+  piece = result.row || piece;
 
+  // Notice and recommendations: only for steps this call created (a call that found the steps
+  // already made creates nothing and tells nobody).
   if (notification) {
-    const workItem = createdStages[notification.stageIndex];
+    const workItem = notification.workItem;
     const payload = {
       recipient: notification.recipient,
       type: notification.type,
@@ -1573,44 +1679,42 @@ export async function generateStagesForApprovedRow(piece, user, { pendingNotific
  * Creative Manager Review
  * Actions: approve_all | approve_selected | request_changes | reject
  */
-const STAGE_REPAIR_CLAIM_MS = 5 * 60 * 1000;
-
 /**
- * Approved rows that have no generated steps (no WorkItem for the piece). `planId` limits it to one
- * plan. With `dryRun` it only lists them; otherwise each is claimed atomically (so two repairs never
- * both generate) and its steps are generated. Returns { found, repaired, rows }.
+ * Approved rows whose steps were never completed: none at all, or only some because a creation
+ * was interrupted (its claim was left behind). `planId` limits it to one plan. With `dryRun` it only lists them; otherwise each row is claimed
+ * (the same claim as every other step creator, so a repair never races an approval or another
+ * repair) and only its missing stages are created. A row another call is working on is skipped,
+ * not waited for (the plan page that triggered the repair must open quickly).
+ * Returns { found, repaired, failed, rows }.
  */
 export async function repairMissingStages({ planId = null, actor = null, dryRun = false } = {}) {
   const query = { rowStatus: 'approved', stagesGenerated: { $ne: true } };
   if (planId) query.planId = planId;
-  const candidates = await ContentPiece.find(query).select('_id topic planId calendar').lean();
+  const candidates = await ContentPiece.find(query).select('_id topic planId calendar stageRepairClaimedAt').lean();
+  // A row with some steps is repaired only when a creation was interrupted (its claim was left
+  // behind, as a crash under the claim leaves it). Rows with steps and no claim (older data) are
+  // left exactly as they are.
   const missing = [];
   for (const row of candidates) {
-    if (!(await WorkItem.exists({ contentPieceId: row._id }))) missing.push(row);
+    if (row.stageRepairClaimedAt || !(await WorkItem.exists({ contentPieceId: row._id }))) missing.push(row);
   }
   const out = { found: missing.length, repaired: 0, failed: [], rows: missing.map((r) => ({ rowId: String(r._id), planId: String(r.planId), topic: r.topic, calendar: r.calendar || 'sm' })) };
   if (dryRun) return out;
   for (const row of missing) {
-    const now = new Date();
-    const claimed = await ContentPiece.findOneAndUpdate(
-      {
-        _id: row._id,
-        rowStatus: 'approved',
-        stagesGenerated: { $ne: true },
-        $or: [{ stageRepairClaimedAt: null }, { stageRepairClaimedAt: { $lt: new Date(now.getTime() - STAGE_REPAIR_CLAIM_MS) } }],
-      },
-      { $set: { stageRepairClaimedAt: now } },
-      { new: true }
-    );
-    if (!claimed || (await WorkItem.exists({ contentPieceId: row._id }))) continue;
+    const claim = await claimRowSteps(row._id);
+    if (!claim) continue; // another call is creating this row's steps
     try {
-      await generateStagesForApprovedRow(claimed, actor);
-      out.repaired += 1;
+      // Re-checked under the claim: still approved (an approval rolled back meanwhile is left alone).
+      const latest = await ContentPiece.findById(row._id).select('rowStatus stagesGenerated').lean();
+      if (latest?.rowStatus !== 'approved' || latest.stagesGenerated) continue;
+      const created = await generateStagesForApprovedRow(row._id, actor, { claim });
+      if (created.length) out.repaired += 1;
     } catch (err) {
       // Reported, not thrown: the plan page that triggered the repair still opens.
-      out.failed.push({ rowId: String(row._id), topic: row.topic, reason: err.reason || err.message });
+      if (!(err instanceof StepsInProgressError)) out.failed.push({ rowId: String(row._id), topic: row.topic, reason: err.reason || err.message });
+    } finally {
+      await releaseRowSteps(claim);
     }
-    await ContentPiece.updateOne({ _id: row._id }, { $set: { stageRepairClaimedAt: null } });
   }
   return out;
 }
@@ -1779,20 +1883,35 @@ export async function reviewPlan(id, reviewData, user) {
   const approvedWon = won.filter((t) => t.kind === 'approved');
   const pendingNotifications = [];
   const generated = [];
+  // Rows whose steps another call (the repair when a plan opens) was already creating: that call
+  // finishes them; this decision neither duplicates nor undoes them.
+  const elsewhere = new Set();
   try {
     for (const t of approvedWon) {
-      const saved = await ContentPiece.findById(t.row._id);
-      const created = await generateStagesForApprovedRow(saved, user, { pendingNotifications });
+      let created;
+      try {
+        created = await generateStagesForApprovedRow(t.row._id, user, { pendingNotifications });
+      } catch (err) {
+        if (!(err instanceof StepsInProgressError)) throw err;
+        elsewhere.add(String(t.row._id));
+        continue;
+      }
       // Only steps this request created are ever undone (a row that already had steps keeps them).
-      if (created.length) generated.push(t);
+      if (created.length) generated.push({ t, ids: created.map((w) => w._id) });
     }
   } catch (err) {
-    for (const t of generated) await removeGeneratedStages(t.row._id).catch(() => {});
+    // Back to waiting first (so no repair picks the rows up), then only the step ids this request
+    // created are removed.
     for (const t of approvedWon) {
+      if (elsewhere.has(String(t.row._id))) continue;
       await ContentPiece.updateOne(
         { _id: t.row._id, rowStatus: 'approved' },
         { $set: { rowStatus: 'submitted', reviewComment: t.row.reviewComment ?? null, changeRequest: t.row.changeRequest ?? null } }
       );
+    }
+    for (const g of generated) {
+      await WorkItem.deleteMany({ _id: { $in: g.ids } }).catch(() => {});
+      await ContentPiece.updateOne({ _id: g.t.row._id }, { $set: { stagesGenerated: false } }).catch(() => {});
     }
     const reason = err instanceof StepsNotCreatedError ? err.message : `The work steps could not be created: ${err.message}`;
     throw fail(500, 'STEPS_NOT_CREATED', `Nothing was approved. ${reason} The rows are still waiting for review.`, {

@@ -469,8 +469,12 @@ export const PlanReviewMode: React.FC<Props> = ({ planId, reviewKey, onSelect, o
   };
 
   /** Runs one decision, then reloads and moves on to the next item (or "All done"). */
+  // Set at once (state updates only on the next render): a second click while a decision is being
+  // saved sends nothing.
+  const savingDecision = useRef(false);
   const decide = async (send: () => Promise<unknown>, success: string) => {
-    if (!data) return;
+    if (!data || savingDecision.current) return;
+    savingDecision.current = true;
     setBusy(true);
     setNotice(null);
     const order = queue.map((i) => i.key);
@@ -495,6 +499,7 @@ export const PlanReviewMode: React.FC<Props> = ({ planId, reviewKey, onSelect, o
         setNotice({ tone: 'error', text: err instanceof Error ? err.message : 'Could not save the decision.' });
       }
     } finally {
+      savingDecision.current = false;
       setBusy(false);
     }
   };

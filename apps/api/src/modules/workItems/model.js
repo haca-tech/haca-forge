@@ -389,6 +389,18 @@ workItemSchema.index({ workType: 1, status: 1 });
 workItemSchema.index({ departmentId: 1, status: 1, deadline: 1 });
 workItemSchema.index({ contentPieceId: 1, stageOrder: 1 });
 workItemSchema.index({ contentPieceId: 1, stageKey: 1 });
+/**
+ * One step per stage of a plan row (bug: duplicate workflow steps). PREPARED, NOT DECLARED: the
+ * app builds every schema index on startup (autoIndex is on), and this build fails while a
+ * database still holds duplicates. It is created by scripts/add-step-stage-index.js after the
+ * repair; declare it here (workItemSchema.index(key, options)) only once every database has it.
+ * Steps without a row (manual work items) are outside the filter. Skipped steps are documents and
+ * count; deleted steps are gone (steps are never soft-deleted; there is no cancelled status).
+ */
+export const ONE_STEP_PER_STAGE_INDEX = Object.freeze({
+  key: { contentPieceId: 1, stageKey: 1 },
+  options: { name: 'one_step_per_stage', unique: true, partialFilterExpression: { contentPieceId: { $type: 'objectId' }, stageKey: { $type: 'string' } } },
+});
 // Phase PERF: the dashboard's "changed since yesterday" branch.
 workItemSchema.index({ updatedAt: 1 });
 
