@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * READ-ONLY report: plan rows whose work has the same step (stage) more than once.
  *

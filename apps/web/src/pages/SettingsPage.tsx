@@ -10,7 +10,6 @@ import {
   AlertCircle,
   Lock,
   Mail,
-  Download,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { START_PAGE_OPTIONS, DATE_FORMAT_OPTIONS, TIME_FORMAT_OPTIONS, WEEK_START_OPTIONS, StartPageOption, DateFormatOption, TimeFormatOption, WeekStartOption } from '@mmp/shared';
@@ -19,6 +18,8 @@ import { useAccess } from '../lib/access';
 import { useAuth } from '../context/AuthContext';
 
 import { DataLoader } from '../components/DataLoader';
+// TEMPORARY (duplicate workflow steps repair, docs/PROGRESS.md): remove after the repair.
+import { DuplicateStepsMaintenance } from '../components/maintenance/DuplicateStepsMaintenance';
 interface SessionItem {
   id: string;
   _id?: string;
@@ -250,30 +251,6 @@ export const SettingsPage: React.FC = () => {
 
   // Role Category Visibility
   const isAdmin = access.isSuperuser;
-
-  // TEMPORARY (duplicate workflow steps repair, docs/PROGRESS.md): admins download the read-only
-  // duplicate steps report from the live app. Remove after the repair, with the API route.
-  const [downloadingReport, setDownloadingReport] = useState(false);
-  const handleDownloadDuplicateStepsReport = async () => {
-    setDownloadingReport(true);
-    try {
-      const res = await apiFetch<{ data: unknown }>('/api/admin/maintenance/duplicate-steps');
-      const blob = new Blob([JSON.stringify(res.data, null, 2)], { type: 'application/json' });
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = href;
-      a.download = `duplicate-steps-report-${new Date().toISOString().slice(0, 10)}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(href), 1000);
-      toast.success('Report downloaded.');
-    } catch (err: any) {
-      toast.error(err?.message || 'The report could not be downloaded. Try again.');
-    } finally {
-      setDownloadingReport(false);
-    }
-  };
   const isCreativeHead = access.can('review.decide') && !access.isSuperuser;
   const isSMManager = access.can('calendar.plan') && !access.isSuperuser;
   const isExecutive = access.isReadOnly;
@@ -863,23 +840,7 @@ export const SettingsPage: React.FC = () => {
           )}
 
           {/* TEMPORARY: remove after the duplicate steps repair (docs/PROGRESS.md). */}
-          {isAdmin && (
-            <div className="glass-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="text-sm font-bold text-ui-ink">Maintenance</h2>
-                <p className="text-xs text-ui-muted mt-1">Read-only report of work with repeated steps. Saves a JSON file.</p>
-              </div>
-              <button
-                type="button"
-                onClick={handleDownloadDuplicateStepsReport}
-                disabled={downloadingReport}
-                className="ui-btn ui-btn-secondary h-11 shrink-0"
-              >
-                <Download className="w-4 h-4" />
-                {downloadingReport ? 'Preparing report...' : 'Download duplicate steps report'}
-              </button>
-            </div>
-          )}
+          {isAdmin && <DuplicateStepsMaintenance />}
         </div>
       </div>
     </div>

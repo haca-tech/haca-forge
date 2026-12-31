@@ -55,7 +55,7 @@ export async function buildDuplicateStepsReport(db, { rowText = DEFAULT_ROW_TEXT
   const personName = async (id) => {
     if (!id) return null;
     const k = String(id);
-    if (!nameCache.has(k)) nameCache.set(k, (await C('people').findOne({ _id: id }, { projection: { name: 1 } }))?.name || `(unknown ${k})`);
+    if (!nameCache.has(k)) nameCache.set(k, (await C('users').findOne({ _id: id }, { projection: { name: 1 } }))?.name || `(unknown ${k})`);
     return nameCache.get(k);
   };
 
