@@ -55,6 +55,8 @@ import { chatRouter } from "./modules/chat/routes.js";
 import publishedRoutes from "./modules/published/routes.js";
 import reviewHubRoutes from "./modules/reviewHub/routes.js";
 import accessAdminRoutes from "./modules/accessConfig/accessAdmin.routes.js";
+// TEMPORARY: duplicate workflow steps report for admins (remove after the repair, docs/PROGRESS.md).
+import maintenanceRoutes from "./modules/maintenance/routes.js";
 import { setupChatSocket, registerChatSocketIO } from "./modules/chat/socket.js";
 import { ensureAutomationRules } from "./modules/automation/runner.js";
 import { ensureBaselineUsers } from "./modules/people/baselineUsers.js";
@@ -271,6 +273,8 @@ app.use("/api/chat", chatRouter);
 app.use("/api/published", publishedRoutes);
 app.use("/api/review-hub", reviewHubRoutes);
 app.use("/api/access-admin", accessAdminRoutes);
+// TEMPORARY: admin-only, read-only duplicate steps report (remove after the repair).
+app.use("/api/admin/maintenance", maintenanceRoutes);
 // Dev-only email previews (/api/dev/emails); never mounted when NODE_ENV=production.
 mountDevRoutes(app, env);
 app.use("/chat", chatRouter);

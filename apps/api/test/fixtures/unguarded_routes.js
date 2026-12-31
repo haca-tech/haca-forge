@@ -26,6 +26,8 @@ const PUBLISHED = 'Service checks: workers see only pieces they worked on; editi
 const WORK_STEP = 'Work item router: router.param(id/stageItemId) runs workItemParam (owner, or a role that sees all; workers 404 elsewhere), then the service checks the step owner.';
 
 export const ALLOW_UNGUARDED = {
+  // TEMPORARY (duplicate steps repair): remove with modules/maintenance after the repair.
+  'GET /api/admin/maintenance/duplicate-steps': { check: 'modules/maintenance/access.js#requireAdminRole', reason: 'The admin role only (no permission key, so no other role gets in: 403); read-only report, rate limited, audit-logged.' },
   'POST /api/files/refresh': { check: 'middleware/auth.js#authenticate', reason: 'Signed-in users only; then fileAccess.js#assertCanReadFile re-checks the record that holds the file (participants, chat membership, share not revoked), else the same 404.' },
   'GET /api/status': { check: 'public', reason: PUBLIC },
   'GET /api/health': { check: 'public', reason: PUBLIC },

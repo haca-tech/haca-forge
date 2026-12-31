@@ -1,8 +1,8 @@
 # HACA Team-Space — Conversion Progress
 
-**Current test count (after "Bug: duplicate workflow steps"):** API 2482 passing (161 files); web 1152 passing (119 files). Typecheck 0 errors; web build clean.
+**Current test count (after the TEMPORARY duplicate steps report route):** API 2489 passing (162 files); web 1162 passing (120 files). Typecheck 0 errors; web build clean.
 
-## Bug: duplicate workflow steps (Status: code fix DONE, not yet committed; data repair and unique index pending)
+## Bug: duplicate workflow steps (Status: code fix DONE, released to `main`; data repair and unique index pending)
 
 - **Seen in production:** January 2027 SM plan, row 30 (Reel, Shoot + Edit) had Shoot, Shoot, Edit, Edit, Post, Post.
 - **Cause (reproduced in tests):** an approval marks its rows approved, then creates their steps row by row, and sets "steps created" only at the end of each row. Opening the plan in that window ran the on-open repair, which saw "approved, no steps yet" and created a second full set. The approval's own check read a flag loaded earlier; nothing locked the row. Every workflow and type was affected (not only Shoot + Edit). A workflow change of an approved row (remove old steps, create new) had the same gap.
@@ -12,6 +12,12 @@
 - **Nothing drops the index:** startup only builds schema indexes; `sync-indexes.js` only creates (an undeclared index is reported as KEEP); `seed-workflow-config.js` syncs workflowconfigs only; `remove-telegram-fields.js` drops Telegram indexes on users only. A test runs the sync with `--confirm` and the startup build and checks the index stays.
 - **Web:** the approve buttons (plan grid, edit-request decision, Review mode) ignore a second click while a decision is being saved (a ref set at once, besides the disabled state).
 - **Report:** `scripts/report-duplicate-steps.js`, read-only (refuses a database user that can write; reads `REPORT_MONGODB_URI` only; never prints it).
+- **TEMPORARY: report from the live app (remove after the repair and the index build).** The production database can't be reached from a PC or the Render shell, so admins download the same report from the app:
+  - `GET /api/admin/maintenance/duplicate-steps[?row=<topic text>]` (`modules/maintenance/routes.js`): the admin role only (`maintenance/access.js#requireAdminRole`; every other role 403, no session 401), rate limited (5 per 10 minutes), read only. The only write is one audit log entry (activity event `maintenance.duplicate_steps_report`).
+  - The report is built by one shared function, `buildDuplicateStepsReport` in `modules/maintenance/duplicateStepsReport.js`, used by both the route and the script (same output). Names only. Emails and phone numbers in activity metadata are hidden. No connection details are included. The script's "stop if the user can write" check stays in the script.
+  - Web: one "Download duplicate steps report" button in Settings (admins only, every tab). It saves `duplicate-steps-report-<date>.json`.
+  - Tests: API `maintenance_duplicate_steps.test.js` (every role's access, no work data changed, one audit entry, same result as the script, no contact or connection details, rate limit, no write calls). Web `SettingsDuplicateStepsReport.test.tsx` (hidden for every non-admin role, download, error).
+  - To remove: `modules/maintenance/`, its mount in `server.js`, its entry in `test/fixtures/unguarded_routes.js` and the spy in `unguarded_route_checks.test.js`, the Settings button, both tests, and the script's import (put the report code back into the script).
 - **Tests:** `duplicate_steps_finish.test.js` (5: the 409s on POST and PATCH, other duplicates unchanged, the index kept by sync and startup, the busy workflow change and its retry). `duplicate_steps_race.test.js` (56): the approval/plan-open race, two creations at once, two approvals, a retry, row plus whole-plan approval, for all 9 workflows; plus crash after the first step, unexpired and expired claims, a slow creation keeping its claim, notices once, a stale row save, an older row with some steps left alone, a workflow change while the plan is opened, and the index refusing a duplicate (the lock tests run with the index dropped). `work_patch_access.test.js` now also cleans its fixture row's steps by row (renamed steps were left behind as extra Edit steps on one row, which the index build refused).
 
 ## Dashboard: Planned work, card heads and in-card scrolling (Status: DONE; released to `main`)
