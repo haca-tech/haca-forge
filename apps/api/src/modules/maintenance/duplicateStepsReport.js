@@ -12,6 +12,8 @@
  * from one plan row; 3. the approval history of the named row.
  */
 
+import { stepStageIndexStatus } from '../workItems/stepStageIndex.js';
+
 export const DEFAULT_ROW_TEXT = 'Data project presentation';
 
 const fmt = (d) => (d ? new Date(d).toISOString().replace('T', ' ').slice(0, 23) + 'Z' : '-');
@@ -48,7 +50,7 @@ export function withoutContact(value) {
  */
 export async function buildDuplicateStepsReport(db, { rowText = DEFAULT_ROW_TEXT, access = null } = {}) {
   const C = (n) => db.collection(n);
-  const out = { generatedAt: new Date().toISOString(), database: db.databaseName, access, duplicateStageRows: [], duplicateRows: [], rowHistory: null };
+  const out = { generatedAt: new Date().toISOString(), database: db.databaseName, access, stepStageIndex: await stepStageIndexStatus(db), duplicateStageRows: [], duplicateRows: [], rowHistory: null };
 
   // People: names only (no email or phone in the report).
   const nameCache = new Map();
@@ -146,6 +148,8 @@ export async function buildDuplicateStepsReport(db, { rowText = DEFAULT_ROW_TEXT
 export function formatDuplicateStepsReport(out, { rowText = DEFAULT_ROW_TEXT } = {}) {
   const lines = [];
   const log = (s = '') => lines.push(s);
+  if (out.stepStageIndex) log(`Database rule (one step per stage): ${out.stepStageIndex.status}${out.stepStageIndex.reason ? ` (${out.stepStageIndex.reason})` : ''}`);
+  log();
   log(`=== 1. Rows with a repeated step: ${out.duplicateStageRows.length} ===`);
   log();
   for (const entry of out.duplicateStageRows) {

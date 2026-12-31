@@ -5,6 +5,7 @@
  *
  * Every route: the admin role only (403 for everyone else), rate limited, recorded in the audit log.
  *   GET  /duplicate-steps[?row=<topic text>]       the read-only report (same as the report script)
+ *   GET  /duplicate-steps/index-status              the one-step-per-stage database rule: active / not built / failed
  *   POST /duplicate-steps/preview                   { rowIds, expected? } reads only; compares with the report file
  *   POST /duplicate-steps/repair                    { rowIds, fingerprints } at most 25 rows; backup first
  *   GET  /duplicate-steps/backups/:id               the backup of a repair (JSON download)
@@ -18,10 +19,12 @@ import { authenticate } from '../../middleware/auth.js';
 import { logActivity } from '../activity/service.js';
 import { requireAdminRole } from './access.js';
 import { buildDuplicateStepsReport, DEFAULT_ROW_TEXT } from './duplicateStepsReport.js';
+import { stepStageIndexStatus } from '../workItems/stepStageIndex.js';
 import { previewRows, repairRows, restoreBackup, databaseBackupStore, checkRowIds, BACKUP_COLLECTION } from './duplicateStepsRepair.js';
 
 export const REPORT_LIMIT = { windowMs: 10 * 60 * 1000, max: 5 };
 export const PREVIEW_LIMIT = { windowMs: 10 * 60 * 1000, max: 30 };
+export const STATUS_LIMIT = { windowMs: 10 * 60 * 1000, max: 60 };
 export const REPAIR_LIMIT = { windowMs: 10 * 60 * 1000, max: 10 };
 
 /** A rate limiter (off in tests unless asked for, like the other limiters). */
@@ -49,6 +52,16 @@ router.get('/duplicate-steps', ...guard, reportLimiter(), async (req, res, next)
     const report = await buildDuplicateStepsReport(db(), { rowText, access: 'app route (read only)' });
     await audit(req, 'maintenance.duplicate_steps_report', { rowsWithRepeatedSteps: report.duplicateStageRows.length, duplicateRowGroups: report.duplicateRows.length });
     res.json({ data: report });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/duplicate-steps/index-status', ...guard, reportLimiter({ limit: STATUS_LIMIT }), async (req, res, next) => {
+  try {
+    const status = await stepStageIndexStatus(db());
+    await audit(req, 'maintenance.duplicate_steps_index_status', { status: status.status });
+    res.json({ data: status });
   } catch (err) {
     next(err);
   }

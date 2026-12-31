@@ -9,6 +9,9 @@ import { ProfileView, ProfileData } from '../../components/ProfileView';
 import { SettingsPage } from '../SettingsPage';
 import { WelcomePage } from '../WelcomePage';
 
+// TEMPORARY: the admin maintenance panel loads its own status; it has its own tests.
+vi.mock('../../components/maintenance/DuplicateStepsMaintenance', () => ({ DuplicateStepsMaintenance: () => null }));
+
 // Mock apiFetch
 vi.mock('../../lib/api', () => ({
   apiFetch: vi.fn(),
