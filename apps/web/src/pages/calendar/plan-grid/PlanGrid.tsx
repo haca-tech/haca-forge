@@ -511,6 +511,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   // Bumped after a suggestion is applied, so the open row panel re-reads the saved row.
   const [panelVersion, setPanelVersion] = useState(0);
   const [reviewBusy, setReviewBusy] = useState(false);
+  const reviewing = useRef(false);
 
   // Progress columns are only useful once rows are approved (their steps exist).
   const hasProgress = lines.some((l) => l.saved?.rowStatus === 'approved');
@@ -886,7 +887,10 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   };
 
   const review = async (body: Record<string, unknown>, okText: string, targetPlanId: string | undefined = plan?._id) => {
-    if (!targetPlanId) return false;
+    // Set at once (state updates only on the next render): a second click while a decision is
+    // being saved sends nothing.
+    if (!targetPlanId || reviewing.current) return false;
+    reviewing.current = true;
     setReviewBusy(true);
     try {
       // What this screen showed as waiting, for whole-plan decisions (they act on what is waiting now).
@@ -915,6 +919,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
       reportError(err);
       return false;
     } finally {
+      reviewing.current = false;
       setReviewBusy(false);
     }
   };
@@ -1016,7 +1021,8 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
   /** Approver: approve or request changes on an approved row's edit request. */
   const decidePanelEdit = async (action: 'approve' | 'request_changes', comment?: string) => {
     const pid = planOf(panelLine);
-    if (!panelLine?.rowId || !pid) return;
+    if (!panelLine?.rowId || !pid || reviewing.current) return;
+    reviewing.current = true;
     setPanelSaving(true);
     try {
       const requestVersion = panelLine.saved?.pendingEdit?.version ?? 1;
@@ -1038,6 +1044,7 @@ export const PlanGrid: React.FC<Props> = ({ initialCalendar, initialMonth, initi
         reportError(err);
       }
     } finally {
+      reviewing.current = false;
       setPanelSaving(false);
     }
   };

@@ -63,7 +63,7 @@ import { logActivity } from '../activity/service.js';
 import { autofillRowPlan, buildAutofillContext } from './autofill.service.js';
 import { validatePlanAndRows, inGridOrder } from './validation.js';
 import { buildRuleContext } from './ruleContext.js';
-import { createPlan, getDefaultPlanTitle, removeGeneratedStages, generateStagesForApprovedRow } from './plan.service.js';
+import { createPlan, getDefaultPlanTitle, removeGeneratedStages, generateStagesForApprovedRow, claimRowSteps, waitForRowClaim, releaseRowSteps, StepsInProgressError } from './plan.service.js';
 import { reassignStage, changeStageDeadline } from './contentPiece.service.js';
 import { createNotification } from '../notifications/service.js';
 import { logRowHistory } from './rowHistory.js';
@@ -642,7 +642,7 @@ export async function rowFingerprint(rowId) {
 }
 
 /** Apply a saved edit of an approved row to its steps, and tell the people working on it. */
-async function applyApprovedEdit(existing, doc, edit, user) {
+async function applyApprovedEdit(existing, doc, edit, user, { claim: heldClaim = null } = {}) {
   const actorId = String(user._id || user.userId || '');
   const changed = ROW_CONTENT_FIELDS.filter((f) => !sameValue(doc[f], existing[f]));
 
@@ -652,9 +652,18 @@ async function applyApprovedEdit(existing, doc, edit, user) {
     for (const w of edit.steps) {
       if (w.ownerId && String(w.ownerId) !== actorId) owners.set(String(w.ownerId), [...(owners.get(String(w.ownerId)) || []), w.stageKey]);
     }
-    await removeGeneratedStages(existing._id);
-    const piece = await ContentPiece.findById(existing._id);
-    const createdStages = await generateStagesForApprovedRow(piece, user);
+    // One claim across the swap: a plan opened between removing the old steps and creating the
+    // new ones must not add a set of its own (bug: duplicate workflow steps). The caller normally
+    // holds it already (taken before the row was changed).
+    const claim = heldClaim || (await claimRowSteps(existing._id)) || (await waitForRowClaim(existing._id));
+    if (!claim) throw new StepsInProgressError(doc.topic);
+    let createdStages;
+    try {
+      await removeGeneratedStages(existing._id);
+      createdStages = await generateStagesForApprovedRow(existing._id, user, { claim });
+    } finally {
+      if (!heldClaim) await releaseRowSteps(claim);
+    }
     // One notice per person: the owner of the first unlocked step already got stage_unlocked;
     // other owners on the new flow get one stage_assigned (all their steps); owners only on the
     // old flow get one step_removed.
@@ -1077,12 +1086,21 @@ export async function saveGridRows(body = {}, user, { planKind = 'monthly', appl
         delete b.result.input;
         continue;
       } else if (b.existing && b.approvedEdit) {
-        await ContentPiece.updateOne({ _id: b.existing._id }, { $set: b.doc });
-        b.result.rowId = String(b.existing._id);
+        // A workflow change replaces the steps: the row's step claim is taken before anything is
+        // changed. While another call is creating this row's steps, nothing is saved and the
+        // decision is refused (409 STEPS_IN_PROGRESS, "try again in a moment"); the request stays.
+        const claim = b.approvedEdit.regenerate ? (await claimRowSteps(b.existing._id)) || (await waitForRowClaim(b.existing._id)) : null;
+        if (b.approvedEdit.regenerate && !claim) throw new StepsInProgressError(b.doc.topic || b.existing.topic);
         try {
-          await applyApprovedEdit(b.existing, b.doc, b.approvedEdit, user);
-        } catch (err) {
-          b.result.warnings.push({ field: 'row', code: 'STEPS_NOT_UPDATED', message: `Saved, but its steps were not all updated: ${err.reason || err.message}` });
+          await ContentPiece.updateOne({ _id: b.existing._id }, { $set: b.doc });
+          b.result.rowId = String(b.existing._id);
+          try {
+            await applyApprovedEdit(b.existing, b.doc, b.approvedEdit, user, { claim });
+          } catch (err) {
+            b.result.warnings.push({ field: 'row', code: 'STEPS_NOT_UPDATED', message: `Saved, but its steps were not all updated: ${err.reason || err.message}` });
+          }
+        } finally {
+          await releaseRowSteps(claim);
         }
       } else if (b.existing) {
         await ContentPiece.updateOne({ _id: b.existing._id }, { $set: b.doc });

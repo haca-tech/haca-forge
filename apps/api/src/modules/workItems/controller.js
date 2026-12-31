@@ -4,6 +4,20 @@ import * as helpService from './help.service.js';
 import * as transitionService from './transition.service.js';
 import { applyWorkItemViewerRules } from './viewerRules.js';
 import { delayContext } from './delayReason.js';
+import { ONE_STEP_PER_STAGE_INDEX } from './model.js';
+
+/**
+ * The one-step-per-stage index refused a write (code 11000 on that index only): a clear 409.
+ * Any other duplicate error returns null and is handled as before (the general error handler).
+ */
+export function stepAlreadyExistsError(err, body = {}) {
+  if (err?.code !== 11000) return null;
+  const name = ONE_STEP_PER_STAGE_INDEX.options.name;
+  // The server names the index in the message ("... index: one_step_per_stage dup key: ...").
+  if (!new RegExp(`index: ${name}\\b`).test(String(err.errmsg || err.message || ''))) return null;
+  const stage = err.keyValue?.stageKey || body?.stageKey || 'this';
+  return Object.assign(new Error(`This work already has a ${stage} step.`), { statusCode: 409, code: 'STEP_ALREADY_EXISTS' });
+}
 
 export async function createWorkItem(req, res, next) {
   try {
@@ -14,7 +28,7 @@ export async function createWorkItem(req, res, next) {
       data: item,
     });
   } catch (error) {
-    next(error);
+    next(stepAlreadyExistsError(error, req.body) || error);
   }
 }
 
@@ -56,7 +70,7 @@ export async function updateWorkItem(req, res, next) {
       data: item,
     });
   } catch (error) {
-    next(error);
+    next(stepAlreadyExistsError(error, req.body) || error);
   }
 }
 
