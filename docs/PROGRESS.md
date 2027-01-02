@@ -1,6 +1,12 @@
 # HACA Team-Space — Conversion Progress
 
-**Current test count (after "one step per stage database rule"):** API 2519 passing (164 files); web 1170 passing (121 files). Typecheck 0 errors; web build clean.
+**Current test count (after "test-date fixes"):** API 2519 passing (164 files); web 1171 passing (121 files). Typecheck 0 errors; web build clean.
+
+## Test-date fixes (Status: DONE, test files only)
+
+- **Web:** after New Year, `formatShortDate` rightly adds the year to last year's dates ("6 Dec 2026"), so the Dashboard "Coming up" test and two Report work panel tests failed. They now pin the clock (Date only, so `waitFor` and user-event keep working) to December 2026, with `vi.useRealTimers()` in `afterEach`. New test (`trackerModel.test.ts`): with the clock in January 2027, 6 Dec 2026 shows as "6 Dec 2026".
+- **API:** `creation_rules.test.js` built posting dates as `day(130)` to `day(170)`. From 2 Jan 2027, `day(150)` and `day(160)` fell in the same month, so the Resubmit test shared a plan with the "twin" duplicates and its submit was refused (confirmed: it passes with the twin test skipped). Each of those tests now uses the 15th of its own calendar month, 5 to 9 months ahead, past any month the other `day(n)` tests reach. Checked for every start date in 2027 and 2028.
+- No app code changed.
 
 ## Bug: duplicate workflow steps (Status: code fix, production repair and database rule DONE; temporary maintenance tools still to remove)
 
