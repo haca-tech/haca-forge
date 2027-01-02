@@ -165,6 +165,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   // @ts-expect-error reset between tests
   delete window.matchMedia;
 });
@@ -257,6 +258,9 @@ describe('Work detail panel: content', () => {
   });
 
   it('root cause chain: the writer late; Shoot, Edit and Post show "Caused by" the Script step', async () => {
+    // Pin the clock to December 2026, so the November dates show without a year. Only Date is faked.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T06:30:00.000Z'));
     open('/reports?work=w1');
     await ready();
     const p = screen.getByTestId('work-panel');
@@ -339,6 +343,9 @@ describe('Work detail panel: content', () => {
   });
 
   it('skipped steps are greyed "Skipped"; locked steps say "Locked"; blocker and pause reasons', async () => {
+    // Pin the clock to December 2026, so the November dates show without a year. Only Date is faked.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T06:30:00.000Z'));
     detail = async () => ({
       data: detailWith(pending('overdue', 2), at('blocked', { stageKey: 'Shoot', ownerName: 'Ravi Kumar', days: 3, reason: 'Waiting for data' }), {
         steps: [

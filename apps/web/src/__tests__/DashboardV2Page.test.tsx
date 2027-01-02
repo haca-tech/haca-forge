@@ -386,6 +386,9 @@ describe('Dashboard v2: board, coming up, just completed, step limit', () => {
   });
 
   it('coming up: grouped by day, locked steps marked, posts listed; a row opens the panel', async () => {
+    // Pin the clock to the data's day, so the day labels stay "6 Dec" in any year. Only Date is faked.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-05T10:00:00.000Z'));
     renderAt();
     await loaded();
     const days = screen.getAllByTestId('coming-day');
