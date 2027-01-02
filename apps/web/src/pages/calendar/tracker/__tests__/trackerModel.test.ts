@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { formatShortDate, formatShortDateTime } from '@mmp/shared';
 import {
   applyTrackerFilters,
@@ -143,6 +143,17 @@ describe('Tracker display', () => {
     expect(formatShortDate('2026-11-30T20:00:00.000Z', now)).toBe('1 Dec');
     expect(formatShortDate(null, now)).toBe('');
     expect(formatShortDateTime('2026-11-16T08:35:00.000Z', now)).toBe('16 Nov, 14:05');
+  });
+
+  it('after New Year, last year\'s date shows its year (clock in January 2027)', () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2027-01-02T06:30:00.000Z'));
+      expect(formatShortDate('2026-12-06')).toBe('6 Dec 2026');
+      expect(formatShortDate('2027-01-05')).toBe('5 Jan');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('Approval and Posting owner come from the steps', () => {
