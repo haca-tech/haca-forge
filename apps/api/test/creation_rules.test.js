@@ -21,6 +21,15 @@ const as = (k) => ({ Authorization: `Bearer ${jwt.sign({ userId: String(P[k]._id
 const person = async (key, role, extra = {}) => (P[key] = await Person.create({ name: `${TAG} ${key}`, email: `${key}@creation-rules-test.local`, role, status: 'active', ...extra }));
 const day = (n) => addDaysKey(todayKey(), n);
 const monthOf = (key) => key.slice(0, 7);
+/** The 15th of the calendar month `ahead` whole months after this month (IST). Each Rule 10 test gets its own
+ * month (5 to 9 ahead, past the months the day(n) tests can reach), so no two share a plan on any start date. */
+const midMonth = (ahead) => {
+  const [y, m] = todayKey().slice(0, 7).split('-').map(Number);
+  const t = y * 12 + (m - 1) + ahead;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}-15`;
+};
+/** Test key -> its posting date: one separate month per test. */
+const OWN = { 130: midMonth(5), 140: midMonth(6), 150: midMonth(7), 160: midMonth(8), 170: midMonth(9) };
 const utc = (key) => new Date(`${key}T00:00:00.000Z`);
 
 const cleanup = async () => {
@@ -212,8 +221,8 @@ describe('Submit and resubmit', () => {
 
 describe('Rule 10: a duplicate (same posting date, topic and type) of another row in the plan', () => {
   const twoRows = (n) => [
-    { 'Posting Date': utc(day(n)), Topic: `${TAG} dup reel ${n}`, Type: 'Reel' },
-    { 'Posting Date': utc(day(n + 1)), Topic: `${TAG} dup post ${n}`, Type: 'Static Post' },
+    { 'Posting Date': utc(OWN[n]), Topic: `${TAG} dup reel ${n}`, Type: 'Reel' },
+    { 'Posting Date': utc(addDaysKey(OWN[n], 1)), Topic: `${TAG} dup post ${n}`, Type: 'Static Post' },
   ];
   const wc = '/api/calendar-plans/working-copy';
   // The row number the grid shows for a topic (the duplicate message must name the same number).
@@ -226,7 +235,7 @@ describe('Rule 10: a duplicate (same posting date, topic and type) of another ro
     request(app).post(`${wc}/upload?calendar=sm&month=${month}`).set(as('sm')).field('calendar', 'sm').field('month', month).attach('file', file, 'plan.xlsx');
 
   it('the same file uploaded twice to the working copy: the second copy is marked on Topic and not saved', async () => {
-    const month = monthOf(day(130));
+    const month = monthOf(OWN[130]);
     const file = await sheetFile(PLAN_TEMPLATE_HEADERS, twoRows(130));
     expect((await wcUpload(file, month)).status).toBe(201);
     const first = await request(app).post(`${wc}/save-ready`).set(as('sm')).send({ calendar: 'sm', month });
@@ -240,7 +249,7 @@ describe('Rule 10: a duplicate (same posting date, topic and type) of another ro
   });
 
   it('the same file uploaded twice straight to the plan: the same messages; a changed topic saves', async () => {
-    const month = monthOf(day(140));
+    const month = monthOf(OWN[140]);
     const rows = twoRows(140);
     expect((await upload(await sheetFile(PLAN_TEMPLATE_HEADERS, rows), month)).status).toBe(201);
     const again = await upload(await sheetFile(PLAN_TEMPLATE_HEADERS, rows), month);
@@ -253,12 +262,12 @@ describe('Rule 10: a duplicate (same posting date, topic and type) of another ro
   });
 
   it('Submit is blocked by two equal drafts: the later one, on Topic, names the earlier row', async () => {
-    const month = monthOf(day(150));
+    const month = monthOf(OWN[150]);
     const saved = await request(app).post('/api/calendar-plans/grid/rows').set(as('sm')).send({
       calendar: 'sm', month,
       rows: [
-        { clientKey: 'a', cells: { postingDate: day(150), topic: `${TAG} twin`, type: 'Static Post' } },
-        { clientKey: 'b', cells: { postingDate: day(150), topic: `${TAG} twin later`, type: 'Static Post' } },
+        { clientKey: 'a', cells: { postingDate: OWN[150], topic: `${TAG} twin`, type: 'Static Post' } },
+        { clientKey: 'b', cells: { postingDate: OWN[150], topic: `${TAG} twin later`, type: 'Static Post' } },
       ],
     });
     expect(saved.status, JSON.stringify(saved.body)).toBe(201);
@@ -274,12 +283,12 @@ describe('Rule 10: a duplicate (same posting date, topic and type) of another ro
   });
 
   it('Resubmit is blocked when the sent-back row equals a row already waiting', async () => {
-    const month = monthOf(day(160));
+    const month = monthOf(OWN[160]);
     const saved = await request(app).post('/api/calendar-plans/grid/rows').set(as('sm')).send({
       calendar: 'sm', month,
       rows: [
-        { clientKey: 'a', cells: { postingDate: day(160), topic: `${TAG} waiting`, type: 'Static Post' } },
-        { clientKey: 'b', cells: { postingDate: day(160), topic: `${TAG} sent back twin`, type: 'Static Post' } },
+        { clientKey: 'a', cells: { postingDate: OWN[160], topic: `${TAG} waiting`, type: 'Static Post' } },
+        { clientKey: 'b', cells: { postingDate: OWN[160], topic: `${TAG} sent back twin`, type: 'Static Post' } },
       ],
     });
     const planId = saved.body.data.plan._id;
@@ -296,9 +305,9 @@ describe('Rule 10: a duplicate (same posting date, topic and type) of another ro
 
 describe('Older priorities on saved rows', () => {
   it('a saved row with High, Medium or Low keeps it when another field is edited; choosing a new one replaces it', async () => {
-    const month = monthOf(day(170));
+    const month = monthOf(OWN[170]);
     const save = (rows) => request(app).post('/api/calendar-plans/grid/rows').set(as('sm')).send({ calendar: 'sm', month, rows });
-    const made = await save(['High', 'Medium', 'Low'].map((p, i) => ({ clientKey: p, cells: { postingDate: day(170 + i), topic: `${TAG} old ${p}`, type: 'Static Post' } })));
+    const made = await save(['High', 'Medium', 'Low'].map((p, i) => ({ clientKey: p, cells: { postingDate: addDaysKey(OWN[170], i), topic: `${TAG} old ${p}`, type: 'Static Post' } })));
     expect(made.status, JSON.stringify(made.body)).toBe(201);
     const ids = made.body.data.results.map((r) => r.rowId);
     for (const [i, p] of ['High', 'Medium', 'Low'].entries()) await ContentPiece.collection.updateOne({ _id: new mongoose.Types.ObjectId(ids[i]) }, { $set: { priority: p } });
